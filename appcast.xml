@@ -6,6 +6,30 @@
     <description>Most recent changes for vkey.</description>
     <language>vi</language>
     <item>
+      <title>Version 5.0 — "Từ lạ &amp; giao diện mới"</title>
+      <sparkle:version>50000</sparkle:version>
+      <sparkle:shortVersionString>5.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <pubDate>Sun, 29 Nov 2026 22:06:32 +0700</pubDate>
+      <enclosure
+        url="https://github.com/tuanlongsav/vkey/releases/download/v5.0/vkey-5.0.dmg"
+        sparkle:edSignature="2ZRhFf2oQOFZiYZGn+3hr1Zak2tbletXINTWkMAhzapwvnkc2Z7tvdYx471Fbo25jntbTsTMpLZJqkXmxrFhAA=="
+        length="6315888"
+        type="application/octet-stream"
+      />
+      <description><![CDATA[
+        <h2>v5.0 — Từ lạ &amp; giao diện mới</h2>
+        <p><b>Chặn chữ có dấu không có nghĩa, đặt dấu tự do mặc định và giao diện thiết kế lại.</b></p>
+        <ul>
+          <li><b>Cài đặt "Từ lạ" (tab Chính tả)</b> — chữ có dấu mà không phải âm tiết tiếng Việt thật (vd <i>thoàng</i>) được xử lý theo 4 chế độ: Trả phím thô (mặc định), Chặn khi gõ, Tự sửa, Chỉ báo. Không áp cho từ điển cá nhân, tên riêng bạn tự viết hoa, chữ không nguyên âm (<i>đc</i>).</li>
+          <li><b>⚠️ Đổi hành vi mặc định:</b> ai hay gõ tên riêng bằng chữ thường hãy thêm vào từ điển cá nhân, chọn "Chỉ báo", hoặc bật "Cho phép âm tiết ngoài từ điển".</li>
+          <li><b>Dấu tự do mặc định</b> — gõ mũ sau phụ âm cuối đã chạy (<code>benhe</code> → bênh, <code>khuanag</code> → khuâng). Công tắc "Đặt dấu tự do" đổi tên thành "Cho phép âm tiết ngoài từ điển"; lựa chọn cũ giữ nguyên.</li>
+          <li><b>Giao diện mới</b> — công tắc rõ bật/tắt, tiêu đề mục dễ đọc, tab Chung sắp lại, tab Thống kê tách thẻ "Sao lưu &amp; riêng tư", menu bar gọn hơn, VoiceOver đọc được mọi nút biểu tượng.</li>
+        </ul>
+        <p>496 test pass · 0 cảnh báo biên dịch.</p>
+      ]]></description>
+    </item>
+    <item>
       <title>Version 4.37 — "Gọn kiến trúc"</title>
       <sparkle:version>43700</sparkle:version>
       <sparkle:shortVersionString>4.37</sparkle:shortVersionString>
