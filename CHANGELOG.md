@@ -2,13 +2,14 @@
 
 > **Lưu ý về Bản quyền và Đóng góp (Credits & Attribution)**: Kể từ phiên bản v1.3.9 đến v1.5.0, vkey đã học tập, cải tiến và tích hợp các ý tưởng thiết kế, giải pháp kỹ thuật xuất sắc từ các dự án mã nguồn mở **[Caffee](https://github.com/khanhicetea/Caffee)** của tác giả KhanhIceTea, **[XKey](https://github.com/xmannv/xkey)** của tác giả Xuan Manh Nguyen (@xmannv), **[GoNhanh.org](https://github.com/khaphanspace/gonhanh.org)** của tác giả Khaphan, và tích hợp bộ cơ sở dữ liệu từ điển 7.184 âm tiết tiếng Việt chuẩn từ dự án mã nguồn mở **[common-vietnamese-syllables](https://github.com/vietnameselanguage/syllable)** của tác giả Luông Hiếu Thi (@hieuthi). Từ **v1.5.0** ("Bilingual Reborn") còn tích hợp thêm nguồn dữ liệu Anh ↔ Việt từ **[English Wiktionary](https://en.wiktionary.org/)** qua [Wiktextract / Kaikki.org](https://kaikki.org) (CC BY-SA 4.0) và **[wordfreq](https://github.com/rspeer/wordfreq)** của Robyn Speer. Từ **v1.6.1** bổ sung **[undertheseanlp/dictionary](https://github.com/undertheseanlp/dictionary)** của tác giả Vũ Anh (GPL-3.0) — tổng hợp từ Hồ Ngọc Đức + tudientv + Wiktionary VN. Xem [`LICENSE-DATA.md`](LICENSE-DATA.md) để biết chi tiết license dữ liệu.
 
-## [Chưa phát hành]
+## [5.1] - 2026-11-29 — "Xoá lùi chuẩn"
 
 ### 🐞 Sửa lỗi
 
 - **⌫ ra đúng chữ khi gõ lại** (Telex `see…`, 12 âm tiết như `sênh`, `sến`, `sếp`,
   `sết`, `sếu`): `seenh` rồi ⌫ nay ra "sên" thay vì "seen". Xoá lùi dựng lại từ
   bằng chính đường gõ tới, nên kết quả ⌫ luôn bằng kết quả gõ lại các phím còn lại.
+- **497 test** (1 bỏ qua: bộ đo), 0 hỏng.
 
 ## [5.0] - 2026-11-29 — "Từ lạ & giao diện mới"
 
@@ -88,7 +89,7 @@ từ điển".
 ### Đã biết
 
 - Telex `see…` rồi ⌫ (12 ca, vd `seenh` ⌫ ra "seen" thay vì "sên"): gõ tới và
-  xoá lùi còn đi hai đường khác nhau — đã vá ở bản sau (xem "Chưa phát hành").
+  xoá lùi còn đi hai đường khác nhau — đã vá ở 5.1.
 
 ## [4.37] - 2026-11-26 — "Gọn kiến trúc"
 

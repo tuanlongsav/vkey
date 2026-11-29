@@ -8,7 +8,11 @@ Bộ gõ tiếng Việt native cho macOS — app menu bar nhỏ gọn, Telex & V
 ![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)
 ![Data: CC BY-SA 4.0](https://img.shields.io/badge/Data-CC%20BY--SA%204.0-orange.svg)
 
-**Phiên bản hiện tại: [5.0](CHANGELOG.md)** — app & DMG đều Developer ID signed + notarized · 496 test pass · [Tải bản mới nhất](../../releases/latest)
+**Phiên bản hiện tại: [5.1](CHANGELOG.md)** — app & DMG đều Developer ID signed + notarized · 497 test pass · [Tải bản mới nhất](../../releases/latest)
+
+## Mới ở v5.1
+
+- **⌫ ra đúng chữ khi gõ lại** — Telex `seenh` rồi ⌫ nay ra "sên" thay vì "seen" (12 âm tiết `sê…` như *sênh*, *sến*, *sếp*). Xoá lùi dựng lại từ bằng chính đường gõ tới, nên ⌫ luôn cho cùng kết quả với gõ lại các phím còn lại.
 
 ## Mới ở v5.0
 
