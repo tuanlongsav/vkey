@@ -100,3 +100,65 @@ final class UserDataMigrationTests: XCTestCase {
   }
 
 }
+
+// MARK: - Chính sách "từ lạ" (unknownSyllablePolicy)
+
+final class UnknownSyllablePolicyBackupTests: XCTestCase {
+
+  func test_defaultIsRestoreRaw() {
+    let snapshot = DefaultsSnapshot(.unknownSyllablePolicy)
+    defer { snapshot.restore() }
+    Defaults.reset(.unknownSyllablePolicy)
+    XCTAssertEqual(Defaults[.unknownSyllablePolicy], .restoreRaw)
+    XCTAssertEqual(Defaults.Keys.unknownSyllablePolicy.name, "unknown-syllable-policy")
+  }
+
+  func test_exportImportKeepsEveryMode() throws {
+    let snapshot = DefaultsSnapshot(.unknownSyllablePolicy)
+    defer { snapshot.restore() }
+    for policy in UnknownSyllablePolicy.allCases {
+      Defaults[.unknownSyllablePolicy] = policy
+      let export = UserDataMigration.currentExport(includeStatistics: false)
+      XCTAssertEqual(export.unknownSyllablePolicy, policy.rawValue)
+
+      // Qua JSON thật, tên trường giữ nguyên.
+      let data = try UserDataMigration.encode(export)
+      let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+      XCTAssertEqual(json["unknownSyllablePolicy"] as? String, policy.rawValue)
+      XCTAssertNotNil(json["freeMarkModeEnabled"], "không đổi tên trường cũ")
+      let decoded = try JSONDecoder.statsConfigured.decode(UserDataExport.self, from: data)
+
+      Defaults[.unknownSyllablePolicy] = (policy == .restoreRaw) ? .notifyOnly : .restoreRaw
+      UserDataMigration.importExport(decoded)
+      XCTAssertEqual(Defaults[.unknownSyllablePolicy], policy)
+    }
+  }
+
+  func test_importMissingFieldKeepsCurrentPolicy() throws {
+    let snapshot = DefaultsSnapshot(.unknownSyllablePolicy)
+    defer { snapshot.restore() }
+    Defaults[.unknownSyllablePolicy] = .autoCorrect
+    let json = #"{"schemaVersion":1,"exportedAt":"2026-01-01T00:00:00Z","appVersion":"4.0","appBuild":"1"}"#
+    let export = try JSONDecoder.statsConfigured.decode(
+      UserDataExport.self, from: Data(json.utf8))
+    XCTAssertNil(export.unknownSyllablePolicy)
+    UserDataMigration.importExport(export)
+    XCTAssertEqual(Defaults[.unknownSyllablePolicy], .autoCorrect)
+  }
+
+  func test_importUnknownValueKeepsCurrentPolicy() {
+    let snapshot = DefaultsSnapshot(.unknownSyllablePolicy)
+    defer { snapshot.restore() }
+    Defaults[.unknownSyllablePolicy] = .blockWhileTyping
+    let export = UserDataExport(unknownSyllablePolicy: "khong-co-che-do-nay")
+    UserDataMigration.importExport(export)
+    XCTAssertEqual(Defaults[.unknownSyllablePolicy], .blockWhileTyping)
+  }
+
+  func test_everyModeHasVietnameseTitleAndDetail() {
+    for policy in UnknownSyllablePolicy.allCases {
+      XCTAssertFalse(policy.title.isEmpty)
+      XCTAssertFalse(policy.detail.isEmpty)
+    }
+  }
+}

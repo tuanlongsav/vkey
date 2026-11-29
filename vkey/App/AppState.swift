@@ -25,6 +25,10 @@ class AppState: ObservableObject {
   /// Callback hiển thị Toggle HUD (do `AppDelegate` gắn để `AppState` không phụ thuộc trực tiếp vào tầng HUD).
   var onToggleHUD: ((Bool) -> Void)?
 
+  /// Callback hiện HUD gợi ý cho từ lạ (chế độ "Chỉ báo"), chạy trên main; `AppDelegate` gắn.
+  /// Hiện kể cả khi Toggle HUD tắt (`hudEnabled` không xét ở đây).
+  var onUnknownSyllableNotice: ((_ word: String, _ suggestions: [String]) -> Void)?
+
   // 2.0 (B2): theo dõi non-Latin IME để tự động disable vkey.
   private let inputSourceMonitor = InputSourceMonitor()
   public private(set) var nonLatinIMEActive = false
@@ -101,6 +105,13 @@ class AppState: ObservableObject {
 
     focusTracker.onFieldKindChange = { [weak processor] kind in
       processor?.focusedFieldKind = kind
+    }
+
+    // Gọi từ luồng event tap: chỉ đẩy sang main, không chặn phím.
+    processor.onUnknownSyllableNotice = { [weak self] word, suggestions in
+      DispatchQueue.main.async {
+        self?.onUnknownSyllableNotice?(word, suggestions)
+      }
     }
 
     KeyboardShortcuts.onKeyUp(for: .toggleInputMode) { [weak self] in

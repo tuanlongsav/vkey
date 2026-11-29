@@ -27,6 +27,7 @@ private let kDefaultModifierOnlyMask: Int =
   Int(NSEvent.ModifierFlags.shift.rawValue) | Int(NSEvent.ModifierFlags.option.rawValue)
 
 extension TypingMethods: Defaults.Serializable {}
+extension UnknownSyllablePolicy: Defaults.Serializable {}
 
 extension EngineOptions {
   static var currentFromDefaults: EngineOptions {
@@ -90,6 +91,8 @@ extension Defaults.Keys {
   static let spellCheckEnabled = Key<Bool>("spell-check-enabled", default: true)
   static let englishAutoRestoreEnabled = Key<Bool>("english-auto-restore-enabled", default: true)
   static let restorePolicy = Key<RestorePolicy>("restore-policy", default: .vietnameseFirst)
+  static let unknownSyllablePolicy = Key<UnknownSyllablePolicy>(
+    "unknown-syllable-policy", default: .restoreRaw)
   static let suggestionEnabled = Key<Bool>("suggestion-enabled", default: true)
   static let autoApplyHighConfidenceSuggestion = Key<Bool>(
     "auto-apply-high-confidence-suggestion",

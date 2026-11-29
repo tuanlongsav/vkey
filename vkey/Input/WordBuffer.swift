@@ -47,6 +47,11 @@ struct WordBuffer {
   /// trong từ trên `.webContent`. Không chốt NFC, không chốt ở phím 1.
   var nfdEmitPlan: EmitPlan? = nil
 
+  /// Chữ hoa đầu từ do `AutoCapitalizer` tự viết hoa đầu câu (đặt bởi `InputProcessor`
+  /// trước phím đầu của từ). `false` + chữ đầu hoa = người gõ Shift/CapsLock → miễn trừ
+  /// chính sách "Từ lạ" (tên riêng).
+  var firstLetterAutoCapitalized = false
+
   private static let impossible2LetterPrefixes: Set<String> = [
     "bl", "cl", "fl", "gl", "pl", "sl", "vl",
     "br", "cr", "dr", "fr", "gr", "pr", "wr",
@@ -124,6 +129,7 @@ struct WordBuffer {
     lastTransformed = ""
     transformed = ""
     nfdEmitPlan = nil
+    firstLetterAutoCapitalized = false
   }
 
   // MARK: - Pop (Backspace)
@@ -247,6 +253,30 @@ struct WordBuffer {
     }
   }
 
+  /// Chính sách "Chặn khi gõ": trạng thái sạch vừa qua engine (`transformed` đã cập nhật)
+  /// mà không còn đường tới âm tiết thật → khoá phím thô như recovery. Không chặn khi:
+  /// - phím vừa gõ là phím huỷ dấu của engine, hoặc lặp đúng phím trước (`aa`, `oo`, `ww`…
+  ///   có thể bị phím thứ ba huỷ: `chuwaaa` → `chưaaa` giữ nguyên) — chờ phím kế; lúc
+  ///   xuống từ chữ vẫn bị trả phím thô nếu chưa thành âm tiết thật;
+  /// - chữ không có dấu, hoặc không phải một âm tiết sạch / thuộc miễn trừ (`UnknownSyllableRules`).
+  private func shouldBlockUnreachable(
+    keyStr: String,
+    engine: TypingMethod,
+    env: TypingEnvironment
+  ) -> Bool {
+    guard env.unknownSyllablePolicy == .blockWhileTyping,
+          !env.allowsOutOfDictionarySyllables,
+          SpellDecisionEngine.hasVietnameseDiacritic(transformed),
+          !engine.shouldStopProcessing(keyStr: keyStr)
+    else { return false }
+    let lower = Array(keyStr.lowercased())
+    if lower.count >= 2, lower[lower.count - 1] == lower[lower.count - 2] { return false }
+    guard UnknownSyllableRules.isCandidate(
+      transformed, firstLetterAutoCapitalized: firstLetterAutoCapitalized)
+    else { return false }
+    return !env.canReachSyllable(transformed)
+  }
+
   /// 1.9.7: anywhere-dd toggle trong recovery state (dùng chung cho `push` và `reconstructState`).
   /// Trả `true` nếu ký tự đã được tiêu thụ bởi cơ chế toggle `dd` ↔ `đ`.
   private mutating func applyRecoveryDDToggle(char: Character, options: EngineOptions) -> Bool {
@@ -356,6 +386,11 @@ struct WordBuffer {
         lockToRaw(keysStr, englishWord: false, pushing: nil, rollback: currentSnapshot, options: options)
       } else {
         transformed = wordState.transformed(options: options)
+        if shouldBlockUnreachable(keyStr: keysStr, engine: engine, env: env) {
+          lockToRaw(keysStr, englishWord: false, pushing: nil, rollback: currentSnapshot, options: options)
+          wordState = Self.rawState(for: currentKeys, options: options)
+          continue
+        }
       }
 
       stopOnEngineCancel(
@@ -489,6 +524,11 @@ struct WordBuffer {
     } else {
       transformed = wordState.transformed(options: options)
       lastValidSnapshot = nil
+      if shouldBlockUnreachable(keyStr: String(keys), engine: engine, env: env) {
+        lockToRaw(String(keys), englishWord: false, pushing: nil, rollback: rollback, options: options)
+        wordState = Self.rawState(for: keys, options: options)
+        return
+      }
     }
 
     stopOnEngineCancel(

@@ -40,6 +40,17 @@ class InputProcessor {
   /// 2.0 (A5): máy trạng thái tự viết hoa đầu câu.
   private var autoCapitalizer = AutoCapitalizer()
 
+  // MARK: - Từ lạ: HUD gợi ý (chế độ `notifyOnly`)
+
+  /// Gọi trên LUỒNG EVENT TAP khi giữ một từ lạ ở chế độ "Chỉ báo": `(chữ, gợi ý ≤ 3)`.
+  /// Bên gắn (`AppState`) phải tự đẩy sang main và không được chặn.
+  var onUnknownSyllableNotice: ((_ word: String, _ suggestions: [String]) -> Void)?
+  /// Giãn nhịp giữa hai lần báo (giây).
+  var unknownSyllableNoticeInterval: TimeInterval = 2
+  /// Đồng hồ cho giãn nhịp (test thay được).
+  var noticeClock: () -> Date = Date.init
+  private var lastUnknownSyllableNoticeAt: Date?
+
   // MARK: - Convenience accessors (preserve existing API for tests)
 
   public var keys: [Character] {
@@ -247,6 +258,9 @@ class InputProcessor {
       incomingChar,
       enabled: Defaults[.autoCapitalizeEnabled]
     )
+    if wordBuffer.keys.isEmpty {
+      wordBuffer.firstLetterAutoCapitalized = didAutoCapitalize
+    }
 
     push(char: newChar)
 
@@ -339,48 +353,142 @@ class InputProcessor {
     return true
   }
 
-  @discardableResult
-  private func applySpellDecisionOnCommit(
-    endingChar: Character,
-    swallowEndingChar: Bool
-  ) -> Bool {
+  /// Hành động thực thi ở phím kết từ, sau khi ánh xạ `SpellDecision` + chính sách "Từ lạ".
+  enum CommitAction: Equatable {
+    /// Không đụng tới chữ trên màn hình.
+    case none
+    /// Gõ lại chuỗi phím thô (đường `.restoreRawEnglish`).
+    case restoreRaw(String)
+    /// Thay chữ bằng một từ khác (đường `.suggest` / tự sửa từ lạ), đã khớp hoa/thường.
+    case replace(String)
+    /// Giữ chữ, báo HUD gợi ý (chế độ "Chỉ báo").
+    case notify(word: String, suggestions: [String])
+  }
+
+  /// Quyết định + hành động cho từ đang gõ nếu xuống từ lúc này; `nil` khi không xét
+  /// (rỗng, tắt kiểm chính tả, màn hình đã là phím thô). Không có hiệu ứng phụ.
+  func pendingCommitAction() -> (decision: SpellDecision, action: CommitAction, needsRecovery: Bool)? {
     let rawInput = String(wordBuffer.keys)
     let current = wordBuffer.transformed
     guard !rawInput.isEmpty, !current.isEmpty else {
-      return false
+      return nil
     }
     guard Defaults[.spellCheckEnabled] else {
-      return false
+      return nil
     }
     if current == rawInput {
-      return false
+      return nil
     }
 
-    let needsRecovery = wordBuffer.wordState.needsRecovery(options: .currentFromDefaults)
+    let env = TypingEnvironment.current
+    let needsRecovery = wordBuffer.wordState.needsRecovery(options: env.options)
       || wordBuffer.stopProcessing
     let decision = spellDecisionEngine.evaluate(
       rawInput: rawInput,
       transformed: current,
       needsRecovery: needsRecovery,
-      config: .currentFromDefaults
+      config: .currentFromDefaults,
+      unknownSyllable: unknownSyllableContext(rawInput: rawInput, env: env)
     )
+    let action = commitAction(
+      for: decision, rawInput: rawInput, current: current, policy: env.unknownSyllablePolicy)
+    return (decision, action, needsRecovery)
+  }
 
+  private func unknownSyllableContext(rawInput: String, env: TypingEnvironment) -> UnknownSyllableContext {
+    let method = typingMethod
+    return UnknownSyllableContext(
+      isRealSyllable: env.isRealSyllable,
+      firstLetterAutoCapitalized: wordBuffer.firstLetterAutoCapitalized,
+      suggestions: {
+        // Gõ lại biến thể phím không được bị chặn giữa chừng bởi chính chính sách này.
+        var replayEnv = env
+        replayEnv.unknownSyllablePolicy = .restoreRaw
+        return KeySpaceCorrector.candidates(
+          keys: rawInput, method: method, env: replayEnv, isReal: env.isRealSyllable, limit: 3)
+      }
+    )
+  }
+
+  /// Ánh xạ quyết định → hành động. Với `.unknownVietnamese`:
+  /// - `restoreRaw`, `blockWhileTyping` (xuống từ mà chưa thành âm tiết thật): trả phím thô;
+  /// - `autoCorrect`: đúng MỘT gợi ý, chữ đã lên dấu, phím thô không phải từ tiếng Anh
+  ///   đã biết → thay bằng gợi ý (giữ hoa/thường); không thì trả phím thô;
+  /// - `notifyOnly`: giữ chữ, báo HUD với tối đa 3 gợi ý.
+  private func commitAction(
+    for decision: SpellDecision,
+    rawInput: String,
+    current: String,
+    policy: UnknownSyllablePolicy
+  ) -> CommitAction {
+    switch decision {
+    case .keepVietnamese, .keepRaw:
+      return .none
+
+    case .restoreRawEnglish(let restoredWord):
+      return current == restoredWord ? .none : .restoreRaw(restoredWord)
+
+    case .suggest(let suggestions):
+      guard
+        Defaults[.autoApplyHighConfidenceSuggestion],
+        let top = suggestions.first,
+        top.score >= 0.88
+      else {
+        return .none
+      }
+      return .replace(MacroExpander.matchCase(of: current, to: top.word))
+
+    case .unknownVietnamese(let suggestions):
+      switch policy {
+      case .restoreRaw, .blockWhileTyping:
+        return .restoreRaw(rawInput)
+      case .autoCorrect:
+        if suggestions.count == 1, let only = suggestions.first,
+           SpellDecisionEngine.hasVietnameseDiacritic(current),
+           !LexiconManager.shared.isEnglishWord(rawInput)
+        {
+          return .replace(MacroExpander.matchCase(of: current, to: only))
+        }
+        return .restoreRaw(rawInput)
+      case .notifyOnly:
+        return .notify(word: current, suggestions: Array(suggestions.prefix(3)))
+      }
+    }
+  }
+
+  @discardableResult
+  private func applySpellDecisionOnCommit(
+    endingChar: Character,
+    swallowEndingChar: Bool
+  ) -> Bool {
+    guard let (decision, action, needsRecovery) = pendingCommitAction() else {
+      return false
+    }
+    let rawInput = String(wordBuffer.keys)
+    let current = wordBuffer.transformed
+
+    var typoCorrectionApplied = false
+    if case .unknownVietnamese = decision, case .replace = action {
+      typoCorrectionApplied = true
+    }
     UsageStatistics.shared.recordCommit(
       decision: decision,
       rawInput: rawInput,
       transformed: current,
       appBundleId: activeApp.isEmpty ? nil : activeApp,
+      typoCorrectionApplied: typoCorrectionApplied,
       needsRecovery: needsRecovery
     )
 
-    switch decision {
-    case .keepVietnamese, .keepRaw:
+    switch action {
+    case .none:
       return false
 
-    case .restoreRawEnglish(let restoredWord):
-      if current == restoredWord {
-        return false
-      }
+    case .notify(let word, let suggestions):
+      postUnknownSyllableNotice(word: word, suggestions: suggestions)
+      return false
+
+    case .restoreRaw(let restoredWord):
       let target = MacroExpander.commitReplacementTarget(
         word: restoredWord,
         endingChar: endingChar,
@@ -402,23 +510,29 @@ class InputProcessor {
       }
       return true
 
-    case .suggest(let suggestions):
-      guard
-        Defaults[.autoApplyHighConfidenceSuggestion],
-        let top = suggestions.first,
-        top.score >= 0.88
-      else {
-        return false
-      }
-
+    case .replace(let word):
       let target = MacroExpander.commitReplacementTarget(
-        word: MacroExpander.matchCase(of: current, to: top.word),
+        word: word,
         endingChar: endingChar,
         includeEndingChar: swallowEndingChar
       )
       sendTypedReplacement(emitPlan().replacement(from: current, to: target))
       return true
     }
+  }
+
+  /// Báo HUD từ lạ, giãn nhịp `unknownSyllableNoticeInterval`. Chỉ gọi callback (bên gắn
+  /// tự đẩy sang main) — không chặn luồng event tap.
+  private func postUnknownSyllableNotice(word: String, suggestions: [String]) {
+    guard let onUnknownSyllableNotice else { return }
+    let now = noticeClock()
+    if let last = lastUnknownSyllableNoticeAt,
+       now.timeIntervalSince(last) < unknownSyllableNoticeInterval
+    {
+      return
+    }
+    lastUnknownSyllableNoticeAt = now
+    onUnknownSyllableNotice(word, suggestions)
   }
 
   @discardableResult

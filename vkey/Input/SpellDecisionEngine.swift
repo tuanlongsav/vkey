@@ -22,6 +22,21 @@ enum SpellDecision: Equatable {
   case restoreRawEnglish(String)
   case keepRaw
   case suggest([SuggestionCandidate])
+  /// "Từ lạ": chữ có dấu, một âm tiết sạch, nhưng không phải âm tiết tiếng Việt thật.
+  /// `suggestions`: âm tiết thật cách một bước phím (tối đa 3). Hành động tuỳ
+  /// `UnknownSyllablePolicy` — `InputProcessor` ánh xạ.
+  case unknownVietnamese(suggestions: [String])
+}
+
+/// Dữ liệu ngoài cấu hình mà nhánh "Từ lạ" cần. Không truyền (`nil`) → `evaluate` không
+/// bao giờ trả `.unknownVietnamese` (hành vi cũ).
+struct UnknownSyllableContext {
+  /// Âm tiết thật theo khoá chuẩn (gồm allow/keep cá nhân khi bật).
+  var isRealSyllable: (String) -> Bool
+  /// Chữ hoa đầu từ do tự viết hoa đầu câu (không phải người gõ Shift/CapsLock).
+  var firstLetterAutoCapitalized: Bool
+  /// Gợi ý sửa (chỉ gọi khi thật sự trả `.unknownVietnamese`).
+  var suggestions: () -> [String]
 }
 
 /// Pure configuration snapshot for `SpellDecisionEngine.evaluate(...)`.
@@ -31,6 +46,8 @@ struct SpellDecisionConfig: Equatable, Sendable {
   var restorePolicy: RestorePolicy = .balanced
   var useEnVnReference: Bool = true
   var suggestionEnabled: Bool = true
+  /// Công tắc "Cho phép âm tiết ngoài từ điển" (khoá lưu `freeMarkModeEnabled`): bật thì không có từ lạ.
+  var allowsOutOfDictionarySyllables: Bool = false
   // Bản đọc từ cài đặt người dùng nằm ở `App/InputSettingsBridge.swift`.
 }
 
@@ -136,7 +153,8 @@ final class SpellDecisionEngine {
     rawInput: String,
     transformed: String,
     needsRecovery: Bool,
-    config cfg: SpellDecisionConfig
+    config cfg: SpellDecisionConfig,
+    unknownSyllable: UnknownSyllableContext? = nil
   ) -> SpellDecision {
     guard cfg.spellCheckEnabled else { return .keepVietnamese }
     guard !rawInput.isEmpty, !transformed.isEmpty else { return .keepVietnamese }
@@ -179,7 +197,9 @@ final class SpellDecisionEngine {
     if cfg.englishAutoRestoreEnabled {
       if Self.hasVietnameseDiacritic(transformedToken),
          !isVietnameseWord, !rawIsEnglish {
-        return .keepVietnamese
+        return unknownSyllableDecision(
+          transformed: transformed, needsRecovery: needsRecovery, config: cfg,
+          context: unknownSyllable) ?? .keepVietnamese
       }
 
       if !isVietnameseWord {
@@ -221,6 +241,31 @@ final class SpellDecisionEngine {
       return suggestions.isEmpty ? .keepRaw : .suggest(suggestions)
     }
 
+    if !cfg.englishAutoRestoreEnabled, !isVietnameseWord,
+       Self.hasVietnameseDiacritic(transformedToken),
+       let unknown = unknownSyllableDecision(
+         transformed: transformed, needsRecovery: needsRecovery, config: cfg,
+         context: unknownSyllable)
+    {
+      return unknown
+    }
     return .keepVietnamese
+  }
+
+  /// `.unknownVietnamese` nếu `transformed` (đã biết là có dấu, không có trong từ điển từ)
+  /// là một âm tiết sạch không phải âm tiết thật và không thuộc miễn trừ; `nil` thì bên
+  /// gọi giữ quyết định cũ (`.keepVietnamese`).
+  private func unknownSyllableDecision(
+    transformed: String,
+    needsRecovery: Bool,
+    config cfg: SpellDecisionConfig,
+    context: UnknownSyllableContext?
+  ) -> SpellDecision? {
+    guard let context, !cfg.allowsOutOfDictionarySyllables, !needsRecovery else { return nil }
+    guard UnknownSyllableRules.isCandidate(
+      transformed, firstLetterAutoCapitalized: context.firstLetterAutoCapitalized)
+    else { return nil }
+    guard !context.isRealSyllable(transformed) else { return nil }
+    return .unknownVietnamese(suggestions: Array(context.suggestions().prefix(3)))
   }
 }

@@ -70,6 +70,7 @@ struct UserDataExport: Codable {
   var spellCheckEnabled: Bool?
   var englishAutoRestoreEnabled: Bool?
   var restorePolicy: String?
+  var unknownSyllablePolicy: String?
   var suggestionEnabled: Bool?
   var autoApplyHighConfidenceSuggestion: Bool?
   var useEnVnReference: Bool?
@@ -115,7 +116,7 @@ struct UserDataExport: Codable {
     case hudEnabled, modifierOnlyToggleHotkey
     case smartSwitchEnabled, smartSwitchApps
     case spellCheckEnabled, englishAutoRestoreEnabled
-    case restorePolicy, suggestionEnabled, autoApplyHighConfidenceSuggestion
+    case restorePolicy, unknownSyllablePolicy, suggestionEnabled, autoApplyHighConfidenceSuggestion
     case useEnVnReference
     case personalDictionaryEnabled, userAllowWords, userKeepWords, userDenyWords
     case macros, macroEnabled, macrosSeeded, defaultMacrosVersion
@@ -145,6 +146,7 @@ struct UserDataExport: Codable {
     spellCheckEnabled: Bool? = nil,
     englishAutoRestoreEnabled: Bool? = nil,
     restorePolicy: String? = nil,
+    unknownSyllablePolicy: String? = nil,
     suggestionEnabled: Bool? = nil,
     autoApplyHighConfidenceSuggestion: Bool? = nil,
     useEnVnReference: Bool? = nil,
@@ -186,6 +188,7 @@ struct UserDataExport: Codable {
     self.spellCheckEnabled = spellCheckEnabled
     self.englishAutoRestoreEnabled = englishAutoRestoreEnabled
     self.restorePolicy = restorePolicy
+    self.unknownSyllablePolicy = unknownSyllablePolicy
     self.suggestionEnabled = suggestionEnabled
     self.autoApplyHighConfidenceSuggestion = autoApplyHighConfidenceSuggestion
     self.useEnVnReference = useEnVnReference

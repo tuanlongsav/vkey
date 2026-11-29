@@ -15,6 +15,7 @@ struct VKSpellTab: View {
   @Default(.englishAutoRestoreEnabled) private var spaceRestore
   @Default(.restorePolicy) private var restorePolicy
   @Default(.useEnVnReference) private var useRefDict
+  @Default(.unknownSyllablePolicy) private var unknownPolicy
 
   @State private var showingDictEditor = false
 
@@ -79,6 +80,36 @@ struct VKSpellTab: View {
             }
           }
           VKGroupHint("Lựa chọn cách xử lý với các từ mơ hồ giữa tiếng Việt và tiếng Anh (ví dụ: 'of', 'if', 'see', 'tee').")
+        }
+
+        VKSection("Từ lạ") {
+          VKRowGroup {
+            VKRow(
+              icon: "questionmark.circle.fill", iconColor: VK.Color.gold,
+              label: "Từ lạ"
+            ) {
+              Menu {
+                ForEach(UnknownSyllablePolicy.allCases, id: \.self) { policy in
+                  Button {
+                    unknownPolicy = policy
+                  } label: {
+                    if policy == unknownPolicy {
+                      Label(policy.title, systemImage: "checkmark")
+                    } else {
+                      Text(policy.title)
+                    }
+                  }
+                }
+              } label: {
+                Text(unknownPolicy.title)
+                  .font(VK.Font.sans(12, .medium))
+                  .padding(.horizontal, 10).frame(height: 24)
+                  .background(Capsule().fill(VK.Color.bgSunken))
+              }
+              .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            }
+          }
+          VKGroupHint(unknownPolicy.detail)
         }
       }
     }

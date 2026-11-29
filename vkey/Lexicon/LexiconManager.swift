@@ -17,6 +17,9 @@ final class LexiconManager {
   private var vnLexicon: InMemoryLexicon
   private var enLexicon: InMemoryLexicon
   private var keepLexicon: InMemoryLexicon
+  /// Chỉ mục âm tiết thật của từ điển đang dùng (nhúng hoặc gói cập nhật, gồm cả
+  /// danh sách giữ tiếng Việt). `.empty` tới khi `reload` dựng xong lần đầu.
+  private var baseSyllableIndex: SyllableIndex = .empty
 
   private let updatePackageURL: URL
 
@@ -25,6 +28,8 @@ final class LexiconManager {
     let allow: Set<String>
     let deny: Set<String>
     let keep: Set<String>
+    /// Âm tiết trong `allow` + `keep`: coi là âm tiết thật dù từ điển không có.
+    var syllableIndex: SyllableIndex = .empty
   }
 
   /// Trước đây MỖI lần tra (`isVietnameseWord`, `shouldKeepVietnamese`,
@@ -35,10 +40,13 @@ final class LexiconManager {
   private let personalDictionaryCache = DefaultsDerivedCache<PersonalDictionary>(
     .userAllowWords, .userDenyWords, .userKeepWords
   ) {
-    PersonalDictionary(
-      allow: Set(Defaults[.userAllowWords].map { $0.normalizedDictionaryToken }),
+    let allow = Set(Defaults[.userAllowWords].map { $0.normalizedDictionaryToken })
+    let keep = Set(Defaults[.userKeepWords].map { $0.normalizedDictionaryToken })
+    return PersonalDictionary(
+      allow: allow,
       deny: Set(Defaults[.userDenyWords].map { $0.normalizedDictionaryToken }),
-      keep: Set(Defaults[.userKeepWords].map { $0.normalizedDictionaryToken })
+      keep: keep,
+      syllableIndex: SyllableIndex(words: allow.union(keep))
     )
   }
 
@@ -115,10 +123,13 @@ final class LexiconManager {
         packageForBilingual = package
       }
 
+      let syllableIndex = SyllableIndex(words: selectedVN.words.union(selectedKeep.words))
+
       self.queue.sync(flags: .barrier) {
         self.vnLexicon = selectedVN
         self.enLexicon = selectedEN
         self.keepLexicon = selectedKeep
+        self.baseSyllableIndex = syllableIndex
       }
 
       // EnVnReference is loaded outside the lexicon queue because it has its
@@ -294,6 +305,32 @@ final class LexiconManager {
     }
 
     return queue.sync { vnLexicon.contains(token) }
+  }
+
+  // MARK: - Âm tiết thật (chính sách "Từ lạ")
+
+  /// Chỉ mục âm tiết của từ điển (chưa gồm từ điển cá nhân); `.empty` khi chưa dựng xong.
+  func syllableIndex() -> SyllableIndex {
+    queue.sync { baseSyllableIndex }
+  }
+
+  /// `syllable` là âm tiết thật: theo từ điển, hoặc nằm trong danh sách cho phép / giữ
+  /// của từ điển cá nhân (khi bật). Chỉ mục chưa dựng xong → `true` (không chặn nhầm).
+  func isRealSyllable(_ syllable: String) -> Bool {
+    let base = syllableIndex()
+    if base.isEmpty || base.isReal(syllable) { return true }
+    guard Defaults[.personalDictionaryEnabled] else { return false }
+    let personal = personalDictionary().syllableIndex
+    return !personal.isEmpty && personal.isReal(syllable)
+  }
+
+  /// Chuỗi đang gõ dở còn đường tới một âm tiết thật (xem `SyllableIndex.canReach`).
+  func canReachSyllable(_ partial: String) -> Bool {
+    let base = syllableIndex()
+    if base.isEmpty || base.canReach(partial) { return true }
+    guard Defaults[.personalDictionaryEnabled] else { return false }
+    let personal = personalDictionary().syllableIndex
+    return !personal.isEmpty && personal.canReach(partial)
   }
 
   func isEnglishWord(_ word: String) -> Bool {

@@ -64,6 +64,8 @@ final class TypingGoldenTests: XCTestCase {
     pin(.userAllowWords, [])
     pin(.userDenyWords, [])
     pin(.userKeepWords, [])
+    // Chính sách "Từ lạ" mặc định: không chặn giữa chừng (fixture dựng trước khi có chính sách).
+    pin(.unknownSyllablePolicy, .restoreRaw)
   }
 
   override func tearDown() {

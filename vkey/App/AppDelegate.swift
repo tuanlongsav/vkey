@@ -48,6 +48,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject, UNUserNoti
     appState.onToggleHUD = { isEnabled in
       ToggleHUDWindow.shared.show(isEnabled: isEnabled)
     }
+    appState.onUnknownSyllableNotice = { word, suggestions in
+      let message = suggestions.isEmpty
+        ? "Không phải âm tiết tiếng Việt."
+        : "Không phải âm tiết tiếng Việt. Gợi ý: \(suggestions.joined(separator: ", "))"
+      NoticeHUDWindow.shared.show(message: message, title: "Từ lạ: \(word)")
+    }
 
     StartupMigrations.runAll()
     Focused.setupAXTimeout(0.1)

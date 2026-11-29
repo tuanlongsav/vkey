@@ -13,10 +13,15 @@ extension TypingEnvironment {
   /// Đọc tuỳ chọn hiện tại + từ điển dùng chung. Dựng mỗi lời gọi `push`/`pop`.
   static var current: TypingEnvironment {
     let lexicon = LexiconManager.shared
+    let options = EngineOptions.currentFromDefaults
     return TypingEnvironment(
-      options: .currentFromDefaults,
+      options: options,
       isInstantRestoreEnglish: { lexicon.isInstantRestoreEnglish($0) },
-      isVietnameseWord: { lexicon.isVietnameseWord($0) }
+      isVietnameseWord: { lexicon.isVietnameseWord($0) },
+      isRealSyllable: { lexicon.isRealSyllable($0) },
+      canReachSyllable: { lexicon.canReachSyllable($0) },
+      unknownSyllablePolicy: Defaults[.unknownSyllablePolicy],
+      allowsOutOfDictionarySyllables: options.freeMarkModeEnabled
     )
   }
 }
@@ -28,7 +33,8 @@ extension SpellDecisionConfig {
       englishAutoRestoreEnabled: Defaults[.englishAutoRestoreEnabled],
       restorePolicy: Defaults[.restorePolicy],
       useEnVnReference: Defaults[.useEnVnReference],
-      suggestionEnabled: Defaults[.suggestionEnabled]
+      suggestionEnabled: Defaults[.suggestionEnabled],
+      allowsOutOfDictionarySyllables: Defaults[.freeMarkModeEnabled]
     )
   }
 }

@@ -14,6 +14,7 @@ func resetSpellDefaults() {
   Defaults.reset(.spellCheckEnabled)
   Defaults.reset(.englishAutoRestoreEnabled)
   Defaults.reset(.restorePolicy)
+  Defaults.reset(.unknownSyllablePolicy)
   Defaults.reset(.suggestionEnabled)
   Defaults.reset(.autoApplyHighConfidenceSuggestion)
   Defaults.reset(.personalDictionaryEnabled)

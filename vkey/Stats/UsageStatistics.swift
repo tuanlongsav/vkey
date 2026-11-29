@@ -310,6 +310,12 @@ final class UsageStatistics {
       phraseTracker.resetVietnamese()
     case .suggest:
       counters.wordsSuggested += 1
+    case .unknownVietnamese:
+      // Từ lạ (chữ có dấu không phải âm tiết thật): đếm cùng nhóm "có gợi ý", KHÔNG
+      // ghi theo từ (không để chuỗi lạ vào streak giữ/trả → không tự học thành từ cá nhân).
+      counters.wordsSuggested += 1
+      phraseTracker.resetVietnamese()
+      phraseTracker.resetEnglish()
     }
 
     if typoCorrectionApplied {
@@ -322,6 +328,9 @@ final class UsageStatistics {
         counters.appLanguageVnCounts[app, default: 0] += 1
       case .restoreRawEnglish, .keepRaw:
         counters.appLanguageEnCounts[app, default: 0] += 1
+      case .unknownVietnamese:
+        // Người dùng đang gõ tiếng Việt (chữ đã lên dấu), dù chữ bị trả thô hay sửa.
+        counters.appLanguageVnCounts[app, default: 0] += 1
       case .suggest:
         break
       }

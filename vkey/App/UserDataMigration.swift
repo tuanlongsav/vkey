@@ -34,6 +34,7 @@ enum UserDataMigration {
       spellCheckEnabled: Defaults[.spellCheckEnabled],
       englishAutoRestoreEnabled: Defaults[.englishAutoRestoreEnabled],
       restorePolicy: Defaults[.restorePolicy].rawValue,
+      unknownSyllablePolicy: Defaults[.unknownSyllablePolicy].rawValue,
       suggestionEnabled: Defaults[.suggestionEnabled],
       autoApplyHighConfidenceSuggestion: Defaults[.autoApplyHighConfidenceSuggestion],
       useEnVnReference: Defaults[.useEnVnReference],
@@ -168,6 +169,8 @@ enum UserDataMigration {
     applyScalar(.englishAutoRestoreEnabled, export.englishAutoRestoreEnabled,
                 label: "Tự khôi phục tiếng Anh")
     applyRawEnum(.restorePolicy, export.restorePolicy, label: "Chính sách khôi phục")
+    // Thiếu trường (bản sao lưu cũ) hoặc giá trị lạ → giữ lựa chọn hiện tại, như các enum khác.
+    applyRawEnum(.unknownSyllablePolicy, export.unknownSyllablePolicy, label: "Xử lý từ lạ")
     applyScalar(.suggestionEnabled, export.suggestionEnabled, label: "Gợi ý chính tả")
     applyScalar(.autoApplyHighConfidenceSuggestion,
                 export.autoApplyHighConfidenceSuggestion,
