@@ -97,7 +97,7 @@ struct OnboardingView: View {
       .padding(.bottom, 24)
     }
     .frame(width: 800, height: 700)
-    .background(Color(NSColor.windowBackgroundColor))
+    .background(VK.Color.bg)
   }
 }
 
@@ -111,7 +111,7 @@ struct StepIndicator: View {
     HStack(spacing: 8) {
       ForEach(0..<totalSteps, id: \.self) { index in
         Circle()
-          .fill(index == currentStep ? Color.accentColor : Color.gray.opacity(0.3))
+          .fill(index == currentStep ? VK.Color.brand : VK.Color.border2)
           .frame(width: 10, height: 10)
           .animation(.easeInOut(duration: 0.3), value: currentStep)
       }

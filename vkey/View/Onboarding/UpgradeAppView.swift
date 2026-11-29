@@ -27,10 +27,10 @@ struct UpgradeAppView: View {
 
         VStack(alignment: .leading, spacing: 2) {
           Text("Cập nhật vkey thành công!")
-            .font(.system(size: 18, weight: .bold))
+            .font(VK.Font.sans(18, .bold))
           Text("Cần cấp lại quyền \(AccessibilityPermissionPane.names().vi)")
-            .font(.system(size: 13))
-            .foregroundColor(.secondary)
+            .font(VK.Font.sans(13))
+            .foregroundColor(VK.Color.fg2)
         }
         Spacer()
       }
@@ -70,11 +70,11 @@ struct UpgradeAppView: View {
         VStack(spacing: 12) {
           HStack(spacing: 8) {
             Image(systemName: "checkmark.circle.fill")
-              .foregroundColor(.green)
+              .foregroundColor(VK.Color.success)
             Text("Đã cấp quyền thành công!")
-              .foregroundColor(.green)
+              .foregroundColor(VK.Color.success)
           }
-          .font(.system(size: 16, weight: .medium))
+          .font(VK.Font.sans(16, .medium))
 
           Button(action: relaunchApp) {
             HStack {
@@ -106,8 +106,8 @@ struct UpgradeAppView: View {
               ProgressView()
                 .scaleEffect(0.7)
               Text("Đang chờ cấp quyền...")
-                .font(.system(size: 13))
-                .foregroundColor(.secondary)
+                .font(VK.Font.sans(13))
+                .foregroundColor(VK.Color.fg2)
             }
           }
         }

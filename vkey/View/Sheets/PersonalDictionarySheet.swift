@@ -50,7 +50,7 @@ struct PersonalDictionaryEditorView: View {
           let words = currentWordsList()
           if words.isEmpty {
             Text("Chưa có từ nào trong danh sách.")
-              .foregroundColor(.secondary)
+              .foregroundColor(VK.Color.fg2)
               .italic()
               .frame(maxWidth: .infinity, alignment: .center)
               .listRowBackground(Color.clear)
@@ -59,11 +59,10 @@ struct PersonalDictionaryEditorView: View {
               HStack {
                 Text(word)
                 Spacer()
-                Button { removeWord(word) } label: {
-                  Image(systemName: "trash")
-                    .foregroundColor(.red)
-                }
-                .buttonStyle(.plain)
+                VKIconButton(
+                  systemName: "trash", label: "Xoá từ \(word)",
+                  tint: VK.Color.danger, size: 24
+                ) { removeWord(word) }
               }
             }
           }

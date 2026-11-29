@@ -7,46 +7,6 @@
 
 import SwiftUI
 
-private struct NoticeHUDPalette {
-  let accent: Color
-  let accentDeep: Color
-  let scrim: Color
-  let scrimGlass: Color
-  let titleText: Color
-  let bodyText: Color
-  let iconHalo: Color
-  let iconName: String
-
-  static let warning = NoticeHUDPalette(
-    accent: Color(vkHex: "#FFB020"),
-    accentDeep: Color(vkHex: "#E58A00"),
-    scrim: Color(vkHex: "#1C1008").opacity(0.94),
-    scrimGlass: Color(vkHex: "#241408").opacity(0.90),
-    titleText: Color(vkHex: "#FFD878"),
-    bodyText: Color(vkHex: "#FFF4E8"),
-    iconHalo: Color(vkHex: "#FF9500").opacity(0.35),
-    iconName: "exclamationmark.triangle.fill"
-  )
-
-  static let success = NoticeHUDPalette(
-    accent: Color(vkHex: "#3DDC84"),
-    accentDeep: Color(vkHex: "#22B86A"),
-    scrim: Color(vkHex: "#081810").opacity(0.94),
-    scrimGlass: Color(vkHex: "#0C2018").opacity(0.90),
-    titleText: Color(vkHex: "#B8FFD8"),
-    bodyText: Color(vkHex: "#E8FFF2"),
-    iconHalo: Color(vkHex: "#34C759").opacity(0.35),
-    iconName: "checkmark.circle.fill"
-  )
-
-  static func forStyle(_ style: NoticeHUDWindow.Style) -> NoticeHUDPalette {
-    switch style {
-    case .warning: return .warning
-    case .success: return .success
-    }
-  }
-}
-
 struct NoticeHUDView: View {
   let title: String
   let message: String
@@ -54,7 +14,25 @@ struct NoticeHUDView: View {
   let backgroundStrength: Double
   let uiTheme: UITheme
 
-  private var palette: NoticeHUDPalette { NoticeHUDPalette.forStyle(style) }
+  /// HUD-only: nội dung luôn SF Rounded, không theo "Phông chữ" của theme (không có token tương ứng).
+  private static let bodyFont = SwiftUI.Font.system(size: 13.5, weight: .semibold, design: .rounded)
+
+  private var palette: VK.HUD.NoticePalette {
+    switch style {
+    case .warning: return VK.HUD.warning
+    case .success: return VK.HUD.success
+    }
+  }
+  private var iconName: String {
+    switch style {
+    case .warning: return "exclamationmark.triangle.fill"
+    case .success: return "checkmark.circle.fill"
+    }
+  }
+  /// Neural: success dùng đúng scrim của palette; warning đậm hơn một nấc (#120A06, riêng HUD này).
+  private var neuralScrim: Color {
+    style == .success ? VK.HUD.success.scrim : Color(.sRGB, red: 18 / 255, green: 10 / 255, blue: 6 / 255)
+  }
   private var scrimStrength: Double { 0.55 + 0.45 * backgroundStrength }
 
   var body: some View {
@@ -72,13 +50,13 @@ struct NoticeHUDView: View {
     HStack(alignment: .top, spacing: 14) {
       ZStack {
         Circle()
-          .fill(palette.iconHalo)
+          .fill(palette.iconHalo.opacity(0.35))
           .frame(width: 40, height: 40)
         Circle()
           .strokeBorder(palette.accent.opacity(0.55), lineWidth: 1.5)
           .frame(width: 40, height: 40)
-        Image(systemName: palette.iconName)
-          .font(.system(size: 22, weight: .bold))
+        Image(systemName: iconName)
+          .font(VK.Font.icon(22, .bold))
           .foregroundStyle(
             LinearGradient(
               colors: [palette.accent, palette.accentDeep],
@@ -96,7 +74,7 @@ struct NoticeHUDView: View {
           .foregroundStyle(palette.titleText)
           .tracking(0.2)
         Text(message)
-          .font(.system(size: 13.5, weight: .semibold, design: .rounded))
+          .font(Self.bodyFont)
           .foregroundStyle(palette.bodyText)
           .multilineTextAlignment(.leading)
           .lineSpacing(2)
@@ -112,7 +90,7 @@ struct NoticeHUDView: View {
     warningContent
       .background {
         RoundedRectangle(cornerRadius: 16, style: .continuous)
-          .fill(palette.scrim.opacity(scrimStrength))
+          .fill(palette.scrim.opacity(0.94).opacity(scrimStrength))
       }
       .overlay {
         RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -129,7 +107,7 @@ struct NoticeHUDView: View {
         ZStack {
           HUDBackdrop(cornerRadius: 16)
           RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .fill(palette.scrimGlass.opacity(scrimStrength))
+            .fill(palette.scrimGlass.opacity(0.90).opacity(scrimStrength))
         }
       }
       .overlay {
@@ -138,7 +116,7 @@ struct NoticeHUDView: View {
       }
       .overlay {
         RoundedRectangle(cornerRadius: 16, style: .continuous)
-          .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.5)
+          .strokeBorder(Color.white.opacity(0.22), lineWidth: 0.5) // HUD tối: viền kính trắng
           .padding(1)
       }
       .compositingGroup()
@@ -151,8 +129,7 @@ struct NoticeHUDView: View {
       .background {
         RoundedRectangle(cornerRadius: 16, style: .continuous)
           .fill(
-            Color(vkHex: style == .success ? "#081810" : "#120A06")
-              .opacity(0.55 + 0.37 * backgroundStrength))
+            neuralScrim.opacity(0.55 + 0.37 * backgroundStrength))
       }
       .background { HUDBackdrop(cornerRadius: 16) }
       .overlay {

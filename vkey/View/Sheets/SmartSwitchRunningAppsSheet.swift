@@ -34,13 +34,13 @@ struct SmartSwitchRunningAppsSheet: View {
       VStack(spacing: 0) {
         HStack {
           Image(systemName: "magnifyingglass")
-            .foregroundStyle(.secondary)
+            .foregroundStyle(VK.Color.fg2)
           TextField("Tìm theo tên hoặc bundle ID", text: $searchText)
             .textFieldStyle(.plain)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(Color(NSColor.controlBackgroundColor))
+        .background(VK.Color.bgSunken)
         .clipShape(RoundedRectangle(cornerRadius: 6))
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
@@ -64,13 +64,13 @@ struct SmartSwitchRunningAppsSheet: View {
                   Spacer()
                   if let existing = configs[app.bundleId] {
                     Text("Đã cấu hình: \(existing.state.shortLabel)")
-                      .font(.caption2)
-                      .foregroundStyle(.secondary)
+                      .font(.vk(.micro))
+                      .foregroundStyle(VK.Color.fg2)
                     Image(systemName: "checkmark.circle.fill")
-                      .foregroundStyle(.green)
+                      .foregroundStyle(VK.Color.success)
                   } else {
                     Image(systemName: "plus.circle")
-                      .foregroundStyle(Color.accentColor)
+                      .foregroundStyle(VK.Color.brand)
                   }
                 }
                 .contentShape(Rectangle())
@@ -84,8 +84,8 @@ struct SmartSwitchRunningAppsSheet: View {
       }
     } footer: {
       Text("\(filteredApps.count) app")
-        .font(.caption)
-        .foregroundStyle(.secondary)
+        .font(.vk(.small))
+        .foregroundStyle(VK.Color.fg2)
       Spacer()
       Button("Đóng") { dismiss() }
         .keyboardShortcut(.defaultAction)

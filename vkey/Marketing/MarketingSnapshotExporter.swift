@@ -54,6 +54,19 @@ enum MarketingSnapshotExporter {
     exportMenuPanel(appDelegate: appDelegate, scale: scale, to: out)
     exportSettingsTabs(appDelegate: appDelegate, size: settingsSize, scale: scale, to: out)
     exportToggleHUD(scale: scale, to: out)
+    exportNoticeHUD(to: out)
+
+    // Ảnh chế độ sáng cho tab Chung; trả về tối ngay sau đó (carousel và bước khôi phục dùng chế độ tối).
+    Defaults[.appearanceMode] = .light
+    NSApp.appearance = NSAppearance(named: .aqua)
+    snapshotHosting(
+      VKSettingsView(initialTab: .general)
+        .environmentObject(appDelegate.appState)
+        .frame(width: settingsSize.width, height: settingsSize.height),
+      size: settingsSize, scale: scale,
+      file: out.appendingPathComponent("general-settings-light.png"))
+    Defaults[.appearanceMode] = .dark
+    NSApp.appearance = NSAppearance(named: .darkAqua)
 
     if ProcessInfo.processInfo.arguments.contains("--export-marketing-carousel") {
       runCarousel(
@@ -118,6 +131,20 @@ enum MarketingSnapshotExporter {
     if let vi = NSImage(contentsOf: out.appendingPathComponent("hud-toggle-vi.png")) {
       savePNG(vi, to: out.appendingPathComponent("hud-toggle.png"))
     }
+  }
+
+  @MainActor
+  private static func exportNoticeHUD(to out: URL) {
+    // Cùng định dạng với `appState.onUnknownSyllableNotice` ở AppDelegate.
+    let word = "thoàng"
+    let suggestions = ["thoáng", "thoảng"]
+    let message = "Không phải âm tiết tiếng Việt. Gợi ý: \(suggestions.joined(separator: ", "))"
+    NoticeHUDWindow.shared.show(message: message, title: "Từ lạ: \(word)", style: .warning, duration: 60)
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.35))
+    if let img = snapshotFrontPanel() {
+      savePNG(img, to: out.appendingPathComponent("hud-notice.png"))
+    }
+    NoticeHUDWindow.shared.hide()
   }
 
   // MARK: - Carousel

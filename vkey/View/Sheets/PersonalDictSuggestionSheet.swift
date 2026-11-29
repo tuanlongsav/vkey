@@ -34,7 +34,7 @@ struct PersonalDictSuggestionSheet: View {
           }
           TableColumn("Số lần") { $s in
             Text("\(s.count)")
-              .foregroundStyle(.secondary)
+              .foregroundStyle(VK.Color.fg2)
               .monospacedDigit()
           }
           .width(60)
@@ -67,8 +67,8 @@ struct PersonalDictSuggestionSheet: View {
         .disabled(pending.isEmpty)
       Spacer()
       Text("\(pending.count) đề xuất")
-        .font(.caption)
-        .foregroundStyle(.secondary)
+        .font(.vk(.small))
+        .foregroundStyle(VK.Color.fg2)
       Spacer()
       Button("Đóng") { dismiss() }
         .keyboardShortcut(.defaultAction)

@@ -49,8 +49,8 @@ struct TopWordsDetailSheet: View {
       height: 520,
       headerExtra: {
         Text("\(localWords.count) từ")
-          .font(.caption)
-          .foregroundStyle(.secondary)
+          .font(.vk(.small))
+          .foregroundStyle(VK.Color.fg2)
       }
     ) {
       List {
@@ -59,17 +59,15 @@ struct TopWordsDetailSheet: View {
             Text(wc.word)
             Spacer()
             Text("×\(wc.count)")
-              .foregroundStyle(.secondary)
+              .foregroundStyle(VK.Color.fg2)
               .monospacedDigit()
-            Button {
+            VKIconButton(
+              systemName: "trash", label: "Xoá \"\(wc.word)\" khỏi thống kê tuần này",
+              tint: VK.Color.danger, size: 24
+            ) {
               onDelete(wc.word)
               localWords.removeAll { $0.word == wc.word }
-            } label: {
-              Image(systemName: "trash")
-                .foregroundStyle(.red)
             }
-            .buttonStyle(.borderless)
-            .help("Xoá khỏi thống kê tuần này")
           }
         }
       }

@@ -51,22 +51,22 @@ struct SmartSwitchAutoLearnSheet: View {
 
               if let current = row.currentConfig {
                 Text("Hiện: \(current.state.shortLabel)")
-                  .font(.caption2)
-                  .foregroundStyle(.secondary)
+                  .font(.vk(.micro))
+                  .foregroundStyle(VK.Color.fg2)
                 if current.source == .autoLearn {
-                  Text("🤖").font(.caption2)
+                  Text("🤖").font(.vk(.micro))
                 } else {
                   Image(systemName: "person.fill")
-                    .font(.caption2)
-                    .foregroundStyle(.blue)
+                    .font(.vk(.micro))
+                    .foregroundStyle(VK.Color.info)
                 }
                 Image(systemName: "arrow.right")
-                  .font(.caption2)
-                  .foregroundStyle(.tertiary)
+                  .font(.vk(.micro))
+                  .foregroundStyle(VK.Color.fg3)
               }
 
               Text(row.suggestedState.shortLabel)
-                .font(.system(.caption, design: .rounded))
+                .font(VK.Font.sans(11, .medium))
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
                 .background(badgeColor(for: row.suggestedState).opacity(0.15))
@@ -75,9 +75,10 @@ struct SmartSwitchAutoLearnSheet: View {
 
               if row.currentConfig?.source == .user {
                 Image(systemName: "lock.fill")
-                  .font(.caption2)
-                  .foregroundStyle(.orange)
+                  .font(.vk(.micro))
+                  .foregroundStyle(VK.Color.warning)
                   .help("Bạn đã đặt thủ công — sẽ KHÔNG bị thay đổi.")
+                  .accessibilityLabel("Đặt thủ công, không bị thay đổi")
               }
             }
             .padding(.vertical, 2)
@@ -88,8 +89,8 @@ struct SmartSwitchAutoLearnSheet: View {
         if !statusMessage.isEmpty {
           Divider()
           Text(statusMessage)
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .font(.vk(.small))
+            .foregroundStyle(VK.Color.fg2)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
         }
@@ -109,9 +110,9 @@ struct SmartSwitchAutoLearnSheet: View {
 
   private func badgeColor(for state: AppSmartSwitchState) -> Color {
     switch state {
-    case .disabled: return .gray
-    case .vietnameseMode: return .red
-    case .englishMode: return .blue
+    case .disabled: return VK.Color.fg3
+    case .vietnameseMode: return VK.Palette.red500
+    case .englishMode: return VK.Color.info
     }
   }
 

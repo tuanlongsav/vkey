@@ -39,11 +39,11 @@ struct MacroSuggestionSheet: View {
         Table($suggestions) {
           TableColumn("Từ") { $suggestion in
             Text(suggestion.word)
-              .foregroundStyle(suggestion.added ? .secondary : .primary)
+              .foregroundStyle(suggestion.added ? VK.Color.fg2 : VK.Color.fg1)
           }
           TableColumn("Số lần") { $suggestion in
             Text("\(suggestion.count)")
-              .foregroundStyle(.secondary)
+              .foregroundStyle(VK.Color.fg2)
               .monospacedDigit()
           }
           .width(60)

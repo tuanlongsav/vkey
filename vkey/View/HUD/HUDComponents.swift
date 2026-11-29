@@ -37,9 +37,10 @@ struct Keycap: View {
     self.size = size
   }
 
+  // HUD tối có chủ ý: các lớp trắng/đen mờ dưới đây là hiệu ứng kính riêng của HUD, không có token.
   var body: some View {
     Text(label)
-      .font(.system(size: size.fontSize, weight: .semibold))
+      .font(VK.Font.icon(size.fontSize, .semibold))
       .foregroundStyle(Color.white.opacity(0.92))
       .frame(minWidth: size.minWidth, minHeight: size.height)
       .padding(.horizontal, size.horizontalPadding)
@@ -84,7 +85,7 @@ struct HUDFlag: View {
       .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
       .overlay(
         LinearGradient(
-          colors: [Color.white.opacity(0.40), Color.white.opacity(0)],
+          colors: [Color.white.opacity(0.40), Color.white.opacity(0)], // ánh sáng phản chiếu trên cờ
           startPoint: .top, endPoint: .bottom
         )
         .frame(height: 18)
@@ -140,6 +141,7 @@ private struct RefractiveGlassBackground: ViewModifier {
       )
       .background(
         ZStack {
+          // Kính Liquid: dải sáng trên → tối dưới + vùng sáng tụ ở đỉnh (HUD-only).
           LinearGradient(
             colors: [
               Color.white.opacity(0.16),
@@ -197,13 +199,13 @@ private struct TonalScrimBackground: ViewModifier {
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
       )
       .background(
-        VK.Palette.ink500.opacity(scrimOpacity),
+        VK.Palette.ink500.opacity(scrimOpacity), // scrim tối cố định, không theo giao diện sáng/tối
         in: RoundedRectangle(cornerRadius: radius, style: .continuous)
       )
       .background(HUDBackdrop(cornerRadius: radius))
       .overlay(
         RoundedRectangle(cornerRadius: radius, style: .continuous)
-          .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+          .strokeBorder(Color.white.opacity(0.08), lineWidth: 1) // viền trắng mờ trên nền HUD tối
       )
       .compositingGroup()
       .shadow(color: Color.black.opacity(0.55), radius: 24, x: 0, y: 12)

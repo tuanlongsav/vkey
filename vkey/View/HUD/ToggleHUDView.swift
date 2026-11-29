@@ -5,6 +5,7 @@
 //  SwiftUI View & ViewModel cho Toggle HUD (chuyển chế độ VI/EN).
 //
 
+import AppKit
 import Defaults
 import SwiftUI
 
@@ -41,7 +42,8 @@ struct ToggleHUDView: View {
           .fixedSize(horizontal: true, vertical: false)
 
         Text(subTitle)
-          .font(.system(size: 12, weight: .regular))
+          // Khớp NSFont dùng đo panel ở `ToggleHUDWindow.contentSize`.
+          .font(Font(NSFont.systemFont(ofSize: 12, weight: .regular) as CTFont))
           .foregroundStyle(subtitleColor)
           .lineLimit(1)
           .fixedSize(horizontal: true, vertical: false)
@@ -68,7 +70,7 @@ struct ToggleHUDView: View {
       content
         .background(
           RoundedRectangle(cornerRadius: 20, style: .continuous)
-            .fill(Color(vkHex: "#0F0F18").opacity(0.88)))
+            .fill(VK.HUD.neuralScrim.opacity(0.88)))
         .background(HUDBackdrop(cornerRadius: 20))
         .overlay(
           RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -79,11 +81,14 @@ struct ToggleHUDView: View {
     }
   }
 
+  /// HUD luôn tối: chữ Neural cố định #ECECF7 (= fg1 tối) để không đổi theo giao diện sáng của hệ thống.
+  private static let neuralInk = Color(.sRGB, red: 236 / 255, green: 236 / 255, blue: 247 / 255)
+
   private var titleColor: Color {
     switch uiTheme {
     case .tonal:  return .white
     case .glass:  return .primary
-    case .neural: return Color(vkHex: "#ECECF7")
+    case .neural: return Self.neuralInk
     }
   }
 
@@ -91,7 +96,7 @@ struct ToggleHUDView: View {
     switch uiTheme {
     case .tonal:  return Color.white.opacity(0.65)
     case .glass:  return .secondary
-    case .neural: return Color(vkHex: "#ECECF7").opacity(0.6)
+    case .neural: return Self.neuralInk.opacity(0.6)
     }
   }
 

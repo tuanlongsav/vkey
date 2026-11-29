@@ -27,23 +27,23 @@ struct NumberedStepRow: View {
     HStack(spacing: 12) {
       ZStack {
         Circle()
-          .fill(isCompleted ? Color.green : Color.accentColor)
+          .fill(isCompleted ? VK.Color.success : VK.Color.brand)
           .frame(width: style.badgeSize, height: style.badgeSize)
 
         if isCompleted {
           Image(systemName: "checkmark")
             .foregroundColor(.white)
-            .font(.system(size: style.checkFontSize, weight: .bold))
+            .font(VK.Font.icon(style.checkFontSize, .bold))
         } else {
           Text("\(number)")
             .foregroundColor(.white)
-            .font(.system(size: style.numberFontSize, weight: .bold))
+            .font(VK.Font.sans(style.numberFontSize, .bold))
         }
       }
 
       Text(text)
-        .font(.system(size: style.textFontSize))
-        .foregroundColor(isCompleted ? .secondary : .primary)
+        .font(VK.Font.sans(style.textFontSize))
+        .foregroundColor(isCompleted ? VK.Color.fg2 : VK.Color.fg1)
     }
   }
 }

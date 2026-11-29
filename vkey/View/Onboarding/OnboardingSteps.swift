@@ -26,11 +26,11 @@ struct WelcomeStepView: View {
         .shadow(color: .black.opacity(0.1), radius: 10, x: 0, y: 5)
 
       Text("vkey")
-        .font(.system(size: 40, weight: .bold))
+        .font(VK.Font.sans(40, .bold))
 
       Text("Bộ gõ tiếng Việt cho macOS")
-        .font(.system(size: 20))
-        .foregroundColor(.secondary)
+        .font(VK.Font.sans(20))
+        .foregroundColor(VK.Color.fg2)
 
       VStack(spacing: 16) {
         FeatureRow(icon: "keyboard", text: "Gõ tiếng Việt dễ dàng với Telex hoặc VNI")
@@ -67,9 +67,9 @@ struct FeatureRow: View {
     HStack(spacing: 12) {
       Image(systemName: icon)
         .frame(width: 32)
-        .foregroundColor(.accentColor)
+        .foregroundColor(VK.Color.brand)
       Text(text)
-        .font(.system(size: 13))
+        .font(VK.Font.sans(13))
       Spacer()
     }
   }
@@ -86,11 +86,11 @@ struct PermissionStepView: View {
     VStack(spacing: 12) {
       HStack {
         Text("Cấp quyền \(AccessibilityPermissionPane.names().vi)")
-          .font(.system(size: 28, weight: .semibold))
+          .font(VK.Font.sans(28, .semibold))
         Spacer()
         Text("Bước 2/4")
-          .font(.system(size: 18))
-          .foregroundColor(.secondary)
+          .font(VK.Font.sans(18))
+          .foregroundColor(VK.Color.fg2)
       }
       .padding(.horizontal, 48)
       .padding(.top, 24)
@@ -121,11 +121,11 @@ struct PermissionStepView: View {
       if viewModel.permissionGranted {
         HStack(spacing: 8) {
           Image(systemName: "checkmark.circle.fill")
-            .foregroundColor(.green)
+            .foregroundColor(VK.Color.success)
           Text("Đã cấp quyền thành công!")
-            .foregroundColor(.green)
+            .foregroundColor(VK.Color.success)
         }
-        .font(.system(size: 16, weight: .medium))
+        .font(VK.Font.sans(16, .medium))
       } else {
         VStack(spacing: 10) {
           Button {
@@ -146,8 +146,8 @@ struct PermissionStepView: View {
               ProgressView()
                 .scaleEffect(0.7)
               Text("Đang chờ cấp quyền...")
-                .font(.system(size: 14))
-                .foregroundColor(.secondary)
+                .font(VK.Font.sans(14))
+                .foregroundColor(VK.Color.fg2)
             }
           }
         }
@@ -181,37 +181,37 @@ struct ConfigurationStepView: View {
     VStack(spacing: 20) {
       HStack {
         Text("Hoàn tất cài đặt")
-          .font(.system(size: 28, weight: .semibold))
+          .font(VK.Font.sans(28, .semibold))
         Spacer()
         Text("Bước 3/4")
-          .font(.system(size: 16))
-          .foregroundColor(.secondary)
+          .font(VK.Font.sans(16))
+          .foregroundColor(VK.Color.fg2)
       }
       .padding(.horizontal, 48)
       .padding(.top, 24)
 
       HStack(spacing: 14) {
         Image(systemName: "checkmark.circle.fill")
-          .font(.system(size: 44))
-          .foregroundColor(.green)
+          .font(VK.Font.icon(44, .regular))
+          .foregroundColor(VK.Color.success)
 
         VStack(alignment: .leading, spacing: 4) {
           Text("Đã cấp quyền thành công!")
-            .font(.system(size: 17, weight: .semibold))
-          Text("Hãy chọn kiểu gõ và tùy chọn khác.")
-            .font(.system(size: 16))
-            .foregroundColor(.secondary)
+            .font(VK.Font.sans(17, .semibold))
+          Text("Hãy chọn kiểu gõ và tuỳ chọn khác.")
+            .font(VK.Font.sans(16))
+            .foregroundColor(VK.Color.fg2)
         }
       }
       .padding(20)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(Color.green.opacity(0.1))
+      .background(VK.Color.success.opacity(0.1))
       .cornerRadius(12)
       .padding(.horizontal, 48)
 
       VStack(alignment: .leading, spacing: 14) {
         Text("Chọn kiểu gõ:")
-          .font(.system(size: 18, weight: .semibold))
+          .font(VK.Font.sans(18, .semibold))
 
         HStack(spacing: 12) {
           TypingMethodCard(
@@ -230,8 +230,8 @@ struct ConfigurationStepView: View {
       .padding(.horizontal, 48)
 
       VStack(alignment: .leading, spacing: 18) {
-        Text("Tùy chọn:")
-          .font(.system(size: 18, weight: .semibold))
+        Text("Tuỳ chọn:")
+          .font(VK.Font.sans(18, .semibold))
 
         Toggle(isOn: $viewModel.launchAtLogin) {
           HStack {
@@ -239,29 +239,29 @@ struct ConfigurationStepView: View {
               .frame(width: 24)
             // Đã sửa typo cỡ chữ 26pt → 16pt cho đồng bộ với các dòng xung quanh.
             Text("Khởi động cùng máy tính")
-              .font(.system(size: 16))
+              .font(VK.Font.sans(16))
           }
         }
-        .toggleStyle(SwitchToggleStyle(tint: .accentColor))
+        .toggleStyle(.vk)
       }
       .padding(.horizontal, 48)
 
       HStack(spacing: 14) {
         Image(systemName: "command")
-          .font(.system(size: 16))
-          .foregroundColor(.accentColor)
+          .font(VK.Font.icon(16, .regular))
+          .foregroundColor(VK.Color.brand)
 
         VStack(alignment: .leading, spacing: 3) {
           Text(Self.toggleHotkeyLine(mask: Defaults[.modifierOnlyToggleHotkey]))
-            .font(.system(size: 16, weight: .medium))
+            .font(VK.Font.sans(16, .medium))
           Text("Nhấn + nhả 2 phím này (không kèm ký tự nào) để chuyển VN ↔ EN. Đổi trong Cài đặt nếu muốn.")
-            .font(.system(size: 14))
-            .foregroundColor(.secondary)
+            .font(VK.Font.sans(14))
+            .foregroundColor(VK.Color.fg2)
         }
         Spacer()
       }
       .padding(14)
-      .background(Color.gray.opacity(0.1))
+      .background(VK.Color.subtleFill)
       .cornerRadius(8)
       .padding(.horizontal, 48)
 
@@ -297,25 +297,25 @@ struct TypingMethodCard: View {
       VStack(alignment: .leading, spacing: 8) {
         HStack {
           Text(method.rawValue)
-            .font(.system(size: 18, weight: .semibold))
+            .font(VK.Font.sans(18, .semibold))
           Spacer()
           if isSelected {
             Image(systemName: "checkmark.circle.fill")
-              .foregroundColor(.accentColor)
+              .foregroundColor(VK.Color.brand)
           }
         }
 
         Text(method == .Telex ? "aa->â, aw->ă, as->á" : "a6->â, a8->ă, a1->á")
-          .font(.system(size: 18))
-          .foregroundColor(.secondary)
+          .font(VK.Font.sans(18))
+          .foregroundColor(VK.Color.fg2)
       }
       .padding(12)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(isSelected ? Color.accentColor.opacity(0.1) : Color.gray.opacity(0.1))
+      .background(isSelected ? VK.Color.brand.opacity(0.1) : VK.Color.subtleFill)
       .cornerRadius(8)
       .overlay(
         RoundedRectangle(cornerRadius: 8)
-          .stroke(isSelected ? Color.accentColor : Color.clear, lineWidth: 2)
+          .stroke(isSelected ? VK.Color.brand : Color.clear, lineWidth: 2)
       )
     }
     .buttonStyle(.plain)
@@ -339,33 +339,33 @@ struct RemoveIMEStepView: View {
     VStack(spacing: 16) {
       HStack {
         Text("Gỡ bỏ bộ gõ cũ")
-          .font(.system(size: 28, weight: .semibold))
+          .font(VK.Font.sans(28, .semibold))
         Spacer()
         Text("Bước 4/4")
-          .font(.system(size: 16))
-          .foregroundColor(.secondary)
+          .font(VK.Font.sans(16))
+          .foregroundColor(VK.Color.fg2)
       }
       .padding(.horizontal, 48)
       .padding(.top, 24)
 
       HStack(spacing: 12) {
         Image(systemName: "exclamationmark.triangle.fill")
-          .font(.system(size: 34))
-          .foregroundColor(.orange)
+          .font(VK.Font.icon(34, .regular))
+          .foregroundColor(VK.Color.warning)
 
         VStack(alignment: .leading, spacing: 4) {
           Text("Tránh xung đột bộ gõ")
-            .font(.system(size: 22, weight: .semibold))
+            .font(VK.Font.sans(22, .semibold))
           Text(
             "Nên gỡ Telex, SimpleTelex hoặc các bộ gõ tiếng Việt khác để tránh xung đột."
           )
-          .font(.system(size: 15))
-          .foregroundColor(.secondary)
+          .font(VK.Font.sans(15))
+          .foregroundColor(VK.Color.fg2)
         }
       }
       .padding(14)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(Color.orange.opacity(0.1))
+      .background(VK.Color.warning.opacity(0.1))
       .cornerRadius(10)
       .padding(.horizontal, 48)
 
@@ -381,8 +381,8 @@ struct RemoveIMEStepView: View {
                 .padding(.horizontal, 48)
 
               Text(carouselImages[index].1)
-                .font(.system(size: 16))
-                .foregroundColor(.secondary)
+                .font(VK.Font.sans(16))
+                .foregroundColor(VK.Color.fg2)
             }
             .opacity(currentPage == index ? 1 : 0)
             .animation(.easeInOut(duration: 0.5), value: currentPage)
@@ -393,7 +393,7 @@ struct RemoveIMEStepView: View {
         HStack(spacing: 8) {
           ForEach(0..<carouselImages.count, id: \.self) { index in
             Circle()
-              .fill(currentPage == index ? Color.accentColor : Color.gray.opacity(0.3))
+              .fill(currentPage == index ? VK.Color.brand : VK.Color.border2)
               .frame(width: 10, height: 10)
               .animation(.easeInOut(duration: 0.3), value: currentPage)
           }
@@ -405,16 +405,16 @@ struct RemoveIMEStepView: View {
 
       VStack(alignment: .leading, spacing: 10) {
         HStack(spacing: 8) {
-          Image(systemName: "1.circle.fill").foregroundColor(.accentColor)
-          Text("Mở System Settings → Keyboard → Input Sources").font(.system(size: 14))
+          Image(systemName: "1.circle.fill").foregroundColor(VK.Color.brand)
+          Text("Mở System Settings → Keyboard → Input Sources").font(VK.Font.sans(14))
         }
         HStack(spacing: 8) {
-          Image(systemName: "2.circle.fill").foregroundColor(.accentColor)
-          Text("Chọn bộ gõ tiếng Việt (Telex, SimpleTelex...)").font(.system(size: 14))
+          Image(systemName: "2.circle.fill").foregroundColor(VK.Color.brand)
+          Text("Chọn bộ gõ tiếng Việt (Telex, SimpleTelex...)").font(VK.Font.sans(14))
         }
         HStack(spacing: 8) {
-          Image(systemName: "3.circle.fill").foregroundColor(.accentColor)
-          Text("Bấm dấu trừ (-) để gỡ bỏ").font(.system(size: 14))
+          Image(systemName: "3.circle.fill").foregroundColor(VK.Color.brand)
+          Text("Bấm dấu trừ (-) để gỡ bỏ").font(VK.Font.sans(14))
         }
       }
       .padding(.horizontal, 48)
@@ -451,8 +451,8 @@ struct RemoveIMEStepView: View {
       .controlSize(.large)
 
       Text("Ứng dụng sẽ khởi động lại sau khi hoàn tất.")
-        .font(.system(size: 12))
-        .foregroundColor(.secondary)
+        .font(VK.Font.sans(12))
+        .foregroundColor(VK.Color.fg2)
 
       Spacer().frame(height: 12)
     }

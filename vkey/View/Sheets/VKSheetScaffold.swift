@@ -39,14 +39,14 @@ struct VKSheetScaffold<HeaderExtra: View, Content: View, Footer: View>: View {
       VStack(alignment: .leading, spacing: 4) {
         HStack {
           Text(title)
-            .font(.headline)
+            .font(.vk(.h4))
           Spacer(minLength: 0)
           headerExtra()
         }
         if let subtitle {
           Text(subtitle)
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .font(.vk(.small))
+            .foregroundStyle(VK.Color.fg2)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)

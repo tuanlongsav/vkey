@@ -4,13 +4,12 @@ struct DonateView: View {
   var body: some View {
     VStack(spacing: 16) {
       Text("Ủng hộ tác giả")
-        .font(.title2)
-        .fontWeight(.bold)
+        .font(.vk(.h2))
         .padding(.top, 24)
 
       Text("Cảm ơn bạn đã sử dụng vkey. Nếu bạn thấy phần mềm hữu ích, hãy ủng hộ tác giả một ly cà phê nhé!")
         .multilineTextAlignment(.center)
-        .font(.body)
+        .font(.vk(.body))
         .padding(.horizontal, 24)
         
       Image("donate-qr")
