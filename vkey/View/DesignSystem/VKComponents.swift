@@ -61,12 +61,12 @@ struct VKSection<Content: View>: View {
   var body: some View {
     VStack(alignment: .leading, spacing: VK.Space.s2) {
       if let title {
-        Text(title.uppercased())
-          .font(.vk(.eyebrow))
-          .tracking(0.6)
-          .foregroundStyle(VK.Color.fgMuted)
-          .padding(.horizontal, 2)
-          .padding(.bottom, 2)
+        // Viết thường kiểu câu: chữ hoa toàn bộ làm dấu tiếng Việt khó đọc.
+        Text(title)
+          .font(VK.Font.sans(13, .semibold))
+          .foregroundStyle(VK.Color.fg2)
+          .padding(.horizontal, 4)
+          .accessibilityAddTraits(.isHeader)
       }
       content
     }
@@ -130,7 +130,7 @@ private struct _DividedLayout: _VariadicView.MultiViewRoot {
 struct VKIconTile: View {
   var systemName: String
   var color: Color = VK.Color.brand
-  var size: CGFloat = 32
+  var size: CGFloat = 28
 
   var body: some View {
     let accent = VK.Color.tileAccent(color)
@@ -141,7 +141,7 @@ struct VKIconTile: View {
         .background(.ultraThinMaterial, in: shape)
         .overlay(
           Image(systemName: systemName)
-            .font(.system(size: size * 0.48, weight: .semibold))
+            .font(VK.Font.icon(size * 0.48))
             .foregroundStyle(accent))
         .overlay(shape.strokeBorder(accent.opacity(0.32), lineWidth: 1))
         .overlay(
@@ -154,7 +154,7 @@ struct VKIconTile: View {
         .frame(width: size, height: size)
         .overlay(
           Image(systemName: systemName)
-            .font(.system(size: size * 0.5, weight: .semibold))
+            .font(VK.Font.icon(size * 0.5))
             .foregroundStyle(.white))
         .overlay(
           RoundedRectangle(cornerRadius: VK.Radius.scaled(8), style: .continuous)
@@ -221,11 +221,79 @@ struct VKToggleRow: View {
 
   var body: some View {
     VKRow(icon: icon, iconColor: iconColor, label: label, hint: hint) {
-      Toggle("", isOn: $isOn)
-        .labelsHidden()
-        .toggleStyle(.switch)
-        .tint(VK.Color.brand)
+      Toggle(label, isOn: $isOn)
+        .toggleStyle(.vk)
     }
+  }
+}
+
+// MARK: - Switch
+
+/// Công tắc của vkey: bật = màu nhấn, tắt = rãnh trung tính, phân biệt rõ cả khi
+/// cửa sổ không ở phía trước (công tắc hệ thống khi đó xám cả hai trạng thái).
+/// Không vẽ nhãn; nhãn vẫn đọc được qua VoiceOver.
+struct VKSwitchStyle: ToggleStyle {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.isEnabled) private var isEnabled
+
+  func makeBody(configuration: Configuration) -> some View {
+    let on = configuration.isOn
+    return Button {
+      withAnimation(reduceMotion ? nil : VK.Motion.spring) { configuration.isOn.toggle() }
+    } label: {
+      ZStack(alignment: on ? .trailing : .leading) {
+        Capsule(style: .continuous)
+          .fill(on ? VK.Color.brand : VK.Color.switchOff)
+        Circle()
+          .fill(on ? Color.white : VK.Color.switchKnobOff)
+          .frame(width: 18, height: 18)
+          .shadow(color: .black.opacity(0.25), radius: 1, y: 0.5)
+          .padding(2)
+      }
+      .frame(width: 38, height: 22)
+      .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+    .opacity(isEnabled ? 1 : 0.45)
+    .vkFocusRing(radius: 11)
+    .accessibilityRepresentation {
+      Toggle(isOn: configuration.$isOn) { configuration.label }
+    }
+  }
+}
+
+extension ToggleStyle where Self == VKSwitchStyle {
+  static var vk: VKSwitchStyle { VKSwitchStyle() }
+}
+
+// MARK: - IconButton
+
+/// Nút chỉ có biểu tượng. `label` bắt buộc: là tooltip và nhãn VoiceOver.
+struct VKIconButton: View {
+  var systemName: String
+  var label: String
+  var tint: Color = VK.Color.fg2
+  var size: CGFloat = 28
+  var action: () -> Void
+
+  @State private var hovering = false
+
+  var body: some View {
+    Button(action: action) {
+      Image(systemName: systemName)
+        .font(VK.Font.icon(size * 0.5, .medium))
+        .foregroundStyle(tint)
+        .frame(width: size, height: size)
+        .background(
+          RoundedRectangle(cornerRadius: VK.Radius.sm, style: .continuous)
+            .fill(hovering ? VK.Color.bgHover : .clear))
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .onHover { hovering = $0 }
+    .help(label)
+    .accessibilityLabel(label)
+    .vkFocusRing(radius: VK.Radius.sm)
   }
 }
 
@@ -318,7 +386,7 @@ struct VKEmptyState: View {
   var body: some View {
     VStack(spacing: VK.Space.s3) {
       Image(systemName: systemImage)
-        .font(.system(size: 30, weight: .regular))
+        .font(VK.Font.icon(30, .regular))
         .foregroundStyle(VK.Color.fgMuted.opacity(0.7))
       VStack(spacing: VK.Space.s1) {
         Text(title).font(.vk(.h4)).foregroundStyle(VK.Color.fg1)
@@ -377,7 +445,7 @@ struct VKButton: View {
     Button(action: action) {
       HStack(spacing: 8) {
         if let icon {
-          Image(systemName: icon).font(.system(size: size == .sm ? 12 : 14, weight: .semibold))
+          Image(systemName: icon).font(VK.Font.icon(size == .sm ? 12 : 14))
         }
         Text(title).font(VK.Font.sans(13.5, .medium))
       }

@@ -105,15 +105,48 @@ enum VK {
     static let warning = Color(vkHex: "#E5AE1C")
     static let danger  = Color(vkHex: "#D9344A")
     static let info    = Color(vkHex: "#2D89E5")
+
+    // Neural AI ramp (backdrop, gradient, swatch).
+    static let neuralInk    = Color(vkHex: "#0B0B14")
+    static let neuralViolet = Color(vkHex: "#8B5CF6")
+    static let neuralCyan   = Color(vkHex: "#22D3EE")
+    static let neuralPink   = Color(vkHex: "#EC4899")
   }
 
   // MARK: HUD Constants (folded from legacy VKeyDesign)
 
+  /// HUD luôn nền tối có chủ ý (nổi trên mọi app), nên các màu ở đây không theo sáng/tối.
   enum HUD {
+    typealias C = SwiftUI.Color
     /// Liquid Glass primary panel scrim.
-    static let glassScrim = SwiftUI.Color(vkHex: "#14161C")
+    static let glassScrim = C(vkHex: "#14161C")
+    /// Scrim của HUD theme Neural.
+    static let neuralScrim = C(vkHex: "#0F0F18")
     /// Refractive corner tint strength (24% red bottom-left).
     static let refractiveStrength: Double = 0.24
+
+    /// Bảng màu tương phản cao cho Notice HUD.
+    struct NoticePalette {
+      let accent: C
+      let accentDeep: C
+      let scrim: C
+      let scrimGlass: C
+      let titleText: C
+      let bodyText: C
+      let iconHalo: C
+    }
+
+    static let warning = NoticePalette(
+      accent: C(vkHex: "#FFB020"), accentDeep: C(vkHex: "#E58A00"),
+      scrim: C(vkHex: "#1C1008"), scrimGlass: C(vkHex: "#241408"),
+      titleText: C(vkHex: "#FFD878"), bodyText: C(vkHex: "#FFF4E8"),
+      iconHalo: C(vkHex: "#FF9500"))
+
+    static let success = NoticePalette(
+      accent: C(vkHex: "#3DDC84"), accentDeep: C(vkHex: "#22B86A"),
+      scrim: C(vkHex: "#081810"), scrimGlass: C(vkHex: "#0C2018"),
+      titleText: C(vkHex: "#B8FFD8"), bodyText: C(vkHex: "#E8FFF2"),
+      iconHalo: C(vkHex: "#34C759"))
   }
 
   // MARK: Semantic Colors (adaptive light/dark)
@@ -141,7 +174,7 @@ enum VK {
     static var brandGradient: LinearGradient {
       if VK.isNeural {
         return LinearGradient(
-          colors: [C(vkHex: "#8B5CF6"), C(vkHex: VK.theme.accent.hex), C(vkHex: "#22D3EE")],
+          colors: [Palette.neuralViolet, C(vkHex: VK.theme.accent.hex), Palette.neuralCyan],
           startPoint: .topLeading, endPoint: .bottomTrailing)
       }
       return LinearGradient(colors: [brand, brand], startPoint: .leading, endPoint: .trailing)
@@ -198,6 +231,17 @@ enum VK {
       neural ? C(lightVK: C(vkHex: "#141432").opacity(0.10), darkVK: C(vkHex: "#FFFFFF").opacity(0.11))
              : C(lightVK: Palette.paper300, darkVK: C(vkHex: "#FFFFFF").opacity(0.14))
     }
+
+    /// Nền mờ rất nhẹ cho hover / thẻ phụ — thay `Color.white.opacity(0.03…0.06)` cứng.
+    static let subtleFill = C(lightVK: Palette.ink500.opacity(0.04), darkVK: C.white.opacity(0.04))
+    /// Nền mục đang chọn ở sidebar / danh sách (sắc nhấn nhạt).
+    static var selectedFill: C {
+      C(lightVK: C(vkHex: VK.theme.accent.hex).opacity(0.12),
+        darkVK: C(vkHex: VK.theme.accent.hex).opacity(0.16))
+    }
+    /// Rãnh công tắc khi tắt và núm công tắc khi tắt.
+    static let switchOff = C(lightVK: Palette.paper300, darkVK: Palette.ink200)
+    static let switchKnobOff = C(lightVK: Palette.paper0, darkVK: C(vkHex: "#C7C3B7"))
 
     static let success = Palette.success
     static let warning = Palette.warning
@@ -293,6 +337,12 @@ enum VK {
         return .custom(name, size: size).weight(weight)
       }
       return .system(size: size, weight: weight)
+    }
+
+    /// Cỡ cho ký hiệu SF Symbols (`Image(systemName:)`). Biểu tượng không theo
+    /// lựa chọn "Phông chữ", nên tách riêng khỏi `sans` cho dễ rà.
+    static func icon(_ size: CGFloat, _ weight: SwiftUI.Font.Weight = .semibold) -> SwiftUI.Font {
+      .system(size: size, weight: weight)
     }
 
     /// Font display cho HUD (ưu tiên Noto Sans Display nhúng kèm; fallback SF Rounded).

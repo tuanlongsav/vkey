@@ -30,7 +30,7 @@ struct VKNeuralBackdrop: View {
     ZStack {
       if dark {
         LinearGradient(
-          colors: [Color(vkHex: "#0B0B14"), Color(vkHex: "#08080F"), Color(vkHex: "#060609")],
+          colors: [VK.Palette.neuralInk, Color(vkHex: "#08080F"), Color(vkHex: "#060609")],
           startPoint: .topLeading, endPoint: .bottomTrailing)
       } else {
         LinearGradient(
@@ -40,13 +40,13 @@ struct VKNeuralBackdrop: View {
       GeometryReader { geo in
         let w = geo.size.width, h = geo.size.height
         ZStack {
-          Circle().fill(Color(vkHex: "#8B5CF6").opacity(0.42 * k))
+          Circle().fill(VK.Palette.neuralViolet.opacity(0.42 * k))
             .frame(width: w * 0.55).blur(radius: 70)
             .position(x: w * 0.22, y: h * 0.24)
-          Circle().fill(Color(vkHex: "#22D3EE").opacity(0.32 * k))
+          Circle().fill(VK.Palette.neuralCyan.opacity(0.32 * k))
             .frame(width: w * 0.45).blur(radius: 70)
             .position(x: w * 0.80, y: h * 0.28)
-          Circle().fill(Color(vkHex: "#EC4899").opacity(0.24 * k))
+          Circle().fill(VK.Palette.neuralPink.opacity(0.24 * k))
             .frame(width: w * 0.50).blur(radius: 80)
             .position(x: w * 0.62, y: h * 0.84)
           Circle().fill(Color(vkHex: "#6366F1").opacity(0.34 * k))
@@ -69,7 +69,7 @@ struct VKThemeSwatch: View {
     case .neural:
       Circle()
         .fill(LinearGradient(
-          colors: [Color(vkHex: "#8B5CF6"), Color(vkHex: "#22D3EE")],
+          colors: [VK.Palette.neuralViolet, VK.Palette.neuralCyan],
           startPoint: .topLeading, endPoint: .bottomTrailing))
         .frame(width: size, height: size)
     case .glass:
