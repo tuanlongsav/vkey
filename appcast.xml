@@ -6,6 +6,26 @@
     <description>Most recent changes for vkey.</description>
     <language>vi</language>
     <item>
+      <title>Version 5.1 — "Xoá lùi chuẩn"</title>
+      <sparkle:version>50100</sparkle:version>
+      <sparkle:shortVersionString>5.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <pubDate>Sun, 29 Nov 2026 22:55:54 +0700</pubDate>
+      <enclosure
+        url="https://github.com/tuanlongsav/vkey/releases/download/v5.1/vkey-5.1.dmg"
+        sparkle:edSignature="TKeV2U0q9I6hXi+YIfBCJlFB4TzDn7xgxC2iDZNIvgQaHMC3Z1TPIqeODoaqdrl4Z4j2tdg0T5IeF7WwFkfoCg=="
+        length="6308629"
+        type="application/octet-stream"
+      />
+      <description><![CDATA[
+        <h2>v5.1 — Xoá lùi chuẩn</h2>
+        <ul>
+          <li><b>⌫ ra đúng chữ khi gõ lại</b> — Telex <code>seenh</code> rồi ⌫ nay ra "sên" thay vì "seen" (12 âm tiết <i>sê…</i> như <i>sênh</i>, <i>sến</i>, <i>sếp</i>). Xoá lùi dựng lại từ bằng chính đường gõ tới, nên ⌫ luôn cho cùng kết quả với gõ lại các phím còn lại.</li>
+        </ul>
+        <p>497 test pass · 0 cảnh báo biên dịch.</p>
+      ]]></description>
+    </item>
+    <item>
       <title>Version 5.0 — "Từ lạ &amp; giao diện mới"</title>
       <sparkle:version>50000</sparkle:version>
       <sparkle:shortVersionString>5.0</sparkle:shortVersionString>
