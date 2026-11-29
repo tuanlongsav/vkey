@@ -1,5 +1,5 @@
 <h1>
-  <img src="images/vkey-icon.png?v=32000" alt="vkey logo" width="56" style="vertical-align: middle;">
+  <img src="images/vkey-icon.png?v=50000" alt="vkey logo" width="56" style="vertical-align: middle;">
   &nbsp;vkey
 </h1>
 
@@ -8,7 +8,16 @@ Bộ gõ tiếng Việt native cho macOS — app menu bar nhỏ gọn, Telex & V
 ![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)
 ![Data: CC BY-SA 4.0](https://img.shields.io/badge/Data-CC%20BY--SA%204.0-orange.svg)
 
-**Phiên bản hiện tại: [4.37](CHANGELOG.md)** — app & DMG đều Developer ID signed + notarized · 448 test pass · [Tải bản mới nhất](../../releases/latest)
+**Phiên bản hiện tại: [5.0](CHANGELOG.md)** — app & DMG đều Developer ID signed + notarized · 496 test pass · [Tải bản mới nhất](../../releases/latest)
+
+## Mới ở v5.0
+
+**Chặn chữ không có nghĩa, dấu tự do mặc định và giao diện mới.**
+
+- **Cài đặt "Từ lạ" (tab Chính tả)** — chữ có dấu mà không phải âm tiết tiếng Việt thật (vd *thoàng*) được xử lý theo 4 chế độ: **Trả phím thô** (mặc định), **Chặn khi gõ**, **Tự sửa** (khi chỉ có một ứng viên), **Chỉ báo** (HUD gợi ý). Không áp cho từ điển cá nhân, tên riêng bạn tự viết hoa, chữ không nguyên âm (*đc*). ⚠️ Ai hay gõ tên riêng bằng chữ thường: thêm vào từ điển cá nhân hoặc chọn "Chỉ báo".
+- **Dấu tự do mặc định** — gõ mũ sau phụ âm cuối đã chạy (`benhe` → "bênh", `khuanag` → "khuâng"). Công tắc "Đặt dấu tự do" đổi tên thành **"Cho phép âm tiết ngoài từ điển"**; lựa chọn cũ giữ nguyên.
+- **Giao diện mới** — công tắc rõ bật/tắt, tiêu đề mục dễ đọc, tab Chung sắp lại theo thứ tự hay dùng, tab Thống kê tách thẻ *Sao lưu & riêng tư*, menu bar gọn hơn, VoiceOver đọc được mọi nút biểu tượng.
+- **Lõi gõ gọn hơn**, kiểm bằng ảnh chụp vàng 7.184 âm tiết; 496 test, 0 cảnh báo biên dịch.
 
 ## Mới ở v4.37
 
@@ -131,17 +140,19 @@ Lịch sử đầy đủ các phiên bản trước: [CHANGELOG.md](CHANGELOG.md
 ## Hình ảnh
 
 <p align="center">
-  <img src="images/menubar-menu.png?v=32000" width="200" alt="Menu bar">
-  <img src="images/hud-toggle-vi.png?v=32000" width="300" alt="HUD VI/EN">
+  <img src="images/menubar-menu.png?v=50000" width="200" alt="Menu bar">
+  <img src="images/hud-toggle-vi.png?v=50000" width="300" alt="HUD VI/EN">
+  <img src="images/hud-notice.png?v=50000" width="300" alt="HUD Từ lạ">
 </p>
 
 <p align="center">
-  <img src="images/general-settings.png?v=32000" width="200" alt="Tab Chung">
-  <img src="images/smart-switch-settings.png?v=32000" width="200" alt="Tab Smart Switch">
-  <img src="images/macro-settings.png?v=32000" width="200" alt="Tab Macro">
-  <img src="images/spellcheck-settings.png?v=32000" width="200" alt="Tab Chính tả">
-  <img src="images/statistics-settings.png?v=32000" width="200" alt="Tab Thống kê">
-  <img src="images/theme-settings.png?v=32000" width="200" alt="Tab Giao diện">
+  <img src="images/general-settings.png?v=50000" width="200" alt="Tab Chung">
+  <img src="images/general-settings-light.png?v=50000" width="200" alt="Tab Chung (sáng)">
+  <img src="images/smart-switch-settings.png?v=50000" width="200" alt="Tab Smart Switch">
+  <img src="images/macro-settings.png?v=50000" width="200" alt="Tab Macro">
+  <img src="images/spellcheck-settings.png?v=50000" width="200" alt="Tab Chính tả">
+  <img src="images/statistics-settings.png?v=50000" width="200" alt="Tab Thống kê">
+  <img src="images/theme-settings.png?v=50000" width="200" alt="Tab Giao diện">
 </p>
 
 ## Tính năng chính
@@ -197,12 +208,12 @@ Click cờ 🇻🇳/🇺🇸 trên menu bar.
 | Thao tác | Cách dùng |
 |----------|-----------|
 | Chuyển VI ↔ EN | Nhấn + nhả **⇧⌥** (mặc định) hoặc segmented **VI \| EN** trên panel |
-| Kiểu gõ | **Kiểu Telex** / **Kiểu VNI** |
-| Bật/tắt nhanh | Smart Switch · Macro |
+| Kiểu gõ | Segmented **Telex \| VNI** trên một dòng |
+| Bật/tắt nhanh | Công tắc Smart Switch · Macro |
 | Cài đặt | **Cài đặt** (⌘,) |
-| Đổi theme | **Chuyển giao diện** → Mặc định / Liquid Glass / Neural AI |
-| Hàng cuối panel | ☕ Ủng hộ tác giả · ℹ️ Thông tin dự án · 🔄 **Kiểm tra cập nhật** (cập nhật thủ công) · số phiên bản |
-| Thoát | **Thoát** (⌘Q) |
+| Đổi theme | **Giao diện** → Mặc định / Liquid Glass / Neural AI |
+| Hàng cuối panel | ☕ Ủng hộ tác giả · ℹ️ Giới thiệu vkey · 🔄 **Kiểm tra cập nhật** (cập nhật thủ công) · số phiên bản |
+| Thoát | **Thoát vkey** (⌘Q) |
 
 **Icon menu bar:** 🇻🇳 gõ VN · 🇺🇸 gõ EN · 🖥 đang đứng ngoài trong app điều khiển máy từ xa (bộ gõ ở máy kia lo) · 🔒 đang ở ô password · ⚠️ Secure Input đang bật dù không ở ô password, vkey có thể không nhận được phím (mở menu để xem app nào giữ) · ⚙️ chưa cấp quyền
 
@@ -210,12 +221,12 @@ Click cờ 🇻🇳/🇺🇸 trên menu bar.
 
 | Tab | Nội dung chính |
 |-----|----------------|
-| **Chung** | Cập nhật ứng dụng (tự động cập nhật phiên bản mới) · Bộ gõ (bật/tắt gõ tiếng Việt, tự khởi động cùng hệ thống, Telex/VNI, phụ âm z w j f) · Hỗ trợ thông minh (tự động sửa lỗi gõ nhầm, viết hoa đầu câu, tự tắt khi đổi sang bộ gõ khác, thông báo khi chuyển VI/EN + độ đậm thông báo) · Cấu hình nâng cao (Cho phép âm tiết ngoài từ điển, kiểu đặt dấu cũ/mới) · Phím tắt chuyển chế độ (⇧⌥) |
+| **Chung** | Bộ gõ (gõ tiếng Việt, Telex/VNI, kiểu đặt dấu `hoà · thuỷ` / `hòa · thủy`) · Khi gõ (tự sửa lỗi gõ nhầm, viết hoa đầu câu, phụ âm z w j f, Cho phép âm tiết ngoài từ điển) · Chuyển tiếng Việt / tiếng Anh (phím tắt ⇧⌥, thông báo khi chuyển + độ đậm, tạm dừng khi dùng bộ gõ khác) · Hệ thống (mở cùng macOS, tự động cập nhật) |
 | **Smart Switch** | Danh sách ứng dụng với 3 lựa chọn: 🇻🇳 Tiếng Việt · 🇺🇸 Tiếng Anh · Không sử dụng vkey · Tự học từ Thống kê (bảng đề xuất để duyệt; dòng do tự học ghi có nhãn riêng) · chọn nhanh từ ứng dụng đang chạy · Cách gửi phím theo ứng dụng |
 | **Macro** | Bật/tắt Macro · viết tắt → cụm dài · danh sách macro · nhập/xuất `vkey-macros.json` · gợi ý từ thường gõ |
-| **Chính tả** | Kiểm tra chính tả · gợi ý sửa lỗi chính tả · tự động sửa khi tin cậy cao · từ điển cá nhân + tự động đề xuất hàng tuần · Space Restore + chính sách khôi phục (vd Cân bằng) · Từ lạ (4 chế độ) · dùng từ điển tham chiếu Anh–Việt |
-| **Thống kê & Sao lưu** | Ghi nhận thống kê sử dụng · top từ / cụm 2–3 từ tiếng Việt & ngoài tiếng Việt · top app dùng nhiều · Smart Switch kích hoạt · các tuần đã đóng · sao lưu/khôi phục JSON (kèm tự động hỏi sao lưu khi cập nhật app) · đồng bộ hành vi vào từ điển cá nhân + đề xuất bổ sung từ điển · quyền riêng tư & chẩn đoán |
-| **Quản lý giao diện** | Theme (Mặc định / Liquid Glass / Neural AI) · màu nhấn · phông chữ · độ bo góc · mật độ dòng menu · cường độ phát sáng (Neural AI) |
+| **Chính tả** | Kiểm tra chính tả (gợi ý sửa lỗi, tự sửa khi tin cậy cao) · Từ lạ (4 thẻ: Trả phím thô / Chặn khi gõ / Tự sửa / Chỉ báo) · Khôi phục tiếng Anh + cách xử lý từ hợp cả hai (Ưu tiên Việt / Cân bằng / Ưu tiên Anh) · từ điển cá nhân + đề xuất hàng tuần · Nâng cao: từ điển tham chiếu Anh–Việt |
+| **Thống kê & Sao lưu** | Thẻ *Thống kê*: ô số liệu tuần · từ / cụm 2–3 từ tiếng Việt & ngoài tiếng Việt dùng nhiều · ứng dụng dùng nhiều · các tuần trước. Thẻ *Sao lưu & riêng tư*: ghi nhận thống kê sử dụng · sao lưu/khôi phục JSON (kèm tự động hỏi sao lưu khi cập nhật app) · đồng bộ hành vi vào từ điển cá nhân + đề xuất bổ sung từ điển · quyền riêng tư & chẩn đoán |
+| **Giao diện** | Theme (Mặc định / Liquid Glass / Neural AI) · màu nhấn · phông chữ · độ bo góc · mật độ dòng menu · cường độ phát sáng (Neural AI) |
 
 Nút **Sáng / Tối / Hệ thống** nằm trên thanh tiêu đề cửa sổ Cài đặt, không nằm trong tab.
 

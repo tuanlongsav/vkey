@@ -17,8 +17,10 @@
   <string>U4B264GM2B</string>
   <key>signingStyle</key>
   <string>manual</string>
+  <!-- SHA-1 of "Developer ID Application: Long Hoang Tuan (U4B264GM2B)":
+       sign by hash, never by name (KHOA-KY.md). -->
   <key>signingCertificate</key>
-  <string>Developer ID Application: Long Hoang Tuan (U4B264GM2B)</string>
+  <string>EC3394FE467E9517799CDBBFFC124DD9FBF36DB7</string>
   <key>destination</key>
   <string>export</string>
 </dict>

@@ -279,7 +279,7 @@ git commit -m "vX.Y ... | README rà soát ✓"
 - [ ] **Mục "Mới ở vX.Y"** — đổi tiêu đề sang version mới, thay nội dung bằng 2–4 gạch đầu dòng của release này.
 - [ ] **Lexicon stats** — dòng bảng **Từ điển**: số âm tiết nhúng ↔ `wc -l vkey/Assets.xcassets/syllables.dataset/syllables.txt`; số sau cập nhật ↔ `jq '.vietnamese|length, (.english|length)' lexicon-update.json`.
 - [ ] **Features list** (section "Tính năng chính") — tính năng mới của release này đã thêm bullet? Bullet outdated đã sửa/xoá?
-- [ ] **Tab descriptions** — cả 6 tab Settings (Chung / Smart Switch / Macro / Chính tả / Thống kê & Sao lưu / Quản lý giao diện) có khớp UI thực tế? Section reorder/rename đã reflect? Cách đối chiếu nhanh: `grep -oE 'VKSection\("[^"]*"|label: "[^"]*"' vkey/View/Redesign/VK*Tab.swift`
+- [ ] **Tab descriptions** — cả 6 tab Settings (Chung / Smart Switch / Macro / Chính tả / Thống kê & Sao lưu / Giao diện) có khớp UI thực tế? Section reorder/rename đã reflect? Cách đối chiếu nhanh: `grep -oE 'VKSection\("[^"]*"|label: "[^"]*"' vkey/View/Settings/VK*Tab.swift`
 - [ ] **Button/label rename** — vd "Quản lý từ điển cá nhân" → "Sửa từ điển cá nhân" (v1.7.11), tab labels rút gọn/restore (v1.7.7/v1.7.8). Search README cho tên cũ.
 - [ ] **Menu bar table** — item menu mới? Description khớp wording trong app?
 - [ ] **Phím gõ đặc biệt** — phím tắt mới (vd Tab smart-detect cho prediction v1.7.7) đã add?
@@ -287,7 +287,7 @@ git commit -m "vX.Y ... | README rà soát ✓"
 - [ ] **Tools list** — script mới (`audit_lexicon.py`, `merge_underthesea_deep.py`, `build_lexicon.py` ...) đã list?
 - [ ] **LICENSE-DATA.md** — dataset thay đổi (size, source) đã sync số liệu?
 - [ ] **Screenshots (`images/`)** — UI thay đổi nhiều → re-capture ảnh tab tương ứng (xem section [Hình ảnh](README.md#hình-ảnh)). Đảm bảo các tham chiếu `images/*.png` trong README vẫn tồn tại.
-  > ⚠️ **Nợ hiện tại**: bộ ảnh trong `images/` chụp từ **v3.20** (commit `b8f647c`, 2026-06-20) — trước bản đại tu giao diện v4.8. Cache-buster `?v=32000` trong README phản ánh đúng mốc đó. Chụp lại bằng `Tools/capture_marketing.sh` (chỉ PNG, không cần quyền Ghi màn hình), rồi bump cache-buster lên build number mới.
+  > Bộ ảnh hiện tại chụp ở **v5.0** (cache-buster `?v=50000`). Chụp lại bằng `Tools/capture_marketing.sh` (chỉ PNG, không cần quyền Ghi màn hình), rồi bump cache-buster lên build number mới.
 - [ ] **Outdated wording sweep** — search README các cụm từ deprecated:
   - "auto-promote", "luôn dùng tiếng Anh", "5 lần tự động" (cũ trước v1.6.0).
   - "Quản lý từ điển cá nhân" (đổi thành "Sửa từ điển cá nhân" ở v1.7.11).

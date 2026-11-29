@@ -87,7 +87,10 @@ fi
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
-SIGN_IDENTITY="Developer ID Application: Long Hoang Tuan (U4B264GM2B)"
+# Ký theo SHA-1, không theo tên (~/Desktop/Claude/KHOA-KY.md): tên trùng giữa hai
+# định danh làm codesign báo "ambiguous" hoặc lấy nhầm chứng chỉ.
+SIGN_IDENTITY="EC3394FE467E9517799CDBBFFC124DD9FBF36DB7"
+SIGN_NAME="Developer ID Application: Long Hoang Tuan (U4B264GM2B)"
 KEYCHAIN_PROFILE="vkey"
 ARCHIVE_PATH="/tmp/vkey-${VERSION}.xcarchive"
 EXPORT_DIR="/tmp/vkey-${VERSION}-export"
@@ -104,8 +107,8 @@ step "Preflight"
 # NB: capture first, then grep. Piping into `grep -q` under `set -o pipefail`
 # makes the producer die of SIGPIPE and fails the pipeline on a SUCCESSFUL match.
 IDENTITIES="$(security find-identity -v -p codesigning 2>&1 || true)"
-grep -qF "$SIGN_IDENTITY" <<<"$IDENTITIES" \
-  || die "signing identity not in keychain: $SIGN_IDENTITY
+grep -qF "$SIGN_IDENTITY \"$SIGN_NAME\"" <<<"$IDENTITIES" \
+  || die "signing identity not in keychain: $SIGN_IDENTITY ($SIGN_NAME)
        Cert expired or missing — see RELEASE.md Section 6.6 and Section 7."
 
 CERT_END="$(security find-certificate -c "Developer ID Application: Long Hoang Tuan" -p \
@@ -177,7 +180,7 @@ xcodebuild -exportArchive \
 [[ -d "$APP_PATH" ]] || die "export produced no app at $APP_PATH"
 
 APP_CODESIGN="$(codesign -dvv "$APP_PATH" 2>&1 || true)"
-grep -qF "Authority=${SIGN_IDENTITY}" <<<"$APP_CODESIGN" \
+grep -qF "Authority=${SIGN_NAME}" <<<"$APP_CODESIGN" \
   || die "app is not signed with Developer ID (still Apple Development?).
        Check: codesign -dvv $APP_PATH"
 grep -q 'flags=.*runtime' <<<"$APP_CODESIGN" \
@@ -224,7 +227,7 @@ if [[ "$SKIP_NOTARIZE" -eq 0 ]]; then
   xcrun stapler validate "$DMG_PATH" \
     || die "dmg has no stapled notarization ticket."
   DMG_CODESIGN="$(codesign -dvv "$DMG_PATH" 2>&1 || true)"
-  grep -qF "Authority=${SIGN_IDENTITY}" <<<"$DMG_CODESIGN" \
+  grep -qF "Authority=${SIGN_NAME}" <<<"$DMG_CODESIGN" \
     || die "dmg is not signed with Developer ID."
 fi
 
