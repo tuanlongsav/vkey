@@ -17,7 +17,7 @@ enum VKTab: String, CaseIterable, Identifiable {
     case .macro:   return "Macro"
     case .spell:   return "Chính tả"
     case .stats:   return "Thống kê & Sao lưu"
-    case .theme:   return "Quản lý giao diện"
+    case .theme:   return "Giao diện"
     }
   }
 

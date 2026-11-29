@@ -3,7 +3,8 @@
 //  vkey
 //
 //  Các thành phần con của Menu Bar panel: hàng menu, header trạng thái VI/EN,
-//  separator, checkmark, shortcut badge và nút icon footer.
+//  separator, công tắc nhỏ, hàng chọn kiểu gõ, shortcut badge và nút icon footer.
+//  Panel luôn nền tối nên màu chữ/viền dùng trắng trong suốt có chủ ý.
 //
 
 import SwiftUI
@@ -21,6 +22,8 @@ struct VKMenuRow<Trailing: View>: View {
   let icon: String
   let title: String
   var iconTint: Color? = nil
+  /// Khác nil khi hàng là công tắc: VoiceOver đọc "Bật/Tắt" thay vì chỉ tiêu đề.
+  var toggleState: Bool? = nil
   var action: () -> Void
   @ViewBuilder var trailing: () -> Trailing
 
@@ -30,12 +33,14 @@ struct VKMenuRow<Trailing: View>: View {
     _ icon: String,
     _ title: String,
     iconTint: Color? = nil,
+    toggleState: Bool? = nil,
     action: @escaping () -> Void,
     @ViewBuilder trailing: @escaping () -> Trailing = { EmptyView() }
   ) {
     self.icon = icon
     self.title = title
     self.iconTint = iconTint
+    self.toggleState = toggleState
     self.action = action
     self.trailing = trailing
   }
@@ -44,18 +49,18 @@ struct VKMenuRow<Trailing: View>: View {
     Button(action: action) {
       HStack(spacing: 10) {
         Image(systemName: icon)
-          .font(.system(size: 13, weight: .medium))
+          .font(VK.Font.icon(13, .medium))
           .symbolRenderingMode(.hierarchical)
           .frame(width: 18, height: 18)
           .foregroundStyle(hover ? Color.white : (iconTint ?? Color.white.opacity(0.85)))
         Text(title)
-          .font(VK.Font.sans(13))
+          .font(VK.Font.sans(13.5))
           .foregroundStyle(Color.white.opacity(hover ? 1 : 0.95))
         Spacer(minLength: 8)
         trailing()
       }
       .padding(.horizontal, 10)
-      .frame(height: 30)
+      .frame(height: 32)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(
         RoundedRectangle(cornerRadius: VK.Radius.scaled(7), style: .continuous)
@@ -67,6 +72,8 @@ struct VKMenuRow<Trailing: View>: View {
     .onHover { h in
       withAnimation(.easeOut(duration: 0.12)) { hover = h }
     }
+    .accessibilityValue(toggleState.map { $0 ? "Bật" : "Tắt" } ?? "")
+    .accessibilityAddTraits(toggleState == nil ? [] : [.isToggle])
   }
 }
 
@@ -80,16 +87,73 @@ struct VKMenuSep: View {
   }
 }
 
-struct VKMenuCheck: View {
+/// Công tắc nhỏ chỉ để hiển thị trạng thái; bấm vào cả hàng (`VKMenuRow`) để đổi.
+struct VKMenuSwitch: View {
   var on: Bool
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
   var body: some View {
-    Image(systemName: "checkmark")
-      .font(.system(size: 11, weight: .semibold))
-      .foregroundStyle(Color.white.opacity(0.92))
-      .frame(width: 14)
-      .scaleEffect(on ? 1 : 0.5)
-      .opacity(on ? 1 : 0)
-      .animation(.spring(response: 0.25, dampingFraction: 0.6), value: on)
+    ZStack(alignment: on ? .trailing : .leading) {
+      Capsule(style: .continuous)
+        .fill(on ? VK.Color.brand : VK.Color.switchOff)
+      Circle()
+        .fill(on ? Color.white : VK.Color.switchKnobOff)
+        .frame(width: 14, height: 14)
+        .padding(2)
+    }
+    .frame(width: 32, height: 18)
+    .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.7), value: on)
+    .accessibilityHidden(true)
+  }
+}
+
+/// Hàng "Kiểu gõ" với nút chọn Telex / VNI ngay trên hàng.
+struct VKMenuMethodRow: View {
+  @Binding var selection: TypingMethods
+
+  var body: some View {
+    HStack(spacing: 10) {
+      Image(systemName: "keyboard")
+        .font(VK.Font.icon(13, .medium))
+        .symbolRenderingMode(.hierarchical)
+        .frame(width: 18, height: 18)
+        .foregroundStyle(Color.white.opacity(0.85))
+      Text("Kiểu gõ")
+        .font(VK.Font.sans(13.5))
+        .foregroundStyle(Color.white.opacity(0.95))
+      Spacer(minLength: 8)
+      HStack(spacing: 2) {
+        ForEach(TypingMethods.allCases, id: \.self) { method in
+          let active = selection == method
+          Button {
+            selection = method
+          } label: {
+            Text(method.rawValue)
+              .font(VK.Font.sans(12, .semibold))
+              .foregroundStyle(active ? Color.white : Color.white.opacity(0.7))
+              .padding(.horizontal, 10)
+              .padding(.vertical, 4)
+              .background(
+                RoundedRectangle(cornerRadius: VK.Radius.scaled(6), style: .continuous)
+                  .fill(active ? AnyShapeStyle(VK.Color.brandGradient) : AnyShapeStyle(Color.clear)))
+              .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel("Kiểu gõ \(method.rawValue)")
+          .accessibilityAddTraits(active ? [.isSelected] : [])
+        }
+      }
+      .padding(2)
+      .background(
+        RoundedRectangle(cornerRadius: VK.Radius.scaled(8), style: .continuous)
+          .fill(Color.black.opacity(0.35))
+          .overlay(
+            RoundedRectangle(cornerRadius: VK.Radius.scaled(8), style: .continuous)
+              .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)))
+    }
+    .padding(.horizontal, 10)
+    .frame(height: 36)
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
 
@@ -99,8 +163,8 @@ struct VKShortcutBadge: View {
 
   var body: some View {
     Text(label)
-      .font(.system(size: 11, weight: .medium, design: .monospaced))
-      .foregroundStyle(Color.white.opacity(0.6))
+      .font(.vk(.monoSm))
+      .foregroundStyle(Color.white.opacity(0.7))
       .padding(.horizontal, 5)
       .padding(.vertical, 2)
       .background(
@@ -131,14 +195,15 @@ struct VKStatusHeaderRow: View {
             RoundedRectangle(cornerRadius: 4, style: .continuous)
               .strokeBorder(Color.white.opacity(0.25), lineWidth: 0.5))
           .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
+          .accessibilityHidden(true)
 
         VStack(alignment: .leading, spacing: 1) {
           Text(isVietnamese ? "Tiếng Việt" : "English")
-            .font(VK.Font.sans(13, .semibold))
+            .font(VK.Font.sans(14, .semibold))
             .foregroundStyle(.white)
           Text(subtitle)
-            .font(VK.Font.sans(11))
-            .foregroundStyle(Color.white.opacity(0.55))
+            .font(VK.Font.sans(11.5))
+            .foregroundStyle(Color.white.opacity(0.6))
         }
 
         Spacer(minLength: 8)
@@ -149,6 +214,7 @@ struct VKStatusHeaderRow: View {
         }
         .background(Capsule().fill(Color.white.opacity(0.07)))
         .overlay(Capsule().strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5))
+        .accessibilityHidden(true)
       }
       .padding(.horizontal, 10)
       .padding(.vertical, 8)
@@ -160,12 +226,15 @@ struct VKStatusHeaderRow: View {
     }
     .buttonStyle(VKMenuPressStyle())
     .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hover = h } }
+    .accessibilityLabel(isVietnamese ? "Đang gõ tiếng Việt" : "Đang gõ tiếng Anh")
+    .accessibilityValue(subtitle)
+    .accessibilityHint("Bấm để chuyển")
   }
 
   private func segment(_ label: String, active: Bool) -> some View {
     Text(label)
-      .font(VK.Font.sans(10.5, .bold))
-      .foregroundStyle(active ? Color.white : Color.white.opacity(0.45))
+      .font(VK.Font.sans(11, .bold))
+      .foregroundStyle(active ? Color.white : Color.white.opacity(0.55))
       .padding(.horizontal, 8)
       .padding(.vertical, 3.5)
       .background(
@@ -184,10 +253,10 @@ struct VKFooterIconButton: View {
   var body: some View {
     Button(action: action) {
       Image(systemName: icon)
-        .font(.system(size: 13, weight: .medium))
+        .font(VK.Font.icon(14, .medium))
         .symbolRenderingMode(.hierarchical)
-        .foregroundStyle(Color.white.opacity(hover ? 1 : 0.65))
-        .frame(width: 30, height: 26)
+        .foregroundStyle(Color.white.opacity(hover ? 1 : 0.7))
+        .frame(width: 30, height: 28)
         .background(
           RoundedRectangle(cornerRadius: VK.Radius.scaled(6), style: .continuous)
             .fill(Color.white.opacity(hover ? 0.10 : 0))
@@ -197,5 +266,6 @@ struct VKFooterIconButton: View {
     .buttonStyle(VKMenuPressStyle())
     .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hover = h } }
     .help(help)
+    .accessibilityLabel(help)
   }
 }

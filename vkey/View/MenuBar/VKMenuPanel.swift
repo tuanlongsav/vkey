@@ -27,12 +27,12 @@ struct VKMenuPanel: View {
       if appDelegate.isTrusted { trustedBody } else { guideBody }
     }
     .padding(6)
-    .frame(width: 280)
+    .frame(width: 300)
     .background(
       ZStack {
         VKVisualEffect.menuDark
         if VK.isNeural {
-          Color(vkHex: "#0F0F18").opacity(0.62)
+          VK.HUD.neuralScrim.opacity(0.62)
         } else if VK.Glass.isOn {
           Color.black.opacity(max(0.08, 0.42 - VK.theme.clarity * 0.34))
         } else {
@@ -68,24 +68,13 @@ struct VKMenuPanel: View {
 
       VKMenuSep()
 
-      VKMenuRow(
-        "keyboard", "Kiểu Telex",
-        iconTint: appState.typingMethod == .Telex ? VK.Color.brand : nil,
-        action: { appState.typingMethod = .Telex }
-      ) {
-        VKMenuCheck(on: appState.typingMethod == .Telex)
-      }
-      VKMenuRow(
-        "keyboard.badge.ellipsis", "Kiểu VNI",
-        iconTint: appState.typingMethod == .VNI ? VK.Color.brand : nil,
-        action: { appState.typingMethod = .VNI }
-      ) {
-        VKMenuCheck(on: appState.typingMethod == .VNI)
-      }
+      VKMenuMethodRow(selection: Binding(
+        get: { appState.typingMethod },
+        set: { appState.typingMethod = $0 }))
 
       VKMenuSep()
 
-      VKMenuRow("gearshape", "Cài đặt", action: {
+      VKMenuRow("gearshape", "Cài đặt…", action: {
         NSApp.setActivationPolicy(.regular)
         openSettings()
         NSApp.activate(ignoringOtherApps: true)
@@ -96,17 +85,17 @@ struct VKMenuPanel: View {
 
       VKMenuRow(
         "arrow.left.arrow.right.circle", "Smart Switch",
-        iconTint: smartSwitchEnabled ? VK.Color.brand : nil,
+        toggleState: smartSwitchEnabled,
         action: { smartSwitchEnabled.toggle() }
       ) {
-        VKMenuCheck(on: smartSwitchEnabled)
+        VKMenuSwitch(on: smartSwitchEnabled)
       }
       VKMenuRow(
         "text.append", "Macro",
-        iconTint: macroEnabled ? VK.Color.brand : nil,
+        toggleState: macroEnabled,
         action: { macroEnabled.toggle() }
       ) {
-        VKMenuCheck(on: macroEnabled)
+        VKMenuSwitch(on: macroEnabled)
       }
       themeSwitchMenu
 
@@ -116,7 +105,7 @@ struct VKMenuPanel: View {
 
       VKMenuSep()
 
-      VKMenuRow("power", "Thoát", action: { NSApp.terminate(nil) }) {
+      VKMenuRow("power", "Thoát vkey", action: { NSApp.terminate(nil) }) {
         VKShortcutBadge("⌘Q")
       }
     }
@@ -137,11 +126,11 @@ struct VKMenuPanel: View {
   private func secureInputNotice(_ holder: String) -> some View {
     HStack(alignment: .top, spacing: 8) {
       Image(systemName: VKMenuBarLabel.secureInputWarningSymbol + ".fill")
-        .font(.system(size: 12))
-        .foregroundStyle(.yellow)
+        .font(VK.Font.icon(12, .regular))
+        .foregroundStyle(VK.Color.warning)
       Text("\(holder) đang giữ Secure Input dù bạn không ở ô mật khẩu, nên macOS có thể không chuyển phím cho vkey (gõ không ra dấu). Mở \(holder) và bấm ra ngoài ô mật khẩu, hoặc thoát nó. Nếu không được, khoá màn hình rồi mở khoá lại.")
-        .font(VK.Font.sans(11))
-        .foregroundStyle(.secondary)
+        .font(VK.Font.sans(11.5))
+        .foregroundStyle(Color.white.opacity(0.7))
         .fixedSize(horizontal: false, vertical: true)
     }
     .padding(.horizontal, 10)
@@ -153,7 +142,7 @@ struct VKMenuPanel: View {
       VKFooterIconButton(icon: "cup.and.saucer.fill", help: "Ủng hộ tác giả") {
         appDelegate.openDonate(); vkCloseMenuBarPanel()
       }
-      VKFooterIconButton(icon: "info.circle", help: "Thông tin dự án") {
+      VKFooterIconButton(icon: "info.circle", help: "Giới thiệu vkey") {
         if let url = URL(string: "https://github.com/tuanlongsav/vkey") {
           NSWorkspace.shared.open(url)
         }
@@ -164,8 +153,8 @@ struct VKMenuPanel: View {
       }
       Spacer(minLength: 8)
       Text("vkey \(appVersion)")
-        .font(VK.Font.sans(10.5))
-        .foregroundStyle(Color.white.opacity(0.35))
+        .font(VK.Font.sans(11.5))
+        .foregroundStyle(Color.white.opacity(0.55))
         .padding(.trailing, 6)
     }
     .padding(.horizontal, 6)
@@ -177,12 +166,12 @@ struct VKMenuPanel: View {
   }
 
   private var themeSwitchMenu: some View {
-    VKMenuRow("paintbrush.pointed", "Chuyển giao diện", action: { showThemes.toggle() }) {
+    VKMenuRow("paintbrush.pointed", "Giao diện", action: { showThemes.toggle() }) {
       HStack(spacing: 6) {
         VKThemeSwatch(theme: uiTheme, size: 12)
         Text(uiTheme.displayName)
-          .font(VK.Font.sans(11.5)).foregroundStyle(Color.white.opacity(0.55))
-        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
+          .font(VK.Font.sans(12)).foregroundStyle(Color.white.opacity(0.6))
+        Image(systemName: "chevron.right").font(VK.Font.icon(10))
           .foregroundStyle(Color.white.opacity(0.5))
       }
     }
@@ -206,7 +195,7 @@ struct VKMenuPanel: View {
                   .lineLimit(1)
               }
               Spacer(minLength: 12)
-              Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold))
+              Image(systemName: "checkmark").font(VK.Font.icon(11))
                 .foregroundStyle(VK.Color.brand)
                 .opacity(t == uiTheme ? 1 : 0)
             }
@@ -229,7 +218,7 @@ struct VKMenuPanel: View {
         appDelegate.openOnboarding(); vkCloseMenuBarPanel()
       })
       VKMenuSep()
-      VKMenuRow("power", "Thoát", action: { NSApp.terminate(nil) }) {
+      VKMenuRow("power", "Thoát vkey", action: { NSApp.terminate(nil) }) {
         VKShortcutBadge("⌘Q")
       }
     }

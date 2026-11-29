@@ -27,9 +27,9 @@ struct VKMacroTab: View {
       VKSection("Danh sách macro") {
         VKRowGroup {
           HStack {
-            Text("VIẾT TẮT").font(.vk(.eyebrow)).foregroundStyle(VK.Color.fgMuted)
+            Text("Viết tắt").font(VK.Font.sans(12, .semibold)).foregroundStyle(VK.Color.fgMuted)
               .frame(width: 120, alignment: .leading)
-            Text("CỤM DÀI").font(.vk(.eyebrow)).foregroundStyle(VK.Color.fgMuted)
+            Text("Cụm dài").font(VK.Font.sans(12, .semibold)).foregroundStyle(VK.Color.fgMuted)
               .frame(maxWidth: .infinity, alignment: .leading)
             Spacer().frame(width: 28)
           }
@@ -48,7 +48,7 @@ struct VKMacroTab: View {
               HStack(spacing: VK.Space.s3) {
                 TextField("vt", text: $m.from)
                   .textFieldStyle(.plain)
-                  .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                  .font(.vk(.monoSm))
                   .foregroundStyle(VK.Color.accent)
                   .frame(width: 120, alignment: .leading)
                 TextField("Cụm dài", text: $m.to)
@@ -56,13 +56,13 @@ struct VKMacroTab: View {
                   .font(VK.Font.sans(13.5))
                   .foregroundStyle(VK.Color.fg1)
                   .frame(maxWidth: .infinity, alignment: .leading)
-                Button {
+                VKIconButton(
+                  systemName: "trash",
+                  label: m.from.isEmpty ? "Xoá macro" : "Xoá macro \(m.from)",
+                  tint: VK.Color.danger, size: 28
+                ) {
                   macros.removeAll { $0.id == m.id }
-                } label: {
-                  Image(systemName: "trash")
-                    .font(.system(size: 13)).foregroundStyle(VK.Color.danger)
                 }
-                .buttonStyle(.plain).frame(width: 28)
               }
               .padding(.horizontal, VK.Space.s4).padding(.vertical, 9)
             }

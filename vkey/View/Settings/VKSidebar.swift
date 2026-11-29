@@ -15,13 +15,6 @@ struct VKSidebar: View {
     VStack(alignment: .leading, spacing: VK.Space.s3) {
       identityCard
 
-      Text("CÀI ĐẶT")
-        .font(.vk(.eyebrow))
-        .tracking(0.8)
-        .foregroundStyle(VK.Color.fgMuted)
-        .padding(.horizontal, 4)
-        .padding(.top, 4)
-
       VStack(spacing: 2) {
         ForEach(VKTab.allCases) { tab in
           navItem(tab)
@@ -36,7 +29,7 @@ struct VKSidebar: View {
     .background {
       Group {
         if VK.Glass.isOn || VK.isNeural {
-          Color.white.opacity(0.03)
+          VK.Color.subtleFill
         } else {
           VK.Color.bgSunken
         }
@@ -58,7 +51,7 @@ struct VKSidebar: View {
       .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
       .overlay(
         RoundedRectangle(cornerRadius: 11, style: .continuous)
-          .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5)
+          .strokeBorder(VK.Color.border1, lineWidth: 0.5)
       )
       .shadow(color: .black.opacity(0.18), radius: 3, x: 0, y: 1.5)
 
@@ -94,26 +87,21 @@ struct VKSidebar: View {
       HStack(spacing: 9) {
         navTile(tab, active: active)
         Text(tab.title)
-          .font(VK.Font.sans(13.5, .medium))
-          .foregroundStyle(active ? .white : VK.Color.fg1)
+          .font(VK.Font.sans(13.5, active ? .semibold : .medium))
+          .foregroundStyle(active ? VK.Color.brandText : VK.Color.fg1)
         Spacer(minLength: 0)
       }
       .padding(.horizontal, 8)
       .padding(.vertical, 7)
       .background(
         RoundedRectangle(cornerRadius: VK.Radius.sm, style: .continuous)
-          .fill(
-            active
-              ? AnyShapeStyle(VK.Color.brandGradient)
-              : AnyShapeStyle(isHover ? VK.Color.bgHover : Color.clear))
+          .fill(active ? VK.Color.selectedFill : (isHover ? VK.Color.bgHover : Color.clear))
       )
-      .shadow(
-        color: (active && VK.isNeural) ? VK.Color.glow.opacity(0.55 * VK.glowK) : .clear,
-        radius: 11, x: 0, y: 5)
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .vkFocusRing(radius: VK.Radius.sm, onBrand: active)
+    .vkFocusRing(radius: VK.Radius.sm)
+    .accessibilityAddTraits(active ? [.isSelected] : [])
     .onHover { hoverTab = $0 ? tab : (hoverTab == tab ? nil : hoverTab) }
     .animation(reduceMotion ? nil : VK.Motion.easeOut, value: hoverTab)
   }
@@ -121,23 +109,23 @@ struct VKSidebar: View {
   @ViewBuilder
   private func navTile(_ tab: VKTab, active: Bool) -> some View {
     let accent = VK.Color.tileAccent(tab.tileColor)
-    if (VK.Glass.isOn || VK.isNeural) && !active {
+    if VK.Glass.isOn || VK.isNeural {
       Circle()
         .fill(accent.opacity(0.22))
         .frame(width: 26, height: 26)
         .background(.ultraThinMaterial, in: Circle())
         .overlay(
           Image(systemName: tab.icon)
-            .font(.system(size: 12.5, weight: .semibold))
+            .font(VK.Font.icon(12.5))
             .foregroundStyle(accent))
         .overlay(Circle().strokeBorder(accent.opacity(0.30), lineWidth: 1))
     } else {
-      RoundedRectangle(cornerRadius: VK.Glass.isOn ? 13 : 7, style: .continuous)
-        .fill(active ? Color.white.opacity(0.22) : accent)
+      RoundedRectangle(cornerRadius: 7, style: .continuous)
+        .fill(accent)
         .frame(width: 26, height: 26)
         .overlay(
           Image(systemName: tab.icon)
-            .font(.system(size: 13, weight: .semibold))
+            .font(VK.Font.icon(13))
             .foregroundStyle(.white))
     }
   }

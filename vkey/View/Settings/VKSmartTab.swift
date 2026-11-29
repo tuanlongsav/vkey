@@ -33,8 +33,9 @@ struct VKSmartTab: View {
       if smartSwitch {
         VKSection {
           HStack {
-            Text("DANH SÁCH ỨNG DỤNG")
-              .font(.vk(.eyebrow)).tracking(0.6).foregroundStyle(VK.Color.fgMuted)
+            Text("Danh sách ứng dụng")
+              .font(VK.Font.sans(13, .semibold)).foregroundStyle(VK.Color.fg2)
+              .accessibilityAddTraits(.isHeader)
             Spacer()
             VKButton(
               title: "Tự học từ Thống kê", icon: "wand.and.stars",
@@ -65,7 +66,7 @@ struct VKSmartTab: View {
           HStack(spacing: VK.Space.s2) {
             TextField("com.example.app", text: $newBundleId)
               .textFieldStyle(.plain)
-              .font(.system(size: 12.5, design: .monospaced))
+              .font(.vk(.monoSm))
               .padding(.horizontal, 10).frame(height: 30)
               .background(
                 RoundedRectangle(cornerRadius: VK.Radius.sm, style: .continuous)
@@ -81,13 +82,13 @@ struct VKSmartTab: View {
           ) {
             showingRunningApps = true
           }
-          VKGroupHint("Lấy Bundle ID bằng Terminal: osascript -e 'id of app \"Tên App\"'")
+          VKGroupHint("Lấy Bundle ID bằng Terminal: osascript -e 'id of app \"Tên App\"'.")
         }
       }
 
       sendingModeSection
 
-      VKGroupHint("Trong app điều khiển máy từ xa (Screen Sharing, iPhone Mirroring, AnyDesk, RustDesk, TeamViewer, Windows App…) vkey tự đứng ngoài để bộ gõ ở máy kia làm việc. Muốn vkey gõ ở đó, thêm app vào danh sách ứng dụng và chọn Tiếng Việt.")
+      VKGroupHint("Trong app điều khiển từ xa (Screen Sharing, AnyDesk, TeamViewer…), vkey tự đứng ngoài để bộ gõ ở máy kia làm việc. Muốn vkey gõ ở đó, thêm app vào danh sách và chọn Tiếng Việt.")
     }
     .sheet(isPresented: $showingRunningApps) {
       SmartSwitchRunningAppsSheet()
@@ -109,7 +110,7 @@ struct VKSmartTab: View {
             .font(VK.Font.sans(15, .bold)).foregroundStyle(.white))
       VStack(alignment: .leading, spacing: 2) {
         Text(name).font(VK.Font.sans(13.5, .semibold)).foregroundStyle(VK.Color.fg1)
-        Text(bundleId).font(.system(size: 12, design: .monospaced)).foregroundStyle(VK.Color.fgMuted)
+        Text(bundleId).font(.vk(.monoSm)).foregroundStyle(VK.Color.fgMuted)
           .lineLimit(1).truncationMode(.middle)
       }
       Spacer(minLength: VK.Space.s2)
@@ -134,9 +135,9 @@ struct VKSmartTab: View {
           .background(Capsule().fill(VK.Color.bgSunken))
       }
       .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-      Button { configs.removeValue(forKey: bundleId) } label: {
-        Image(systemName: "trash").font(.system(size: 13)).foregroundStyle(VK.Color.danger)
-      }.buttonStyle(.plain)
+      VKIconButton(
+        systemName: "trash", label: "Xoá \(name)", tint: VK.Color.danger, size: 26
+      ) { configs.removeValue(forKey: bundleId) }
     }
     .padding(.horizontal, VK.Space.s4).padding(.vertical, 10)
   }
@@ -185,7 +186,7 @@ struct VKSmartTab: View {
     HStack(spacing: VK.Space.s3) {
       VStack(alignment: .leading, spacing: 2) {
         Text(name).font(VK.Font.sans(13.5, .semibold)).foregroundStyle(VK.Color.fg1)
-        Text(bundleId).font(.system(size: 12, design: .monospaced)).foregroundStyle(VK.Color.fgMuted)
+        Text(bundleId).font(.vk(.monoSm)).foregroundStyle(VK.Color.fgMuted)
           .lineLimit(1).truncationMode(.middle)
       }
       Spacer(minLength: VK.Space.s2)
@@ -202,9 +203,9 @@ struct VKSmartTab: View {
           .background(Capsule().fill(VK.Color.bgSunken))
       }
       .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-      Button { sendingModes.removeValue(forKey: bundleId) } label: {
-        Image(systemName: "trash").font(.system(size: 13)).foregroundStyle(VK.Color.danger)
-      }.buttonStyle(.plain)
+      VKIconButton(
+        systemName: "trash", label: "Xoá \(name)", tint: VK.Color.danger, size: 26
+      ) { sendingModes.removeValue(forKey: bundleId) }
     }
     .padding(.horizontal, VK.Space.s4).padding(.vertical, 10)
   }

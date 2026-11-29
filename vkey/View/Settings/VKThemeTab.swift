@@ -1,6 +1,6 @@
 //
 //  VKThemeTab.swift
-//  vkey — Tab "Quản lý giao diện".
+//  vkey — Tab "Giao diện".
 //
 
 import Defaults
@@ -50,7 +50,7 @@ struct VKThemeTab: View {
                     .frame(width: 20, height: 20)
                     .overlay(
                       Image(systemName: "checkmark")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(VK.Font.icon(10, .bold))
                         .foregroundStyle(.white)
                         .opacity(cfg.accent == c ? 1 : 0))
                     .overlay(
@@ -64,6 +64,8 @@ struct VKThemeTab: View {
                 .onHover { hoverAccent = $0 ? c : (hoverAccent == c ? nil : hoverAccent) }
                 .animation(reduceMotion ? nil : VK.Motion.easeOut, value: hoverAccent)
                 .help(c.displayName)
+                .accessibilityLabel("Màu nhấn \(c.displayName)")
+                .accessibilityAddTraits(cfg.accent == c ? [.isSelected] : [])
               }
             }
           }
@@ -84,7 +86,7 @@ struct VKThemeTab: View {
               HStack(spacing: 5) {
                 Text(cfg.font.displayName).font(.vk(.small)).foregroundStyle(VK.Color.fg1)
                 Image(systemName: "chevron.up.chevron.down")
-                  .font(.system(size: 9)).foregroundStyle(VK.Color.fgMuted)
+                  .font(VK.Font.icon(9, .regular)).foregroundStyle(VK.Color.fgMuted)
               }
               .padding(.horizontal, 10).frame(height: 26)
               .background(Capsule().fill(VK.Color.bgSunken))
@@ -123,7 +125,7 @@ struct VKThemeTab: View {
                   .frame(width: 150)
                   .tint(VK.Color.brand)
                 Text("\(Int(cfg.clarity * 100))%")
-                  .font(.system(size: 12, weight: .medium, design: .monospaced))
+                  .font(.vk(.monoSm))
                   .foregroundStyle(VK.Color.fg2)
                   .frame(width: 40, alignment: .trailing)
               }
@@ -154,15 +156,15 @@ struct VKThemeTab: View {
               .frame(width: 34, height: 12)
           case .neural:
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-              .fill(Color(vkHex: "#0B0B14"))
-            Circle().fill(Color(vkHex: "#8B5CF6").opacity(0.5))
+              .fill(VK.Palette.neuralInk)
+            Circle().fill(VK.Palette.neuralViolet.opacity(0.5))
               .frame(width: 34).blur(radius: 10).offset(x: -16, y: -6)
-            Circle().fill(Color(vkHex: "#22D3EE").opacity(0.4))
+            Circle().fill(VK.Palette.neuralCyan.opacity(0.4))
               .frame(width: 28).blur(radius: 10).offset(x: 18, y: 8)
             Capsule()
               .fill(
                 LinearGradient(
-                  colors: [Color(vkHex: "#8B5CF6"), Color(vkHex: "#EC4899"), Color(vkHex: "#22D3EE")],
+                  colors: [VK.Palette.neuralViolet, VK.Palette.neuralPink, VK.Palette.neuralCyan],
                   startPoint: .leading, endPoint: .trailing))
               .frame(width: 34, height: 12)
           case .tonal:
@@ -176,14 +178,14 @@ struct VKThemeTab: View {
         .frame(height: 48)
         .overlay(
           RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5))
+            .strokeBorder(VK.Color.border1, lineWidth: 0.5))
 
         HStack(spacing: 6) {
           Text(t.displayName).font(VK.Font.sans(13.5, .semibold))
             .foregroundStyle(VK.Color.fg1)
           Spacer()
           Image(systemName: active ? "checkmark.circle.fill" : "circle")
-            .font(.system(size: 14))
+            .font(VK.Font.icon(14, .regular))
             .foregroundStyle(active ? VK.Color.brand : VK.Color.fgMuted)
         }
         Text(t.caption).font(.vk(.small)).foregroundStyle(VK.Color.fgMuted)

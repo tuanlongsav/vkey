@@ -21,100 +21,161 @@ struct VKSpellTab: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: VK.Space.s6) {
-      VKSection("Cấu hình kiểm tra chính tả") {
+      VKSection("Kiểm tra chính tả") {
         VKRowGroup {
           VKToggleRow(
             icon: "checkmark.seal.fill", iconColor: VK.Color.success,
-            label: "Kiểm tra chính tả", isOn: $spellCheck)
+            label: "Kiểm tra chính tả khi gõ", isOn: $spellCheck)
           if spellCheck {
-            VKToggleRow(
-              icon: "lightbulb.fill", iconColor: VK.Color.gold,
-              label: "Gợi ý sửa lỗi chính tả", isOn: $suggestion)
+            VKToggleRow(label: "Gợi ý sửa lỗi", isOn: $suggestion)
+              .vkChildRow()
             if suggestion {
-              VKToggleRow(
-                icon: "wand.and.stars", iconColor: VK.Color.info,
-                label: "Tự động sửa khi tin cậy cao", isOn: $autoApply)
+              VKToggleRow(label: "Tự sửa khi tin cậy cao", isOn: $autoApply)
+                .vkChildRow()
             }
-            VKToggleRow(
-              icon: "person.fill", iconColor: VK.Color.ink200,
-              label: "Sử dụng từ điển cá nhân", isOn: $personalDict)
-            VKRow(
-              icon: "character.book.closed.fill", iconColor: VK.Color.brand,
-              label: "Từ điển cá nhân"
-            ) {
-              VKButton(title: "Quản lý", icon: "slider.horizontal.3", variant: .secondary, size: .sm) {
-                showingDictEditor = true
-              }
-            }
-            VKToggleRow(
-              icon: "arrow.clockwise", iconColor: VK.Color.brand,
-              label: "Tự động đề xuất hàng tuần",
-              hint: "Học từ thống kê sử dụng để gợi ý bổ sung từ điển.",
-              isOn: $weeklyFeedback)
           }
         }
       }
 
       if spellCheck {
-        VKSection("Tự động khôi phục tiếng Anh · Space Restore") {
-          VKRowGroup {
-            VKToggleRow(
-              icon: "return", iconColor: VK.Color.info,
-              label: "Tự động khôi phục tiếng Anh", isOn: $spaceRestore)
-            if spaceRestore {
-              VKRow(
-                icon: "slider.horizontal.3", iconColor: VK.Color.ink200,
-                label: "Chính sách khôi phục"
-              ) {
-                VKSegmented(
-                  selection: $restorePolicy,
-                  options: [
-                    (.vietnameseFirst, "Ưu tiên VI"),
-                    (.balanced, "Cân bằng"),
-                    (.englishFirst, "Ưu tiên EN"),
-                  ])
-              }
-              VKToggleRow(
-                icon: "character.book.closed.fill", iconColor: VK.Color.gold,
-                label: "Dùng từ điển tham chiếu Anh – Việt", isOn: $useRefDict)
-            }
-          }
-          VKGroupHint("Lựa chọn cách xử lý với các từ mơ hồ giữa tiếng Việt và tiếng Anh (ví dụ: 'of', 'if', 'see', 'tee').")
-        }
-
-        VKSection("Từ lạ") {
-          VKRowGroup {
-            VKRow(
-              icon: "questionmark.circle.fill", iconColor: VK.Color.gold,
-              label: "Từ lạ"
-            ) {
-              Menu {
-                ForEach(UnknownSyllablePolicy.allCases, id: \.self) { policy in
-                  Button {
-                    unknownPolicy = policy
-                  } label: {
-                    if policy == unknownPolicy {
-                      Label(policy.title, systemImage: "checkmark")
-                    } else {
-                      Text(policy.title)
-                    }
-                  }
-                }
-              } label: {
-                Text(unknownPolicy.title)
-                  .font(VK.Font.sans(12, .medium))
-                  .padding(.horizontal, 10).frame(height: 24)
-                  .background(Capsule().fill(VK.Color.bgSunken))
-              }
-              .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            }
-          }
-          VKGroupHint(unknownPolicy.detail)
-        }
+        unknownWordSection
+        restoreSection
+        personalDictSection
+        advancedSection
       }
     }
     .sheet(isPresented: $showingDictEditor) {
       PersonalDictionaryEditorView()
+    }
+  }
+
+  // MARK: Từ lạ
+
+  private var unknownWordSection: some View {
+    VKSection("Từ lạ") {
+      VKGroupHint("Chữ có dấu nhưng không phải âm tiết tiếng Việt, ví dụ “thoàng”.")
+      Grid(horizontalSpacing: VK.Space.s2, verticalSpacing: VK.Space.s2) {
+        ForEach(0..<((UnknownSyllablePolicy.allCases.count + 1) / 2), id: \.self) { row in
+          GridRow {
+            ForEach(UnknownSyllablePolicy.allCases.dropFirst(row * 2).prefix(2), id: \.self) { policy in
+              policyCard(policy)
+            }
+          }
+        }
+      }
+      .accessibilityElement(children: .contain)
+      .accessibilityLabel("Cách xử lý từ lạ")
+    }
+  }
+
+  private func policyCard(_ policy: UnknownSyllablePolicy) -> some View {
+    let selected = unknownPolicy == policy
+    let shape = RoundedRectangle(cornerRadius: VK.Radius.lg, style: .continuous)
+    return Button {
+      unknownPolicy = policy
+    } label: {
+      HStack(alignment: .top, spacing: 10) {
+        Circle()
+          .strokeBorder(selected ? VK.Color.brand : VK.Color.fgMuted, lineWidth: selected ? 5 : 2)
+          .frame(width: 16, height: 16)
+          .padding(.top, 1)
+        VStack(alignment: .leading, spacing: 3) {
+          HStack(spacing: 6) {
+            Text(policy.title)
+              .font(VK.Font.sans(13.5, .semibold))
+              .foregroundStyle(VK.Color.fg1)
+            if policy == .restoreRaw {
+              Text("Mặc định")
+                .font(VK.Font.sans(10.5, .semibold))
+                .foregroundStyle(VK.Color.brandText)
+            }
+          }
+          Text(policy.detail)
+            .font(.vk(.small))
+            .foregroundStyle(VK.Color.fgMuted)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        Spacer(minLength: 0)
+      }
+      .padding(.horizontal, 14).padding(.vertical, 12)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .background(VKCardBackground())
+      .overlay(
+        shape.strokeBorder(VK.Color.brand, lineWidth: selected ? 2 : 0))
+      .contentShape(shape)
+    }
+    .buttonStyle(.plain)
+    .vkFocusRing(radius: VK.Radius.lg)
+    .accessibilityAddTraits(selected ? [.isSelected] : [])
+  }
+
+  // MARK: Khôi phục tiếng Anh
+
+  private var restoreSection: some View {
+    VKSection("Khôi phục tiếng Anh") {
+      VKRowGroup {
+        VKToggleRow(
+          icon: "arrow.uturn.backward", iconColor: VK.Color.info,
+          label: "Tự khôi phục từ tiếng Anh",
+          hint: "Nhấn dấu cách sau “tẽt” sẽ trả lại “text”.",
+          isOn: $spaceRestore)
+        if spaceRestore {
+          VKRow(label: "Khi một từ hợp cả hai", hint: "“of”, “if”, “see”…") {
+            VKSegmented(
+              selection: $restorePolicy,
+              options: [
+                (.vietnameseFirst, "Ưu tiên Việt"),
+                (.balanced, "Cân bằng"),
+                (.englishFirst, "Ưu tiên Anh"),
+              ])
+          }
+          .vkChildRow()
+        }
+      }
+    }
+  }
+
+  // MARK: Từ điển cá nhân
+
+  private var personalDictSection: some View {
+    VKSection("Từ điển cá nhân") {
+      VKRowGroup {
+        VKRow(
+          icon: "character.book.closed.fill", iconColor: VK.Color.gold,
+          label: "Dùng từ điển cá nhân",
+          hint: "Từ cho phép, từ giữ nguyên và từ chặn của riêng bạn."
+        ) {
+          HStack(spacing: VK.Space.s3) {
+            VKButton(title: "Quản lý…", variant: .secondary, size: .sm) {
+              showingDictEditor = true
+            }
+            Toggle("Dùng từ điển cá nhân", isOn: $personalDict)
+              .labelsHidden()
+              .toggleStyle(.vk)
+          }
+        }
+        VKToggleRow(label: "Đề xuất thêm từ mỗi tuần", isOn: $weeklyFeedback)
+          .vkChildRow()
+      }
+    }
+  }
+
+  // MARK: Nâng cao
+
+  private var advancedSection: some View {
+    DisclosureGroup {
+      VKRowGroup {
+        VKToggleRow(
+          icon: "character.book.closed", iconColor: VK.Color.ink200,
+          label: "Dùng từ điển tham chiếu Anh – Việt",
+          hint: spaceRestore ? nil : "Chỉ có tác dụng khi bật tự khôi phục từ tiếng Anh.",
+          isOn: $useRefDict)
+      }
+      .padding(.top, VK.Space.s2)
+    } label: {
+      Text("Nâng cao")
+        .font(VK.Font.sans(13, .semibold))
+        .foregroundStyle(VK.Color.fg2)
     }
   }
 }
