@@ -217,10 +217,14 @@ final class SyllableStateAndParserTests: SpellResetTestCase {
 
   /// Test that base "ua" without diacritics still cannot take final consonants
   func testUaWithoutDiacriticRecovery() throws {
-    // "uat" with no circumflex should trigger recovery since "ua" can't take "t"
-    // (This tests the correct behavior - ua alone cannot have final consonant)
+    // "ua" + "t" is not a rhyme: the validator still rejects it structurally.
     let state = TiengVietState.empty.push("u").push("a").push("t")
-    XCTAssertTrue(state.needsRecovery)
+    XCTAssertTrue(TiengVietValidator.needsRecovery(state.thanhPhanTieng))
+    // GĐ3: toneless "uat" (shown as the raw keys) waits for a late circumflex key
+    // ("tuata" → "tuât"), so the state is not locked to raw yet...
+    XCTAssertFalse(state.needsRecovery)
+    // ...but a tone on the circumflex-less rhyme still recovers ("uát" never shows).
+    XCTAssertTrue(state.withTone(.sac).needsRecovery)
   }
 
   /// Test that "uâ" with circumflex CAN take final consonants

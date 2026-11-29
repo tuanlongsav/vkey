@@ -112,8 +112,8 @@ struct VKGeneralTab: View {
         VKRowGroup {
           VKToggleRow(
             icon: "pencil.and.scribble", iconColor: VK.Color.ink200,
-            label: "Đặt dấu tự do (Free Mark)",
-            hint: "Cho phép đặt dấu ở vị trí bất kỳ, bỏ qua kiểm tra âm tiết.",
+            label: "Cho phép âm tiết ngoài từ điển",
+            hint: "Dấu luôn gõ được ở vị trí bất kỳ. Bật để bỏ kiểm tra âm tiết và giữ cả chữ không có trong từ điển (tên riêng, tiếng dân tộc).",
             isOn: $freeMark)
           VKRow(
             icon: "textformat.subscript", iconColor: VK.Color.brand,

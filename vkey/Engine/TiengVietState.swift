@@ -105,7 +105,26 @@ struct TiengVietState {
       if notSingleSyllable { return structural }
       return TiengVietValidator.viPhamThanhNhap(thanhPhanTieng, dauThanh: dauThanh)
     }
-    return structural
+    return structural && !dangChoDauMuSauPhuAmCuoi(options: options)
+  }
+
+  /// Vần chỉ có thật khi mang dấu mũ (`ênh`, `êch`, `uân`, `uâng`, `uât`) mà phím mũ CHƯA tới:
+  /// người gõ đặt mũ sau phụ âm cuối (`benhe` → `bênh`, VNI `benh6`, `khuanag` → `khuâng`).
+  /// Không coi là recovery thì `WordBuffer` chưa khoá phím thô, phím mũ kế tiếp còn áp được —
+  /// như móc/trăng vốn đã chạy vì `ung`, `on`, `an` là vần có thật.
+  ///
+  /// Chỉ nhận khi chữ đang hiện trùng phím thô (chưa thanh, chưa mũ/móc/trăng, không thanh
+  /// tự sửa của parser) và là một âm tiết sạch, nên gõ tiếng Anh (`tech`, `Huang`) không lộ
+  /// dấu lạ; phím thanh gõ tiếp trên vần chưa mũ (`techs`) vẫn recovery như cũ.
+  private func dangChoDauMuSauPhuAmCuoi(options: EngineOptions) -> Bool {
+    let thanhPhan = thanhPhanTieng
+    guard dauMu == .khongMu, dauThanh == .bang,
+          thanhPhan.uuTienDauThanh == nil,
+          !thanhPhan.phuAmCuoi.isEmpty, thanhPhan.conLai.isEmpty,
+          !hasInternalCaseBoundary
+    else { return false }
+    return !TiengVietValidator.needsRecovery(
+      thanhPhan, dauMu: .muUp, dauThanh: .bang, options: options)
   }
 
   private var hasInternalCaseBoundary: Bool {

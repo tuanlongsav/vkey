@@ -2,6 +2,55 @@
 
 > **Lưu ý về Bản quyền và Đóng góp (Credits & Attribution)**: Kể từ phiên bản v1.3.9 đến v1.5.0, vkey đã học tập, cải tiến và tích hợp các ý tưởng thiết kế, giải pháp kỹ thuật xuất sắc từ các dự án mã nguồn mở **[Caffee](https://github.com/khanhicetea/Caffee)** của tác giả KhanhIceTea, **[XKey](https://github.com/xmannv/xkey)** của tác giả Xuan Manh Nguyen (@xmannv), **[GoNhanh.org](https://github.com/khaphanspace/gonhanh.org)** của tác giả Khaphan, và tích hợp bộ cơ sở dữ liệu từ điển 7.184 âm tiết tiếng Việt chuẩn từ dự án mã nguồn mở **[common-vietnamese-syllables](https://github.com/vietnameselanguage/syllable)** của tác giả Luông Hiếu Thi (@hieuthi). Từ **v1.5.0** ("Bilingual Reborn") còn tích hợp thêm nguồn dữ liệu Anh ↔ Việt từ **[English Wiktionary](https://en.wiktionary.org/)** qua [Wiktextract / Kaikki.org](https://kaikki.org) (CC BY-SA 4.0) và **[wordfreq](https://github.com/rspeer/wordfreq)** của Robyn Speer. Từ **v1.6.1** bổ sung **[undertheseanlp/dictionary](https://github.com/undertheseanlp/dictionary)** của tác giả Vũ Anh (GPL-3.0) — tổng hợp từ Hồ Ngọc Đức + tudientv + Wiktionary VN. Xem [`LICENSE-DATA.md`](LICENSE-DATA.md) để biết chi tiết license dữ liệu.
 
+## [Chưa phát hành]
+
+### ✍️ Chặn chữ không có nghĩa — cài đặt "Từ lạ" (tab Chính tả)
+
+Trước đây chữ có dấu mà không phải âm tiết tiếng Việt thật (gõ nhầm thanh, nhầm
+phụ âm đầu) vẫn được giữ khi xuống từ. Nay vkey tra từng âm tiết trong một chỉ
+mục ~8.800 âm tiết (không phân biệt kiểu dấu cũ/mới: `khỏe` ≡ `khoẻ`) và xử lý
+theo một trong bốn chế độ:
+
+- **Trả phím thô** (mặc định) — xuống từ mà không phải âm tiết thật thì trả lại
+  đúng phím đã gõ, như khi khôi phục từ tiếng Anh.
+- **Chặn khi gõ** — khoá về phím thô ngay ở phím làm mất đường tới mọi âm tiết
+  thật; các lối gõ hợp lệ (`nguwowif`, `tifeen`, `thfi`, `veit`…) không bị chặn
+  giữa chừng.
+- **Tự sửa** — có đúng một âm tiết thật cách một phím (bỏ một phím thừa hoặc đảo
+  hai phím kề) thì thay bằng nó; không thì trả phím thô.
+- **Chỉ báo** — giữ nguyên chữ, hiện HUD kèm tối đa 3 gợi ý (kể cả khi đã tắt
+  thông báo HUD), không quá một lần mỗi 2 giây.
+
+Không áp cho: từ trong từ điển cá nhân (cho phép / giữ tiếng Việt), chữ viết hoa
+đầu do bạn tự gõ (tên riêng như *Krông*), chữ không có nguyên âm (*đc*), chữ
+không phải một âm tiết (camelCase, *chưaaa*), và khi bật "Cho phép âm tiết ngoài
+từ điển".
+
+> ⚠️ **Đổi hành vi mặc định:** ai hay gõ tên riêng/tiếng dân tộc bằng chữ thường
+> sẽ thấy chữ trả về phím thô. Thêm từ đó vào từ điển cá nhân, chọn chế độ "Chỉ
+> báo", hoặc bật "Cho phép âm tiết ngoài từ điển".
+
+### 🎯 Dấu tự do mặc định
+
+- **Gõ mũ sau phụ âm cuối giờ chạy** — `benhe` ra "bênh", `bechej` ra "bệch",
+  `khuanag` ra "khuâng" (VNI `benh6`, `bech65`). Lớp "mũ sau phụ âm cuối" từ
+  90,7% lên 100% (thêm ~130 ca mỗi kiểu gõ); tỉ lệ gõ đúng khi đặt phím dấu ở
+  mọi vị trí, đo trên 32.190 ca (7.184 âm tiết × phím × vị trí): 97,4% → 98,2%.
+  Chữ chưa mũ như *benh*, *tuan* gõ xong giữ nguyên, không còn bị đưa vào gợi ý
+  chính tả lúc xuống từ.
+- Công tắc **"Đặt dấu tự do (Free Mark)" đổi tên thành "Cho phép âm tiết ngoài
+  từ điển"**: đặt dấu ở vị trí bất kỳ nay là mặc định; công tắc chỉ còn nghĩa bỏ
+  kiểm tra âm tiết và miễn chính sách "Từ lạ". Lựa chọn cũ và bản sao lưu giữ
+  nguyên.
+
+### 🧱 Gọn lõi gõ
+
+- Tầng `Input/` và `Engine/` chỉ còn `import Foundation`: cài đặt và từ điển đi
+  qua `TypingEnvironment`, dựng một chỗ ở `App/InputSettingsBridge.swift`.
+- Ảnh chụp vàng hành vi gõ (7.184 âm tiết × Telex/VNI × 3 bộ tuỳ chọn, cộng ⌫ và
+  từ tiếng Anh) chạy trong bộ test; mọi refactor phải khớp.
+- **496 test** (1 bỏ qua: bộ đo), 0 hỏng, 0 cảnh báo Swift.
+
 ## [4.37] - 2026-11-26 — "Gọn kiến trúc"
 
 Đợt tái cấu trúc và module hoá toàn diện mã nguồn (giảm ròng hơn 10.700 dòng, 0 cảnh báo biên dịch) đồng thời khắc phục các điểm lặp và lỗi nhỏ ở giao diện/nền tảng; hành vi gõ tiếng Việt giữ nguyên 100%.

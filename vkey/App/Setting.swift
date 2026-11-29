@@ -57,6 +57,8 @@ extension Defaults.Keys {
   static let newStyleTonePlacement = Key<Bool>("new-style-tone-placement", default: true)
   static let autoTypoCorrection = Key<Bool>("auto-typo-correction", default: true)
   static let autoCapitalizeEnabled = Key<Bool>("auto-capitalize-enabled", default: true)
+  /// "Cho phép âm tiết ngoài từ điển" (5.0; trước là "Đặt dấu tự do"). Vị trí phím dấu tự do là
+  /// mặc định; công tắc này chỉ bỏ kiểm tra âm tiết và miễn chính sách "Từ lạ". Giữ tên khoá lưu cũ.
   static let freeMarkModeEnabled = Key<Bool>("free-mark-mode-enabled", default: false)
   static let nonLatinIMEAutoDisable = Key<Bool>("non-latin-ime-auto-disable", default: true)
 
