@@ -198,7 +198,7 @@ struct WordBuffer {
     return (numBackspaces, diffChars)
   }
 
-  // MARK: - Shared transitions (dùng chung cho `push` và `reconstructState`)
+  // MARK: - Shared transitions (các bước của `push`)
 
   /// Khoá từ về chuỗi phím thô `raw` (recovery / khoá English).
   /// - `englishWord`: đặt `stoppedByEnglishWord` (không bao giờ xoá cờ này).
@@ -277,7 +277,7 @@ struct WordBuffer {
     return !env.canReachSyllable(transformed)
   }
 
-  /// 1.9.7: anywhere-dd toggle trong recovery state (dùng chung cho `push` và `reconstructState`).
+  /// 1.9.7: anywhere-dd toggle trong recovery state.
   /// Trả `true` nếu ký tự đã được tiêu thụ bởi cơ chế toggle `dd` ↔ `đ`.
   private mutating func applyRecoveryDDToggle(char: Character, options: EngineOptions) -> Bool {
     if char == "d" || char == "D" {
@@ -314,89 +314,23 @@ struct WordBuffer {
 
   // MARK: - Replay (Backspace)
 
-  /// Dựng lại state từ đầu cho `replayedKeys`. KHÔNG tương đương gọi `push` lần lượt:
-  /// không có nhánh `wasOnlyEnglishRestored` (từ đã khoá English chỉ nối phím thô).
+  /// Dựng lại state từ đầu cho `replayedKeys` bằng chính `push` — xoá lùi luôn ra đúng
+  /// kết quả gõ lại các phím còn lại (kể cả nhánh mở khoá English `wasOnlyEnglishRestored`
+  /// và `dd`→`đ` giữa từ). Giữ `lastTransformed` (để `pop` tính diff), `nfdEmitPlan`,
+  /// `firstLetterAutoCapitalized` và từ trước (`previousWordState`/`previousKeys`).
   mutating func reconstructState(for replayedKeys: [Character], engine: TypingMethod, env: TypingEnvironment) {
-    keys = replayedKeys
-
+    let savedLastTransformed = lastTransformed
+    keys = []
     stopProcessing = false
     stoppedByEnglishWord = false
     wordState = .empty
     lastValidSnapshot = nil
     ddToggleStage = 0
-
-    if keys.isEmpty {
-      transformed = ""
-      return
+    transformed = ""
+    for k in replayedKeys {
+      push(char: k, engine: engine, env: env)
     }
-
-    let options = env.options
-    var currentKeys: [Character] = []
-    var currentSnapshot: Snapshot? = nil
-
-    for k in keys {
-      let lastTransformedForStep = transformed
-      currentKeys.append(k)
-      let keysStr = String(currentKeys)
-
-      if !stopProcessing {
-        currentSnapshot = Snapshot(
-          wordState: wordState,
-          keys: Array(currentKeys.dropLast()),
-          transformed: transformed,
-          stopProcessing: false,
-          stoppedByEnglishWord: false
-        )
-      }
-
-      let isPossibleToneCancel = wordState.dauThanh != .bang && TiengViet.TelexToneKeyChars.contains(k)
-
-      // 1. Check instant restore English
-      if env.isInstantRestoreEnglish(keysStr), !isPossibleToneCancel,
-         !Self.toneKeyCompletesVietnameseWord(char: k, state: wordState, engine: engine, env: env) {
-        lockToRaw(keysStr, englishWord: true, pushing: k, rollback: currentSnapshot, options: options)
-        continue
-      }
-
-      // 2. Check impossible cluster
-      if isImpossibleCluster(currentKeys, engine: engine, options: options) {
-        lockToRaw(keysStr, englishWord: false, pushing: k, rollback: currentSnapshot, options: options)
-        continue
-      }
-
-      if stopProcessing {
-        if applyRecoveryDDToggle(char: k, options: options) {
-          continue
-        }
-        transformed.append(k)
-        wordState = wordState.push(k, options: options)
-        continue
-      }
-
-      let result = engine.push(char: k, state: wordState, options: options)
-      wordState = result.state
-
-      if isPossibleToneCancel, wordState.dauThanh == .bang, currentKeys.count >= 4,
-         env.isInstantRestoreEnglish(keysStr) {
-        applyToneCancelEnglishLock(fullKeys: currentKeys, lastChar: k, options: options)
-        continue
-      }
-
-      if wordState.needsRecovery(options: options) {
-        lockToRaw(keysStr, englishWord: false, pushing: nil, rollback: currentSnapshot, options: options)
-      } else {
-        transformed = wordState.transformed(options: options)
-        if shouldBlockUnreachable(keyStr: keysStr, engine: engine, env: env) {
-          lockToRaw(keysStr, englishWord: false, pushing: nil, rollback: currentSnapshot, options: options)
-          wordState = Self.rawState(for: currentKeys, options: options)
-          continue
-        }
-      }
-
-      stopOnEngineCancel(
-        keyStr: keysStr, char: k, previousTransformed: lastTransformedForStep,
-        engine: engine, options: options)
-    }
+    lastTransformed = savedLastTransformed
   }
 
   // MARK: - Push (New Character)

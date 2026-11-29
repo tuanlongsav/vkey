@@ -48929,7 +48929,7 @@ vni	old-tone	se6n	sên
 telex	free-mark	seen	sên
 telex-after-vowel	free-mark	seen	sên
 vni	free-mark	se6n	sên
-telex	default	seenh	sênh	seen|see|se|s|
+telex	default	seenh	sênh	sên|see|se|s|
 telex-after-vowel	default	seenh	sênh
 vni	default	se6nh	sênh	sên|sê|se|s|
 telex-cap	default	Seenh	Sênh
@@ -50089,7 +50089,7 @@ vni	old-tone	se4	sẽ
 telex	free-mark	sex	sẽ
 telex-after-vowel	free-mark	sex	sẽ
 vni	free-mark	se4	sẽ
-telex	default	seens	sến	seen|see|se|s|
+telex	default	seens	sến	sên|see|se|s|
 telex-after-vowel	default	seesn	sến
 vni	default	se6n1	sến	sên|sê|se|s|
 telex-cap	default	Seens	Sến
@@ -50099,7 +50099,7 @@ vni	old-tone	se6n1	sến
 telex	free-mark	seens	sến
 telex-after-vowel	free-mark	seesn	sến
 vni	free-mark	se6n1	sến
-telex	default	seenhs	sếnh	seenh|seen|see|se|s|
+telex	default	seenhs	sếnh	sênh|sên|see|se|s|
 telex-after-vowel	default	seesnh	sếnh
 vni	default	se6nh1	sếnh	sênh|sên|sê|se|s|
 telex-cap	default	Seenhs	Sếnh
@@ -50109,7 +50109,7 @@ vni	old-tone	se6nh1	sếnh
 telex	free-mark	seenhs	sếnh
 telex-after-vowel	free-mark	seesnh	sếnh
 vni	free-mark	se6nh1	sếnh
-telex	default	seeps	sếp	seep|see|se|s|
+telex	default	seeps	sếp	sêp|see|se|s|
 telex-after-vowel	default	seesp	sếp
 vni	default	se6p1	sếp	sêp|sê|se|s|
 telex-cap	default	Seeps	Sếp
@@ -50119,7 +50119,7 @@ vni	old-tone	se6p1	sếp
 telex	free-mark	seeps	sếp
 telex-after-vowel	free-mark	seesp	sếp
 vni	free-mark	se6p1	sếp
-telex	default	seets	sết	seet|see|se|s|
+telex	default	seets	sết	sêt|see|se|s|
 telex-after-vowel	default	seest	sết
 vni	default	se6t1	sết	sêt|sê|se|s|
 telex-cap	default	Seets	Sết
@@ -50129,7 +50129,7 @@ vni	old-tone	se6t1	sết
 telex	free-mark	seets	sết
 telex-after-vowel	free-mark	seest	sết
 vni	free-mark	se6t1	sết
-telex	default	seeus	sếu	seeu|see|se|s|
+telex	default	seeus	sếu	sêu|see|se|s|
 telex-after-vowel	default	seeus	sếu
 vni	default	se6u1	sếu	sêu|sê|se|s|
 telex-cap	default	Seeus	Sếu
@@ -50149,7 +50149,7 @@ vni	old-tone	se62	sề
 telex	free-mark	seef	sề
 telex-after-vowel	free-mark	seef	sề
 vni	free-mark	se62	sề
-telex	default	seenf	sền	seen|see|se|s|
+telex	default	seenf	sền	sên|see|se|s|
 telex-after-vowel	default	seefn	sền
 vni	default	se6n2	sền	sên|sê|se|s|
 telex-cap	default	Seenf	Sền
@@ -50159,7 +50159,7 @@ vni	old-tone	se6n2	sền
 telex	free-mark	seenf	sền
 telex-after-vowel	free-mark	seefn	sền
 vni	free-mark	se6n2	sền
-telex	default	seenhf	sềnh	seenh|seen|see|se|s|
+telex	default	seenhf	sềnh	sênh|sên|see|se|s|
 telex-after-vowel	default	seefnh	sềnh
 vni	default	se6nh2	sềnh	sênh|sên|sê|se|s|
 telex-cap	default	Seenhf	Sềnh
@@ -50169,7 +50169,7 @@ vni	old-tone	se6nh2	sềnh
 telex	free-mark	seenhf	sềnh
 telex-after-vowel	free-mark	seefnh	sềnh
 vni	free-mark	se6nh2	sềnh
-telex	default	seenr	sển	seen|see|se|s|
+telex	default	seenr	sển	sên|see|se|s|
 telex-after-vowel	default	seern	sển
 vni	default	se6n3	sển	sên|sê|se|s|
 telex-cap	default	Seenr	Sển
@@ -50179,7 +50179,7 @@ vni	old-tone	se6n3	sển
 telex	free-mark	seenr	sển
 telex-after-vowel	free-mark	seern	sển
 vni	free-mark	se6n3	sển
-telex	default	seenhr	sểnh	seenh|seen|see|se|s|
+telex	default	seenhr	sểnh	sênh|sên|see|se|s|
 telex-after-vowel	default	seernh	sểnh
 vni	default	se6nh3	sểnh	sênh|sên|sê|se|s|
 telex-cap	default	Seenhr	Sểnh
@@ -50199,7 +50199,7 @@ vni	old-tone	se65	sệ
 telex	free-mark	seej	sệ
 telex-after-vowel	free-mark	seej	sệ
 vni	free-mark	se65	sệ
-telex	default	seenj	sện	seen|see|se|s|
+telex	default	seenj	sện	sên|see|se|s|
 telex-after-vowel	default	seejn	sện
 vni	default	se6n5	sện	sên|sê|se|s|
 telex-cap	default	Seenj	Sện
@@ -50209,7 +50209,7 @@ vni	old-tone	se6n5	sện
 telex	free-mark	seenj	sện
 telex-after-vowel	free-mark	seejn	sện
 vni	free-mark	se6n5	sện
-telex	default	seetj	sệt	seet|see|se|s|
+telex	default	seetj	sệt	sêt|see|se|s|
 telex-after-vowel	default	seejt	sệt
 vni	default	se6t5	sệt	sêt|sê|se|s|
 telex-cap	default	Seetj	Sệt

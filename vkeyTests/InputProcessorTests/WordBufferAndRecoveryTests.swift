@@ -211,6 +211,32 @@ final class WordBufferReplayV423Tests: XCTestCase {
       "Gõ 'd' lại phải toggle được; hành vi cũ kẹt ở 'vcdd'")
   }
 
+  /// GĐ3-3 — ⌫ phải ra đúng kết quả gõ lại các phím còn lại (`reconstructState` ≡ `push`).
+  ///
+  /// `see` khoá tiếng Anh tức thì; gõ tới phím kế mở khoá (`wasOnlyEnglishRestored`)
+  /// ra `sên…`, còn replay cũ chỉ nối phím thô sau khoá nên `seenh` ⌫ ra `seen`.
+  func testBackspaceMatchesRetypingAfterEnglishUnlock() throws {
+    let engine = Telex()
+    let cases: [(keys: String, afterBackspace: String)] = [
+      ("seenh", "sên"), ("seens", "sên"), ("seenf", "sên"), ("seenr", "sên"), ("seenj", "sên"),
+      ("seenhs", "sênh"), ("seenhf", "sênh"), ("seenhr", "sênh"),
+      ("seeps", "sêp"), ("seets", "sêt"), ("seetj", "sêt"), ("seeus", "sêu"),
+    ]
+    for (keys, want) in cases {
+      var typed = WordBuffer()
+      for c in keys { typed.push(char: c, engine: engine, env: .current) }
+      _ = typed.pop(engine: engine, usesNFC: true, env: .current)
+
+      var retyped = WordBuffer()
+      for c in keys.dropLast() { retyped.push(char: c, engine: engine, env: .current) }
+
+      XCTAssertEqual(typed.transformed, want, "'\(keys)' ⌫")
+      XCTAssertEqual(typed.transformed, retyped.transformed, "'\(keys)' ⌫ ≠ gõ lại")
+      XCTAssertEqual(typed.stopProcessing, retyped.stopProcessing, "'\(keys)' ⌫: stopProcessing")
+      XCTAssertEqual(typed.stoppedByEnglishWord, retyped.stoppedByEnglishWord, "'\(keys)' ⌫: khoá English")
+    }
+  }
+
   /// P6 — "kr" đã gỡ khỏi `impossible2LetterPrefixes`.
   ///
   /// Nó vừa nằm ở đó vừa nằm trong `TiengViet.PhuAmGhep` và
