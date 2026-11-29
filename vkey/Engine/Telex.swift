@@ -11,7 +11,9 @@ import Foundation
 class Telex: TypingMethod {
 
   private static let dTriggerChars: Set<Character> = ["d", "D"]
-  private static let simpleCancelSuffixes = ["ss", "ff", "rr", "xx", "jj", "ww"]
+  /// Cặp phím dấu thanh gõ đúp (huỷ dấu) — nguồn duy nhất cho `WordBuffer` và `SpellDecisionEngine`.
+  static let doubledToneSuffixes = ["ss", "ff", "rr", "xx", "jj"]
+  private static let simpleCancelSuffixes = doubledToneSuffixes + ["ww"]
 
   // MARK: - TypingMethod Protocol
 

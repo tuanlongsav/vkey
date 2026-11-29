@@ -108,18 +108,18 @@ final class TiengVietValidatorTests: SpellResetTestCase {
 // phát hiện khi so sánh với core Rust của GoNhanh.
 final class EngineRulesFromGoNhanhTests: XCTestCase {
 
-  private var savedFreeMark: Bool = false
+  private var defaultsSnapshot = DefaultsSnapshot()
 
   override func setUp() {
     super.setUp()
-    savedFreeMark = Defaults[.freeMarkModeEnabled]
+    defaultsSnapshot = DefaultsSnapshot(.freeMarkModeEnabled)
     Defaults[.freeMarkModeEnabled] = false
     Defaults.reset(.autoTypoCorrection)
     Defaults.reset(.newStyleTonePlacement)
   }
 
   override func tearDown() {
-    Defaults[.freeMarkModeEnabled] = savedFreeMark
+    defaultsSnapshot.restore()
     super.tearDown()
   }
 

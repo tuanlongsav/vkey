@@ -34,7 +34,7 @@ final class EventHookHotkeyAndSecurityTests: SpellResetTestCase {
     ]
     let own = getpid()
     func check(_ stateID: Int64, _ pid: pid_t) -> Bool {
-      EventHook.isUserInputSource(stateID: stateID, sourcePID: pid, ownPID: own) { paths[$0] }
+      RemoteInputPolicy.isUserInputSource(stateID: stateID, sourcePID: pid, ownPID: own) { paths[$0] }
     }
 
     XCTAssertTrue(check(1, 0), "bàn phím thật (HID)")
@@ -156,7 +156,7 @@ final class TypingLossReviewTests: XCTestCase {
 
     // Phím gõ tiếp là phím đầu của một từ mới: không backspace nào được phát.
     processor.push(char: "j")
-    let (backspaces, _) = EventSimulator.calcKeyStrokes(
+    let (backspaces, _) = TextDiff.calcKeyStrokes(
       from: processor.lastTransformed, to: processor.transformed, usesNFC: true)
     XCTAssertEqual(backspaces, 0, "không được xoá vào chữ đã lọt qua lúc tap tắt")
   }
@@ -188,7 +188,7 @@ final class TypingLossReviewTests: XCTestCase {
   func testLegacySmartSwitchListMergesIntoConfigsWithoutOverwriting() throws {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     let existing = ["com.google.Chrome": config(.vietnameseMode)]
-    let merged = AppState.mergingLegacySmartSwitchApps(
+    let merged = StartupMigrations.mergingLegacySmartSwitchApps(
       ["com.google.Chrome", "com.apple.Terminal"], into: existing, now: now)
 
     XCTAssertEqual(merged["com.google.Chrome"], existing["com.google.Chrome"], "cấu hình đã có thắng")
@@ -197,7 +197,7 @@ final class TypingLossReviewTests: XCTestCase {
     XCTAssertEqual(merged["com.apple.Terminal"]?.lastModified, now)
     XCTAssertEqual(merged.count, 2)
     XCTAssertEqual(
-      AppState.mergingLegacySmartSwitchApps([], into: existing, now: now), existing)
+      StartupMigrations.mergingLegacySmartSwitchApps([], into: existing, now: now), existing)
   }
 
   /// Hộp thoại Lưu chạy ở tiến trình ngoài; AX trả bundle của nó chứ không phải
@@ -206,7 +206,7 @@ final class TypingLossReviewTests: XCTestCase {
   func testSmartSwitchLooksUpTheCanonicalAppNotTheHelperProcess() throws {
     let configs = ["com.google.Chrome": config(.vietnameseMode)]
     func desired(focused: String) -> Bool? {
-      let app = InputProcessor.canonicalAppBundle(focused: focused, frontmost: "com.google.Chrome")
+      let app = AppCompatibilityRegistry.canonicalAppBundle(focused: focused, frontmost: "com.google.Chrome")
       return configs[app]?.state.enablesVietnamese
     }
 
@@ -226,7 +226,7 @@ final class TypingLossReviewTests: XCTestCase {
       owner: pid_t?, bundle: String? = "com.google.Chrome", regular: Bool = true,
       front: pid_t? = 34995, frontBundle: String? = "com.anthropic.claudefordesktop"
     ) -> Bool {
-      EventHook.isBackgroundSecureInputHolder(
+      SecureInputMonitor.isBackgroundHolder(
         ownerPID: owner, ownerBundle: bundle, ownerIsRegularApp: regular,
         frontmostPID: front, frontmostBundle: frontBundle, ownPID: 77)
     }
@@ -249,21 +249,21 @@ final class TypingLossReviewTests: XCTestCase {
 
   func testPrecomposedRemoteTextIsNotReadAsARawKey() throws {
     // Chữ do bộ gõ ở máy điều khiển soạn sẵn.
-    XCTAssertTrue(EventHook.isPrecomposedRemoteText("ê"))
-    XCTAssertTrue(EventHook.isPrecomposedRemoteText("ệt"))
-    XCTAssertTrue(EventHook.isPrecomposedRemoteText("đ"))
-    XCTAssertTrue(EventHook.isPrecomposedRemoteText("e\u{0302}"), "dạng NFD")
-    XCTAssertTrue(EventHook.isPrecomposedRemoteText("text "), "khôi phục từ tiếng Anh")
+    XCTAssertTrue(RemoteInputPolicy.isPrecomposedRemoteText("ê"))
+    XCTAssertTrue(RemoteInputPolicy.isPrecomposedRemoteText("ệt"))
+    XCTAssertTrue(RemoteInputPolicy.isPrecomposedRemoteText("đ"))
+    XCTAssertTrue(RemoteInputPolicy.isPrecomposedRemoteText("e\u{0302}"), "dạng NFD")
+    XCTAssertTrue(RemoteInputPolicy.isPrecomposedRemoteText("text "), "khôi phục từ tiếng Anh")
 
     // Phím thô: tối đa một ký tự ASCII, hoặc mã phím chức năng của AppKit.
-    XCTAssertFalse(EventHook.isPrecomposedRemoteText(""))
-    XCTAssertFalse(EventHook.isPrecomposedRemoteText("a"))
-    XCTAssertFalse(EventHook.isPrecomposedRemoteText("A"))
-    XCTAssertFalse(EventHook.isPrecomposedRemoteText(" "))
-    XCTAssertFalse(EventHook.isPrecomposedRemoteText("\u{7F}"), "Backspace")
-    XCTAssertFalse(EventHook.isPrecomposedRemoteText("\r"), "Enter")
-    XCTAssertFalse(EventHook.isPrecomposedRemoteText("\u{F702}"), "mũi tên trái")
-    XCTAssertFalse(EventHook.isPrecomposedRemoteText("\u{F729}"), "Home")
+    XCTAssertFalse(RemoteInputPolicy.isPrecomposedRemoteText(""))
+    XCTAssertFalse(RemoteInputPolicy.isPrecomposedRemoteText("a"))
+    XCTAssertFalse(RemoteInputPolicy.isPrecomposedRemoteText("A"))
+    XCTAssertFalse(RemoteInputPolicy.isPrecomposedRemoteText(" "))
+    XCTAssertFalse(RemoteInputPolicy.isPrecomposedRemoteText("\u{7F}"), "Backspace")
+    XCTAssertFalse(RemoteInputPolicy.isPrecomposedRemoteText("\r"), "Enter")
+    XCTAssertFalse(RemoteInputPolicy.isPrecomposedRemoteText("\u{F702}"), "mũi tên trái")
+    XCTAssertFalse(RemoteInputPolicy.isPrecomposedRemoteText("\u{F729}"), "Home")
   }
 
   /// Event chỉ-mang-Unicode do vkey tự dựng (mã phím 0 = phím A) phải đọc lại
@@ -272,9 +272,9 @@ final class TypingLossReviewTests: XCTestCase {
     let event = try XCTUnwrap(
       CGEvent(keyboardEventSource: nil, virtualKey: EventSimulator.KeyCode.unicodeOnly, keyDown: true))
     EventSimulator.applyUnicodePayload(event, units: Array("ệt".utf16))
-    let payload = EventHook.unicodePayload(of: event)
+    let payload = RemoteInputPolicy.unicodePayload(of: event)
     XCTAssertEqual(payload, "ệt")
-    XCTAssertTrue(EventHook.isPrecomposedRemoteText(payload))
+    XCTAssertTrue(RemoteInputPolicy.isPrecomposedRemoteText(payload))
   }
 }
 
@@ -292,7 +292,7 @@ final class SecureInputLockScopeTests: XCTestCase {
     flag: Bool = true, known: pid_t? = nil, background: pid_t? = nil, front: pid_t?,
     field: Focused.SecureFieldState, terminal: Bool = false
   ) -> (isSecure: Bool, owner: pid_t?) {
-    EventHook.resolveSecureInput(
+    SecureInputMonitor.resolve(
       systemFlag: flag, knownOwner: known, backgroundHolder: background, frontmostPID: front,
       frontField: field, frontmostHidesPasswordPrompts: terminal)
   }
@@ -343,7 +343,7 @@ final class SecureInputLockScopeTests: XCTestCase {
   func testSystemFlagOffNeverLocksAndForgetsTheOwner() throws {
     var asked = 0
     func field() -> Focused.SecureFieldState { asked += 1; return .secure }
-    let v = EventHook.resolveSecureInput(
+    let v = SecureInputMonitor.resolve(
       systemFlag: false, knownOwner: chrome, backgroundHolder: chrome, frontmostPID: chrome,
       frontField: field(), frontmostHidesPasswordPrompts: true)
     XCTAssertFalse(v.isSecure)
@@ -355,11 +355,11 @@ final class SecureInputLockScopeTests: XCTestCase {
   func testKnownOwnerIsNotLookedUpAgain() throws {
     var lookups = 0
     func holder() -> pid_t? { lookups += 1; return chrome }
-    _ = EventHook.resolveSecureInput(
+    _ = SecureInputMonitor.resolve(
       systemFlag: true, knownOwner: chrome, backgroundHolder: holder(), frontmostPID: claude,
       frontField: .plainText, frontmostHidesPasswordPrompts: false)
     XCTAssertEqual(lookups, 0)
-    _ = EventHook.resolveSecureInput(
+    _ = SecureInputMonitor.resolve(
       systemFlag: true, knownOwner: nil, backgroundHolder: holder(), frontmostPID: claude,
       frontField: .plainText, frontmostHidesPasswordPrompts: false)
     XCTAssertEqual(lookups, 1)
@@ -386,16 +386,16 @@ final class SecureInputLockScopeTests: XCTestCase {
 
   /// Danh sách terminal ở đây phải khớp nhóm terminal trong bảng chiến lược gửi.
   func testTerminalListMatchesTheSendingStrategyTable() throws {
-    for prefix in EventSimulator.terminalBundlePrefixes {
-      guard case .stepByStep = EventSimulator.builtInStrategy(for: prefix) else {
+    for prefix in AppCompatibilityRegistry.terminalBundlePrefixes {
+      guard case .stepByStep = AppCompatibilityRegistry.builtInStrategy(for: prefix) else {
         return XCTFail("\(prefix) không phải .stepByStep trong appStrategies")
       }
-      XCTAssertTrue(EventSimulator.isTerminalApp(prefix))
+      XCTAssertTrue(AppCompatibilityRegistry.isTerminalApp(prefix))
     }
-    XCTAssertTrue(EventSimulator.isTerminalApp("dev.warp.Warp-Stable"))
-    XCTAssertFalse(EventSimulator.isTerminalApp("com.google.Chrome"))
-    XCTAssertFalse(EventSimulator.isTerminalApp("com.vng.zalo"), "stepByStep nhưng không phải terminal")
-    XCTAssertFalse(EventSimulator.isTerminalApp(nil))
+    XCTAssertTrue(AppCompatibilityRegistry.isTerminalApp("dev.warp.Warp-Stable"))
+    XCTAssertFalse(AppCompatibilityRegistry.isTerminalApp("com.google.Chrome"))
+    XCTAssertFalse(AppCompatibilityRegistry.isTerminalApp("com.vng.zalo"), "stepByStep nhưng không phải terminal")
+    XCTAssertFalse(AppCompatibilityRegistry.isTerminalApp(nil))
   }
 
   // MARK: Cảnh báo
@@ -404,7 +404,7 @@ final class SecureInputLockScopeTests: XCTestCase {
   /// nhập mật khẩu — kể cả khi kẻ giữ chính là app đang trước.
   func testWarningWheneverSecureInputIsOnWithoutPasswordEntry() throws {
     func warn(owner: pid_t?, locked: Bool = false, standingAside: Bool = false) -> Bool {
-      EventHook.shouldWarnAboutSecureInputHolder(
+      SecureInputMonitor.shouldWarnAboutHolder(
         ownerPID: owner, ownPID: 77, screenLocked: locked,
         standingAsideForPasswordEntry: standingAside)
     }
@@ -419,9 +419,9 @@ final class SecureInputLockScopeTests: XCTestCase {
   func testWarningDoesNotQueryAXWhenThereIsNoHolder() throws {
     var asked = 0
     func aside() -> Bool { asked += 1; return false }
-    _ = EventHook.shouldWarnAboutSecureInputHolder(
+    _ = SecureInputMonitor.shouldWarnAboutHolder(
       ownerPID: nil, ownPID: 77, screenLocked: false, standingAsideForPasswordEntry: aside())
-    _ = EventHook.shouldWarnAboutSecureInputHolder(
+    _ = SecureInputMonitor.shouldWarnAboutHolder(
       ownerPID: 3788, ownPID: 77, screenLocked: true, standingAsideForPasswordEntry: aside())
     XCTAssertEqual(asked, 0)
   }
@@ -501,10 +501,10 @@ final class ScreenSharingBothEndsTests: XCTestCase {
   /// một lần tap gián đoạn, đọc HID sẽ luôn ra "không giữ Shift" và làm chữ hoa
   /// thành chữ thường — nên trả cờ về "chưa theo dõi".
   func testShiftResyncDoesNotTrustLocalHardwareDuringRemoteTyping() throws {
-    XCTAssertNil(EventHook.resyncedShiftState(lastInputWasRemote: true, hidShiftDown: false))
-    XCTAssertNil(EventHook.resyncedShiftState(lastInputWasRemote: true, hidShiftDown: true))
-    XCTAssertEqual(EventHook.resyncedShiftState(lastInputWasRemote: false, hidShiftDown: true), true)
-    XCTAssertEqual(EventHook.resyncedShiftState(lastInputWasRemote: false, hidShiftDown: false), false)
+    XCTAssertNil(RemoteInputPolicy.resyncedShiftState(lastInputWasRemote: true, hidShiftDown: false))
+    XCTAssertNil(RemoteInputPolicy.resyncedShiftState(lastInputWasRemote: true, hidShiftDown: true))
+    XCTAssertEqual(RemoteInputPolicy.resyncedShiftState(lastInputWasRemote: false, hidShiftDown: true), true)
+    XCTAssertEqual(RemoteInputPolicy.resyncedShiftState(lastInputWasRemote: false, hidShiftDown: false), false)
   }
 
   /// Hook mới tạo chưa thấy phím từ xa nào: vẫn đọc HID như trước.

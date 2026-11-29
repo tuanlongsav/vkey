@@ -62,11 +62,11 @@ final class FocusedFieldStabilityV424Tests: XCTestCase {
   /// CA HỎNG CÒN LẠI (F1, chấp nhận sống chung): cần đúng một hiccup AX rơi vào
   /// giữa một từ. Muốn vá lại thì chốt phải đặt ở chỗ ĐẾM backspace (bất biến
   /// "dạng emit == dạng đếm" của v4.15), KHÔNG phải ở chỗ ĐO field, và phải nhận
-  /// diện app theo `InputProcessor.canonicalAppBundle` chứ không so bundle id
+  /// diện app theo `AppCompatibilityRegistry.canonicalAppBundle` chứ không so bundle id
   /// thô. Hai con số 2 vs 3 dưới đây là thước đo độ lệch đó.
   func testR5_FieldKindFlipMidWordChangesTheBackspaceArithmetic() throws {
-    let (nfcBs, _) = EventSimulator.calcKeyStrokes(from: "điêu", to: "điều")
-    let (nfdBs, _) = EventSimulator.calcKeyStrokesNFD(from: "điêu", to: "điều")
+    let (nfcBs, _) = TextDiff.calcKeyStrokes(from: "điêu", to: "điều")
+    let (nfdBs, _) = TextDiff.calcKeyStrokesNFD(from: "điêu", to: "điều")
     XCTAssertEqual(nfcBs, 2)
     XCTAssertEqual(nfdBs, 3)
     XCTAssertNotEqual(nfcBs, nfdBs,
@@ -186,7 +186,7 @@ final class DeadCodeAndPIDOwnershipB1Tests: XCTestCase {
   /// đang focus của máy chạy test.
   func testB1_3_AxTargetPIDTravelsAsAParameter() throws {
     let signatureLock: [Any] = [
-      EventSimulator.axDirectReplace(backspaceCount:insert:usesNFC:targetPID:)
+      AXDirectInjector.axDirectReplace(backspaceCount:insert:usesNFC:targetPID:)
         as (Int, String, Bool, pid_t) -> Bool
     ]
     XCTAssertEqual(signatureLock.count, 1,

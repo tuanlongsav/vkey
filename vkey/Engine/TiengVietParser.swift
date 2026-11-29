@@ -266,8 +266,7 @@ enum TiengVietParser {
       var toneIndex: Int? = nil
       if doDaiPhuAmDau < originalInput.count {
         for i in doDaiPhuAmDau..<originalInput.count {
-          let lower = originalInput[i].lowercased().first!
-          if TiengViet.TelexToneKeys[lower] != nil || TiengViet.VNIToneKeys[lower] != nil {
+          if TiengViet.toneForKey(originalInput[i]) != nil {
             toneIndex = i
             break
           }
@@ -275,8 +274,7 @@ enum TiengVietParser {
       }
 
       if let index = toneIndex, index > 0, index < originalInput.count - 1 {
-        let kyTuDau = originalInput[index].lowercased().first!
-        let foundTone = TiengViet.TelexToneKeys[kyTuDau] ?? TiengViet.VNIToneKeys[kyTuDau]
+        let foundTone = TiengViet.toneForKey(originalInput[index])
         var strippedChars = originalInput
         strippedChars.remove(at: index)
 

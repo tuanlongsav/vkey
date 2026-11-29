@@ -224,11 +224,9 @@ final class VNITypingTests: SpellResetTestCase {
   // MARK: - GoNhanh Engine Innovations Tests
 
   func testGoNhanhEngineInnovations() throws {
-    let oldPolicy = Defaults[.restorePolicy]
+    let snapshot = DefaultsSnapshot(.restorePolicy)
     Defaults[.restorePolicy] = .balanced
-    defer {
-      Defaults[.restorePolicy] = oldPolicy
-    }
+    defer { snapshot.restore() }
 
     // 1. Inclusion Vowel Pairs Matrix (VALID_VOWEL_PAIRS)
     // English words should not get transformed or recovered improperly

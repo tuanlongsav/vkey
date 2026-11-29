@@ -104,15 +104,15 @@ final class SlimDownTests: XCTestCase {
   // MARK: Smart Switch — đề xuất
 
   func testSmartSwitchSuggestionThresholds() throws {
-    typealias S = UsageStatistics
-    XCTAssertEqual(S.smartSwitchSuggestion(vn: 9, en: 1, days: 1), .vietnameseMode)
-    XCTAssertEqual(S.smartSwitchSuggestion(vn: 1, en: 9, days: 1), .englishMode)
-    XCTAssertEqual(S.smartSwitchSuggestion(vn: 3, en: 1, days: 1), nil, "4 từ: chưa đủ 5 từ/ngày")
-    XCTAssertEqual(S.smartSwitchSuggestion(vn: 15, en: 5, days: 4), .vietnameseMode, "đúng 75%, 5 từ/ngày")
-    XCTAssertEqual(S.smartSwitchSuggestion(vn: 12, en: 8, days: 2), nil, "60%: lưng chừng")
-    XCTAssertEqual(S.smartSwitchSuggestion(vn: 20, en: 0, days: 5), nil, "4 từ/ngày")
-    XCTAssertEqual(S.smartSwitchSuggestion(vn: 20, en: 0, days: 0), nil, "không có ngày nào")
-    XCTAssertEqual(S.smartSwitchSuggestion(vn: 0, en: 0, days: 3), nil)
+    typealias S = SmartSwitchLearner
+    XCTAssertEqual(S.suggestion(vn: 9, en: 1, days: 1), .vietnameseMode)
+    XCTAssertEqual(S.suggestion(vn: 1, en: 9, days: 1), .englishMode)
+    XCTAssertEqual(S.suggestion(vn: 3, en: 1, days: 1), nil, "4 từ: chưa đủ 5 từ/ngày")
+    XCTAssertEqual(S.suggestion(vn: 15, en: 5, days: 4), .vietnameseMode, "đúng 75%, 5 từ/ngày")
+    XCTAssertEqual(S.suggestion(vn: 12, en: 8, days: 2), nil, "60%: lưng chừng")
+    XCTAssertEqual(S.suggestion(vn: 20, en: 0, days: 5), nil, "4 từ/ngày")
+    XCTAssertEqual(S.suggestion(vn: 20, en: 0, days: 0), nil, "không có ngày nào")
+    XCTAssertEqual(S.suggestion(vn: 0, en: 0, days: 3), nil)
   }
 
   // MARK: Tự tắt khi đổi bộ gõ không phải Latin
@@ -149,10 +149,10 @@ final class SlimDownTests: XCTestCase {
     defaults.set(7, forKey: "modifier-only-text-tools-hotkey")
     defaults.set(false, forKey: "macro-enabled")
 
-    UserDataMigration.removeObsoleteStoredValues(defaults: defaults, applicationSupport: support)
-    UserDataMigration.removeObsoleteStoredValues(defaults: defaults, applicationSupport: support)
+    StartupMigrations.removeObsoleteStoredValues(defaults: defaults, applicationSupport: support)
+    StartupMigrations.removeObsoleteStoredValues(defaults: defaults, applicationSupport: support)
 
-    for key in UserDataMigration.obsoleteDefaultsKeys {
+    for key in StartupMigrations.obsoleteDefaultsKeys {
       XCTAssertNil(defaults.object(forKey: key), key)
     }
     XCTAssertEqual(defaults.object(forKey: "macro-enabled") as? Bool, false, "khoá còn dùng phải nguyên")
@@ -170,10 +170,10 @@ final class SlimDownTests: XCTestCase {
       Defaults.Keys.statisticsEnabled.name, Defaults.Keys.uiTheme.name,
       Defaults.Keys.themeConfigs.name, Defaults.Keys.currentVersion.name,
     ]
-    XCTAssertTrue(live.isDisjoint(with: UserDataMigration.obsoleteDefaultsKeys))
+    XCTAssertTrue(live.isDisjoint(with: StartupMigrations.obsoleteDefaultsKeys))
     XCTAssertEqual(
-      Set(UserDataMigration.obsoleteDefaultsKeys).count,
-      UserDataMigration.obsoleteDefaultsKeys.count, "không lặp")
+      Set(StartupMigrations.obsoleteDefaultsKeys).count,
+      StartupMigrations.obsoleteDefaultsKeys.count, "không lặp")
   }
 
   // MARK: Tab sau khi gỡ đoán từ

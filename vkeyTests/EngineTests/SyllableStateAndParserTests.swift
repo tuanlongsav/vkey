@@ -494,8 +494,8 @@ final class EngineV150Tests: XCTestCase {
   // MARK: - 1.2 Parser is pure (Defaults not read inside)
 
   func test_parser_pureWithoutDefaults() {
-    let prev = Defaults[.autoTypoCorrection]
-    defer { Defaults[.autoTypoCorrection] = prev }
+    let snapshot = DefaultsSnapshot(.autoTypoCorrection)
+    defer { snapshot.restore() }
     Defaults[.autoTypoCorrection] = false
 
     // Even with Defaults turned OFF, passing autoTypoCorrection:true must

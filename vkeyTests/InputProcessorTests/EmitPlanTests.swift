@@ -11,18 +11,18 @@ final class PlumeEmitNFCTests: SpellResetTestCase {
       ("điêu", "điều"), ("tiêng", "tiếng"),
     ]
     for (from, to) in toneOnMarked {
-      let (nfcBs, _) = EventSimulator.calcKeyStrokes(from: from, to: to, usesNFC: true)
-      let (nfdBs, _) = EventSimulator.calcKeyStrokes(from: from, to: to, usesNFC: false)
+      let (nfcBs, _) = TextDiff.calcKeyStrokes(from: from, to: to, usesNFC: true)
+      let (nfdBs, _) = TextDiff.calcKeyStrokes(from: from, to: to, usesNFC: false)
       XCTAssertEqual(nfdBs, nfcBs + 1,
         "\(from)→\(to): NFD snap phải thừa đúng 1 so với NFC (nfc=\(nfcBs) nfd=\(nfdBs))")
     }
 
-    XCTAssertTrue(InputProcessor.keepsCushionOnSmallDiffs(bundleId: "com.htl.plume"))
-    XCTAssertTrue(InputProcessor.keepsCushionOnSmallDiffs(bundleId: "com.facebook.archon"),
+    XCTAssertTrue(AppCompatibilityRegistry.keepsCushionOnSmallDiffs(bundleId: "com.htl.plume"))
+    XCTAssertTrue(AppCompatibilityRegistry.keepsCushionOnSmallDiffs(bundleId: "com.facebook.archon"),
       "Messenger Electron cùng Lexical — giữ cushion như Plume")
-    XCTAssertFalse(InputProcessor.keepsCushionOnSmallDiffs(bundleId: "ru.keepcoder.Telegram"),
+    XCTAssertFalse(AppCompatibilityRegistry.keepsCushionOnSmallDiffs(bundleId: "ru.keepcoder.Telegram"),
       "Telegram giữ P5 — không mở miễn trừ cushion toàn cục")
-    guard case .stepByStep = EventSimulator.getStrategy(for: "com.htl.plume") else {
+    guard case .stepByStep = AppCompatibilityRegistry.getStrategy(for: "com.htl.plume") else {
       return XCTFail("Plume phải stepByStep để Lexical không gộp backspace")
     }
 
@@ -112,20 +112,17 @@ final class EmitPlanWordLockT3Tests: XCTestCase {
   private static let electronApp = "com.tinyspeck.slackmacgap"
   private static let browserApp = "com.google.Chrome"
 
-  private var savedZWJF = true
-  private var savedFreeMark = false
+  private var defaultsSnapshot = DefaultsSnapshot()
 
   override func setUp() {
     super.setUp()
-    savedZWJF = Defaults[.allowedZWJF]
-    savedFreeMark = Defaults[.freeMarkModeEnabled]
+    defaultsSnapshot = DefaultsSnapshot(.allowedZWJF, .freeMarkModeEnabled)
     Defaults[.allowedZWJF] = true
     Defaults[.freeMarkModeEnabled] = false
   }
 
   override func tearDown() {
-    Defaults[.allowedZWJF] = savedZWJF
-    Defaults[.freeMarkModeEnabled] = savedFreeMark
+    defaultsSnapshot.restore()
     super.tearDown()
   }
 
@@ -147,13 +144,13 @@ final class EmitPlanWordLockT3Tests: XCTestCase {
 
     // AppKit xoá theo GRAPHEME: 1 Backspace ăn trọn cụm 3 scalar (4 → 1).
     // vkey cho field NFC đếm theo grapheme ⇒ 1. Khớp với 1 lần nhấn.
-    let (nfcBs, nfcDiff) = EventSimulator.calcKeyStrokes(from: sample, to: "x")
+    let (nfcBs, nfcDiff) = TextDiff.calcKeyStrokes(from: sample, to: "x")
     XCTAssertEqual(nfcBs, 1, "trục NFC đếm grapheme = đúng số phím AppKit cần")
     XCTAssertTrue(nfcDiff.isEmpty)
 
     // Blink xoá theo SCALAR: mỗi Backspace bóc 1 scalar, nên phải nhấn 3 lần để
     // hết cụm NFD 3 scalar. vkey cho field NFD đếm theo scalar ⇒ 3. Khớp.
-    let (nfdBs, nfdDiff) = EventSimulator.calcKeyStrokesNFD(from: sample, to: "x")
+    let (nfdBs, nfdDiff) = TextDiff.calcKeyStrokesNFD(from: sample, to: "x")
     XCTAssertEqual(nfdBs, 3, "trục NFD đếm scalar = đúng số phím Blink cần")
     XCTAssertTrue(nfdDiff.isEmpty)
 
@@ -235,7 +232,7 @@ final class EmitPlanWordLockT3Tests: XCTestCase {
         var oldSeq: [T3EmitStep] = []
         for c in word {
           old.push(char: c)
-          let (bs, diff) = EventSimulator.calcKeyStrokes(
+          let (bs, diff) = TextDiff.calcKeyStrokes(
             from: old.lastTransformed, to: old.transformed,
             usesNFC: old.usesNFCForFocusedField())
           oldSeq.append(T3EmitStep(bs, diff))
@@ -408,20 +405,17 @@ final class EmitPlanTypeConstraintTests: XCTestCase {
   private static let electronApp = "com.tinyspeck.slackmacgap"
   private static let browserApp = "com.google.Chrome"
 
-  private var savedZWJF = true
-  private var savedFreeMark = false
+  private var defaultsSnapshot = DefaultsSnapshot()
 
   override func setUp() {
     super.setUp()
-    savedZWJF = Defaults[.allowedZWJF]
-    savedFreeMark = Defaults[.freeMarkModeEnabled]
+    defaultsSnapshot = DefaultsSnapshot(.allowedZWJF, .freeMarkModeEnabled)
     Defaults[.allowedZWJF] = true
     Defaults[.freeMarkModeEnabled] = false
   }
 
   override func tearDown() {
-    Defaults[.allowedZWJF] = savedZWJF
-    Defaults[.freeMarkModeEnabled] = savedFreeMark
+    defaultsSnapshot.restore()
     super.tearDown()
   }
 
@@ -453,9 +447,9 @@ final class EmitPlanTypeConstraintTests: XCTestCase {
 
       // LƯỚI CHỐNG TEST RỖNG, đặt TRƯỚC mọi assert khác: bước này phải phân biệt
       // được hai trục, nếu không thì "đếm đúng trục" đúng một cách vô nghĩa.
-      let onPlanAxis = EventSimulator.calcKeyStrokes(
+      let onPlanAxis = TextDiff.calcKeyStrokes(
         from: p.lastTransformed, to: p.transformed, usesNFC: plan.usesNFC)
-      let onOtherAxis = EventSimulator.calcKeyStrokes(
+      let onOtherAxis = TextDiff.calcKeyStrokes(
         from: p.lastTransformed, to: p.transformed, usesNFC: !plan.usesNFC)
       XCTAssertNotEqual(
         T3EmitStep(onPlanAxis.0, onPlanAxis.1), T3EmitStep(onOtherAxis.0, onOtherAxis.1),
@@ -503,7 +497,7 @@ final class EmitPlanTypeConstraintTests: XCTestCase {
       let countedScalars = String(counted.diffChars).unicodeScalars.count
 
       // CHIỀU ĐÚNG — đúng tham số mà `sendTypedReplacement` truyền xuống.
-      let wire = EventSimulator.emittedCharacters(
+      let wire = TextDiff.emittedCharacters(
         counted.diffChars, normalizeToNFC: counted.plan.usesNFC)
       XCTAssertEqual(String(wire).unicodeScalars.count, countedScalars,
         "\(app) × \(kind): transport KHÔNG được đổi số scalar so với lúc đếm")
@@ -513,7 +507,7 @@ final class EmitPlanTypeConstraintTests: XCTestCase {
       // (Nhánh NFC vô hại theo đúng phép đo T4 — ở dạng NFC 1 grapheme đã bằng 1
       // scalar nên `normalizeToNFC: false` không đổi gì. Đó là lý do trục sai
       // KHÔNG ĐỐI XỨNG, và cũng là một trong ba lý do lùi chốt theo từ.)
-      let wrongWire = EventSimulator.emittedCharacters(
+      let wrongWire = TextDiff.emittedCharacters(
         counted.diffChars, normalizeToNFC: !counted.plan.usesNFC)
       if counted.plan.usesNFC {
         XCTAssertEqual(String(wrongWire).unicodeScalars.count, countedScalars,
@@ -618,7 +612,7 @@ final class EmitPlanTypeConstraintTests: XCTestCase {
 //     -derivedDataPath <tmp>/dd-head -only-testing:vkeyTests/<probe> test
 //
 // Đường đo trên HEAD chép nguyên văn `handleTextChar` của HEAD:
-//   push(char:) → EventSimulator.calcKeyStrokes(from: lastTransformed,
+//   push(char:) → TextDiff.calcKeyStrokes(from: lastTransformed,
 //                   to: transformed, usesNFC: usesNFCForFocusedField())
 // Backspace: `pop(usesNFC: usesNFCForFocusedField())`. Macro: `macroTarget(...)`
 // rồi `calcKeyStrokes(from: current, to: target, usesNFC:)` — đúng số học của
@@ -627,7 +621,7 @@ final class EmitPlanTypeConstraintTests: XCTestCase {
 //
 // VÌ SAO CẦN BẢNG NÀY BÊN CẠNH `testT3_StableFieldEmitsExactlyThePreT3Sequence`.
 // Test kia so HAI ĐƯỜNG TRONG CÙNG MỘT CÂY NGUỒN, mà cả hai vế đều gọi chính
-// `EventSimulator.calcKeyStrokes` — nên một thay đổi trong THUẬT TOÁN DIFF đẩy cả
+// `TextDiff.calcKeyStrokes` — nên một thay đổi trong THUẬT TOÁN DIFF đẩy cả
 // hai vế lệch CÙNG CHIỀU và test kia vẫn xanh.
 //
 // Đã kiểm bằng ĐỘT BIẾN chứ không suy luận (chạy trên bản sao ngoài repo): tắt
@@ -650,20 +644,17 @@ final class HeadParityGoldenTests: XCTestCase {
   private static let browserApp = "com.google.Chrome"
   private static let appleApp = "com.apple.Notes"
 
-  private var savedZWJF = true
-  private var savedFreeMark = false
+  private var defaultsSnapshot = DefaultsSnapshot()
 
   override func setUp() {
     super.setUp()
-    savedZWJF = Defaults[.allowedZWJF]
-    savedFreeMark = Defaults[.freeMarkModeEnabled]
+    defaultsSnapshot = DefaultsSnapshot(.allowedZWJF, .freeMarkModeEnabled)
     Defaults[.allowedZWJF] = true
     Defaults[.freeMarkModeEnabled] = false
   }
 
   override func tearDown() {
-    Defaults[.allowedZWJF] = savedZWJF
-    Defaults[.freeMarkModeEnabled] = savedFreeMark
+    defaultsSnapshot.restore()
     super.tearDown()
   }
 
@@ -846,7 +837,7 @@ final class HeadParityGoldenTests: XCTestCase {
 
         let current = p.transformed
         let got = try XCTUnwrap(
-          InputProcessor.macroTarget(
+          MacroExpander.macroTarget(
             for: current, endingChar: " ", macros: DefaultMacros.allDefaults),
           "\(trigger): macro seed sẵn phải khớp — nếu không, ba assert dưới vô nghĩa")
         XCTAssertEqual(got, target, "\(trigger): phần bung")

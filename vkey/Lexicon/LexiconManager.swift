@@ -42,22 +42,19 @@ final class LexiconManager {
     )
   }
 
+  private static func embeddedLexicons() -> (vn: InMemoryLexicon, en: InMemoryLexicon, keep: InMemoryLexicon) {
+    func make(_ words: Set<String>) -> InMemoryLexicon {
+      InMemoryLexicon(version: EmbeddedLexiconData.version, source: .embedded, words: words)
+    }
+    return (
+      make(EmbeddedLexiconData.vietnameseWords),
+      make(EmbeddedLexiconData.englishWords),
+      make(EmbeddedLexiconData.keepVietnameseWords)
+    )
+  }
+
   init(updatePackageURL: URL? = nil) {
-    let embeddedVN = InMemoryLexicon(
-      version: EmbeddedLexiconData.version,
-      source: .embedded,
-      words: EmbeddedLexiconData.vietnameseWords
-    )
-    let embeddedEN = InMemoryLexicon(
-      version: EmbeddedLexiconData.version,
-      source: .embedded,
-      words: EmbeddedLexiconData.englishWords
-    )
-    let embeddedKeep = InMemoryLexicon(
-      version: EmbeddedLexiconData.version,
-      source: .embedded,
-      words: EmbeddedLexiconData.keepVietnameseWords
-    )
+    let (embeddedVN, embeddedEN, embeddedKeep) = Self.embeddedLexicons()
 
     self.vnLexicon = embeddedVN
     self.enLexicon = embeddedEN
@@ -88,21 +85,7 @@ final class LexiconManager {
     let performReload = { [weak self] in
       guard let self = self else { return }
 
-      let embeddedVN = InMemoryLexicon(
-        version: EmbeddedLexiconData.version,
-        source: .embedded,
-        words: EmbeddedLexiconData.vietnameseWords
-      )
-      let embeddedEN = InMemoryLexicon(
-        version: EmbeddedLexiconData.version,
-        source: .embedded,
-        words: EmbeddedLexiconData.englishWords
-      )
-      let embeddedKeep = InMemoryLexicon(
-        version: EmbeddedLexiconData.version,
-        source: .embedded,
-        words: EmbeddedLexiconData.keepVietnameseWords
-      )
+      let (embeddedVN, embeddedEN, embeddedKeep) = Self.embeddedLexicons()
 
       var selectedVN = embeddedVN
       var selectedEN = embeddedEN

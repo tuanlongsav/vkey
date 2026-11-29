@@ -189,7 +189,7 @@ final class AutoCapitalizeTests: XCTestCase {
     XCTAssertEqual(processor.lastTransformed, "",
       "Diff phải lấy từ trạng thái TRƯỚC push (rỗng ở đầu từ)")
 
-    let (backspaces, diffChars) = EventSimulator.calcKeyStrokes(
+    let (backspaces, diffChars) = TextDiff.calcKeyStrokes(
       from: processor.lastTransformed, to: processor.transformed, usesNFC: true)
     XCTAssertEqual(backspaces, 0)
     XCTAssertEqual(diffChars, ["Ư"], "Phải phát 'Ư' — nhánh cũ phát 'W' và lệch đệm")
@@ -256,7 +256,7 @@ final class AutoCapitalizeTests: XCTestCase {
     for word in ["google", "footer", "book", "tools", "scheme", "text", "look", "password"] {
       var buffer = WordBuffer()
       for (i, c) in word.enumerated() {
-        buffer.push(char: c, engine: engine)
+        buffer.push(char: c, engine: engine, env: .current)
         XCTAssertLessThanOrEqual(
           buffer.transformed.count, i + 1,
           "'\(word)' sau '\(word.prefix(i + 1))' ra '\(buffer.transformed)'"
@@ -277,7 +277,7 @@ final class AutoCapitalizeTests: XCTestCase {
     XCTAssertSwallowed(result)
     XCTAssertEqual(processor.transformed, "V")
 
-    let (backspaces, diffChars) = EventSimulator.calcKeyStrokes(
+    let (backspaces, diffChars) = TextDiff.calcKeyStrokes(
       from: processor.lastTransformed, to: processor.transformed, usesNFC: true)
     XCTAssertEqual(backspaces, 0)
     XCTAssertEqual(diffChars, ["V"])
@@ -351,7 +351,7 @@ final class MacroReplacementTests: SpellResetTestCase {
 
   func testMacroReplacementWithSpace() throws {
     let macros = [Macro(from: "dc", to: "địa chỉ")]
-    let replacement = InputProcessor.macroReplacement(
+    let replacement = MacroExpander.macroReplacement(
       for: "dc",
       endingChar: " ",
       macros: macros,
@@ -364,7 +364,7 @@ final class MacroReplacementTests: SpellResetTestCase {
 
   func testMacroReplacementWithPunctuation() throws {
     let macros = [Macro(from: "email", to: "long@example.com")]
-    let replacement = InputProcessor.macroReplacement(
+    let replacement = MacroExpander.macroReplacement(
       for: "email",
       endingChar: ".",
       macros: macros,
@@ -378,13 +378,13 @@ final class MacroReplacementTests: SpellResetTestCase {
   func testMacroReplacementNoMatch() throws {
     let macros = [Macro(from: "dc", to: "địa chỉ")]
 
-    XCTAssertNil(InputProcessor.macroReplacement(
+    XCTAssertNil(MacroExpander.macroReplacement(
         for: "dt", endingChar: " ", macros: macros, usesNFC: true))
   }
 
   func testMacroReplacementIgnoresEmptyCurrentAndFields() throws {
     XCTAssertNil(
-      InputProcessor.macroReplacement(
+      MacroExpander.macroReplacement(
         for: "",
         endingChar: " ",
         macros: [Macro(from: "dc", to: "địa chỉ")],
@@ -392,7 +392,7 @@ final class MacroReplacementTests: SpellResetTestCase {
       )
     )
     XCTAssertNil(
-      InputProcessor.macroReplacement(
+      MacroExpander.macroReplacement(
         for: "dc",
         endingChar: " ",
         macros: [Macro(from: "", to: "địa chỉ")],
@@ -400,7 +400,7 @@ final class MacroReplacementTests: SpellResetTestCase {
       )
     )
     XCTAssertNil(
-      InputProcessor.macroReplacement(
+      MacroExpander.macroReplacement(
         for: "dc",
         endingChar: " ",
         macros: [Macro(from: "dc", to: "")],
@@ -418,12 +418,12 @@ final class MacroReplacementTests: SpellResetTestCase {
     let macros = [Macro(from: "tớ", to: "tôi")]
 
     // Diff chung giữ nguyên tiền tố chung "t" thay vì xoá trọn từ.
-    let nfc = InputProcessor.macroReplacement(
+    let nfc = MacroExpander.macroReplacement(
       for: "tớ", endingChar: " ", macros: macros, usesNFC: true)
     XCTAssertEqual(nfc?.backspaceCount, 1, "Field NFC: grapheme, chung tiền tố 't'")
     XCTAssertEqual(String(nfc?.diffChars ?? []), "ôi ")
 
-    let nfd = InputProcessor.macroReplacement(
+    let nfd = MacroExpander.macroReplacement(
       for: "tớ", endingChar: " ", macros: macros, usesNFC: false)
     XCTAssertEqual(nfd?.backspaceCount, 3, "Field NFD: scalar o+◌̛+◌́ sau tiền tố 't'")
 
@@ -433,7 +433,7 @@ final class MacroReplacementTests: SpellResetTestCase {
       guard let r else { return String(String.UnicodeScalarView(field)) }
       field.removeLast(min(r.backspaceCount, field.count))
       // Field NFD nhận đúng dạng mà sendReplacement sẽ phát ra.
-      let emitted = EventSimulator.emittedCharacters(
+      let emitted = TextDiff.emittedCharacters(
         r.diffChars, normalizeToNFC: r.backspaceCount == nfc?.backspaceCount)
       field.append(contentsOf: String(emitted).unicodeScalars)
       return String(String.UnicodeScalarView(field))
@@ -452,7 +452,7 @@ final class MacroReplacementTests: SpellResetTestCase {
   func testMacroReplacementIdenticalForASCIITrigger() throws {
     let macros = [Macro(from: "dc", to: "địa chỉ")]
     for usesNFC in [true, false] {
-      let r = InputProcessor.macroReplacement(
+      let r = MacroExpander.macroReplacement(
         for: "dc", endingChar: " ", macros: macros, usesNFC: usesNFC)
       XCTAssertEqual(r?.backspaceCount, 2, "Trigger ASCII: xoá 2 dù trục nào")
       XCTAssertEqual(String(r?.diffChars ?? []), "địa chỉ ")
@@ -461,7 +461,7 @@ final class MacroReplacementTests: SpellResetTestCase {
 
   func testCommitReplacementTargetIncludesEndingWhenCallerSwallowsIt() throws {
     XCTAssertEqual(
-      InputProcessor.commitReplacementTarget(
+      MacroExpander.commitReplacementTarget(
         word: "of",
         endingChar: " ",
         includeEndingChar: true
@@ -469,7 +469,7 @@ final class MacroReplacementTests: SpellResetTestCase {
       "of "
     )
     XCTAssertEqual(
-      InputProcessor.commitReplacementTarget(
+      MacroExpander.commitReplacementTarget(
         word: "of",
         endingChar: ".",
         includeEndingChar: true
@@ -477,7 +477,7 @@ final class MacroReplacementTests: SpellResetTestCase {
       "of."
     )
     XCTAssertEqual(
-      InputProcessor.commitReplacementTarget(
+      MacroExpander.commitReplacementTarget(
         word: "of",
         endingChar: ".",
         includeEndingChar: false
@@ -501,10 +501,10 @@ final class MacroCaseInsensitiveV423Tests: XCTestCase {
   func testP7_MacroExpandsWhenTriggerWasAutoCapitalized() throws {
     let macros = [Macro(from: "vn", to: "Việt Nam")]
     XCTAssertEqual(
-      InputProcessor.macroTarget(for: "vn", endingChar: " ", macros: macros),
+      MacroExpander.macroTarget(for: "vn", endingChar: " ", macros: macros),
       "Việt Nam ", "chữ thường: bung như trước")
     XCTAssertEqual(
-      InputProcessor.macroTarget(for: "Vn", endingChar: " ", macros: macros),
+      MacroExpander.macroTarget(for: "Vn", endingChar: " ", macros: macros),
       "Việt Nam ", "đầu câu (auto-capitalize) cũng phải bung")
   }
 
@@ -520,12 +520,12 @@ final class MacroCaseInsensitiveV423Tests: XCTestCase {
   func testP7_AllCapsTriggerDoesNotExpand() throws {
     let macros = [Macro(from: "vn", to: "Việt Nam")]
     XCTAssertNil(
-      InputProcessor.macroTarget(for: "VN", endingChar: " ", macros: macros),
+      MacroExpander.macroTarget(for: "VN", endingChar: " ", macros: macros),
       "ALL-CAPS là viết tắt có chủ ý, không phải trigger bị auto-capitalize")
     // Đối chứng đi kèm: biến thể hoa-CHỮ-ĐẦU vẫn bung, và `matchCase` vẫn lo
     // phần bung cho nó — nửa fix gốc của P7 không được mất theo.
     XCTAssertEqual(
-      InputProcessor.macroTarget(for: "Vn", endingChar: " ", macros: macros),
+      MacroExpander.macroTarget(for: "Vn", endingChar: " ", macros: macros),
       "Việt Nam ")
   }
 
@@ -540,7 +540,7 @@ final class MacroCaseInsensitiveV423Tests: XCTestCase {
     let macros = DefaultMacros.allDefaults
     for trigger in ["PM", "VN", "HN", "SG", "CTY", "ARR", "DEG", "GTE"] {
       XCTAssertNil(
-        InputProcessor.macroTarget(for: trigger, endingChar: " ", macros: macros),
+        MacroExpander.macroTarget(for: trigger, endingChar: " ", macros: macros),
         "\(trigger) gõ HOA là viết tắt có chủ ý — không được bung macro")
     }
   }
@@ -552,25 +552,25 @@ final class MacroCaseInsensitiveV423Tests: XCTestCase {
   func testR4_AutoCapitalizedVariantStillExpands() throws {
     let macros = DefaultMacros.allDefaults
     XCTAssertEqual(
-      InputProcessor.macroTarget(for: "vn", endingChar: " ", macros: macros),
+      MacroExpander.macroTarget(for: "vn", endingChar: " ", macros: macros),
       "Việt Nam ", "giữa câu (chữ thường) — đường vốn đã chạy")
     XCTAssertEqual(
-      InputProcessor.macroTarget(for: "Vn", endingChar: " ", macros: macros),
+      MacroExpander.macroTarget(for: "Vn", endingChar: " ", macros: macros),
       "Việt Nam ", "đầu câu (auto-capitalize) — chính là lỗi P7 đã vá")
     XCTAssertEqual(
-      InputProcessor.macroTarget(for: "Hn", endingChar: " ", macros: macros), "Hà Nội ")
+      MacroExpander.macroTarget(for: "Hn", endingChar: " ", macros: macros), "Hà Nội ")
     XCTAssertEqual(
-      InputProcessor.macroTarget(for: "Cty", endingChar: " ", macros: macros), "Công ty ")
+      MacroExpander.macroTarget(for: "Cty", endingChar: " ", macros: macros), "Công ty ")
     // Phần bung không có chữ cái thì `matchCase` không đụng được gì.
     XCTAssertEqual(
-      InputProcessor.macroTarget(for: "Pm", endingChar: " ", macros: macros), "± ")
+      MacroExpander.macroTarget(for: "Pm", endingChar: " ", macros: macros), "± ")
 
     // Ranh giới: CHỈ viết hoa chữ đầu, và chỉ khi trigger mở đầu bằng chữ thường.
-    XCTAssertEqual(InputProcessor.autoCapitalizedVariant(of: "vn"), "Vn")
-    XCTAssertEqual(InputProcessor.autoCapitalizedVariant(of: "tphcm"), "Tphcm")
-    XCTAssertNil(InputProcessor.autoCapitalizedVariant(of: "VN"),
+    XCTAssertEqual(MacroExpander.autoCapitalizedVariant(of: "vn"), "Vn")
+    XCTAssertEqual(MacroExpander.autoCapitalizedVariant(of: "tphcm"), "Tphcm")
+    XCTAssertNil(MacroExpander.autoCapitalizedVariant(of: "VN"),
       "trigger đã viết hoa thì auto-capitalize không tạo ra được biến thể nào")
-    XCTAssertNil(InputProcessor.autoCapitalizedVariant(of: ""))
+    XCTAssertNil(MacroExpander.autoCapitalizedVariant(of: ""))
   }
 
   /// P7 — khớp CHÍNH XÁC phải được thử TRƯỚC. Người dùng có quyền khai hai
@@ -581,10 +581,10 @@ final class MacroCaseInsensitiveV423Tests: XCTestCase {
       Macro(from: "VN", to: "Vietnam Ltd"),
     ]
     XCTAssertEqual(
-      InputProcessor.macroTarget(for: "VN", endingChar: " ", macros: macros),
+      MacroExpander.macroTarget(for: "VN", endingChar: " ", macros: macros),
       "Vietnam Ltd ", "khớp chính xác thắng, KHÔNG được matchCase thành ALL-CAPS")
     XCTAssertEqual(
-      InputProcessor.macroTarget(for: "vn", endingChar: " ", macros: macros),
+      MacroExpander.macroTarget(for: "vn", endingChar: " ", macros: macros),
       "Việt Nam ")
   }
 
@@ -592,9 +592,9 @@ final class MacroCaseInsensitiveV423Tests: XCTestCase {
   /// hoa/thường mà bung nhầm), và macro rỗng bị bỏ qua như cũ.
   func testP7_NoMatchAndEmptyMacrosStillReturnNil() throws {
     let macros = [Macro(from: "vn", to: "Việt Nam")]
-    XCTAssertNil(InputProcessor.macroTarget(for: "vni", endingChar: " ", macros: macros))
-    XCTAssertNil(InputProcessor.macroTarget(for: "", endingChar: " ", macros: macros))
-    XCTAssertNil(InputProcessor.macroTarget(
+    XCTAssertNil(MacroExpander.macroTarget(for: "vni", endingChar: " ", macros: macros))
+    XCTAssertNil(MacroExpander.macroTarget(for: "", endingChar: " ", macros: macros))
+    XCTAssertNil(MacroExpander.macroTarget(
       for: "vn", endingChar: " ", macros: [Macro(from: "vn", to: "")]))
   }
 }

@@ -5,19 +5,10 @@
 //  Tra cứu macro, khớp biến thể hoa chữ đầu (auto-capitalize) và bảo toàn kiểu chữ.
 //
 
-import Defaults
 import Foundation
 
+/// Hàm thuần; bảng macro lấy từ cài đặt (`cachedMacros`) nằm ở `App/InputSettingsBridge.swift`.
 enum MacroExpander {
-  /// Bảng macro đã giải mã (tránh giải mã JSON lại ở mọi phím kết từ).
-  private static let macrosCache = DefaultsDerivedCache<[Macro]>(.macros) {
-    Defaults[.macros]
-  }
-
-  static var cachedMacros: [Macro] {
-    macrosCache.value
-  }
-
   /// Tra macro khớp CHÍNH XÁC từ hiện tại, rồi tới đúng một biến thể bị
   /// auto-capitalize viết hoa chữ đầu (KHÔNG khớp ALL-CAPS có chủ ý).
   static func macroTarget(

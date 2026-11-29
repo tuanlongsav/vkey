@@ -131,8 +131,7 @@ enum TiengVietValidator {
          thanhPhan.nguyenAm.isEmpty,
          thanhPhan.conLai.count == 1,
          let firstConLai = thanhPhan.conLai.first {
-        let lower = firstConLai.lowercased().first!
-        if TiengViet.TelexToneKeys[lower] != nil || TiengViet.VNIToneKeys[lower] != nil {
+        if TiengViet.toneForKey(firstConLai) != nil {
           return false
         }
       }

@@ -15,21 +15,6 @@ private let log = OSLog(subsystem: "dev.longht.vkey", category: "Migration")
 
 enum UserDataMigration {
 
-  // MARK: - Obsolete keys (forwarded to StartupMigrations)
-
-  static var obsoleteDefaultsKeys: [String] { StartupMigrations.obsoleteDefaultsKeys }
-
-  static func removeObsoleteStoredValues(
-    defaults: UserDefaults = .standard,
-    applicationSupport: URL? = FileManager.default.urls(
-      for: .applicationSupportDirectory, in: .userDomainMask
-    ).first
-  ) {
-    StartupMigrations.removeObsoleteStoredValues(
-      defaults: defaults, applicationSupport: applicationSupport
-    )
-  }
-
   // MARK: - Export
 
   static func currentExport(includeStatistics: Bool = true) -> UserDataExport {

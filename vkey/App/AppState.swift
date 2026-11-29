@@ -280,18 +280,6 @@ class AppState: ObservableObject {
     focusTracker.refreshAsync()
   }
 
-  // MARK: - Migration Bridges (preserve existing test API)
-
-  public static func migrateLegacySmartSwitchApps() {
-    StartupMigrations.migrateLegacySmartSwitchApps()
-  }
-
-  static func mergingLegacySmartSwitchApps(
-    _ legacy: [String], into configs: [String: AppSmartSwitchConfig], now: Date
-  ) -> [String: AppSmartSwitchConfig] {
-    StartupMigrations.mergingLegacySmartSwitchApps(legacy, into: configs, now: now)
-  }
-
   /// Apply an enabled state change without writing it to per-app memory or showing HUD.
   public func setEnabledWithoutPersist(_ value: Bool) {
     guard enabled != value else { return }

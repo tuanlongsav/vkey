@@ -50,11 +50,6 @@ class EventHook {
     set { modifierHotkeyTracker.armedMask = newValue }
   }
 
-  var modifierKeyUsedDuringArm: Bool {
-    get { modifierHotkeyTracker.keyUsedDuringArm }
-    set { modifierHotkeyTracker.keyUsedDuringArm = newValue }
-  }
-
   var lastUserInputWasRemote: Bool {
     remoteInputPolicy.lastUserInputWasRemote
   }
@@ -214,85 +209,6 @@ class EventHook {
 
   func secureInputWarningHolder(systemFlag: Bool) -> String? {
     secureInputMonitor.warningHolder(systemFlag: systemFlag)
-  }
-
-  // MARK: - Static Forwarders (preserve existing API for tests)
-
-  static func systemSecureInputOwnerPID() -> pid_t? {
-    SecureInputMonitor.systemSecureInputOwnerPID()
-  }
-
-  static func isBackgroundSecureInputHolder(
-    ownerPID: pid_t?, ownerBundle: String?, ownerIsRegularApp: Bool,
-    frontmostPID: pid_t?, frontmostBundle: String?, ownPID: pid_t
-  ) -> Bool {
-    SecureInputMonitor.isBackgroundHolder(
-      ownerPID: ownerPID, ownerBundle: ownerBundle, ownerIsRegularApp: ownerIsRegularApp,
-      frontmostPID: frontmostPID, frontmostBundle: frontmostBundle, ownPID: ownPID)
-  }
-
-  static func backgroundSecureInputHolderApp(
-    frontmost: NSRunningApplication?
-  ) -> NSRunningApplication? {
-    SecureInputMonitor.backgroundHolderApp(frontmost: frontmost)
-  }
-
-  static func shouldWarnAboutSecureInputHolder(
-    ownerPID: pid_t?, ownPID: pid_t, screenLocked: Bool,
-    standingAsideForPasswordEntry: @autoclosure () -> Bool
-  ) -> Bool {
-    SecureInputMonitor.shouldWarnAboutHolder(
-      ownerPID: ownerPID, ownPID: ownPID, screenLocked: screenLocked,
-      standingAsideForPasswordEntry: standingAsideForPasswordEntry())
-  }
-
-  static func isScreenLocked() -> Bool {
-    SecureInputMonitor.isScreenLocked()
-  }
-
-  static func resolveSecureInput(
-    systemFlag: Bool, knownOwner: pid_t?,
-    backgroundHolder: @autoclosure () -> pid_t?,
-    frontmostPID: pid_t?,
-    frontField: @autoclosure () -> Focused.SecureFieldState,
-    frontmostHidesPasswordPrompts: Bool
-  ) -> (isSecure: Bool, owner: pid_t?) {
-    SecureInputMonitor.resolve(
-      systemFlag: systemFlag, knownOwner: knownOwner, backgroundHolder: backgroundHolder(),
-      frontmostPID: frontmostPID, frontField: frontField(),
-      frontmostHidesPasswordPrompts: frontmostHidesPasswordPrompts)
-  }
-
-  static func standsAsideForRemoteDesktop(
-    frontmostBundle: String?, userState: @autoclosure () -> AppSmartSwitchState?
-  ) -> Bool {
-    RemoteInputPolicy.standsAsideForRemoteDesktop(
-      frontmostBundle: frontmostBundle, userState: userState())
-  }
-
-  static func isPrecomposedRemoteText(_ payload: String) -> Bool {
-    RemoteInputPolicy.isPrecomposedRemoteText(payload)
-  }
-
-  static func unicodePayload(of event: CGEvent) -> String {
-    RemoteInputPolicy.unicodePayload(of: event)
-  }
-
-  static func isUserInputSource(
-    stateID: Int64, sourcePID: pid_t, ownPID: pid_t,
-    pathForPID: (pid_t) -> String?
-  ) -> Bool {
-    RemoteInputPolicy.isUserInputSource(
-      stateID: stateID, sourcePID: sourcePID, ownPID: ownPID, pathForPID: pathForPID)
-  }
-
-  static func executablePath(of pid: pid_t) -> String? {
-    RemoteInputPolicy.executablePath(of: pid)
-  }
-
-  static func resyncedShiftState(lastInputWasRemote: Bool, hidShiftDown: Bool) -> Bool? {
-    RemoteInputPolicy.resyncedShiftState(
-      lastInputWasRemote: lastInputWasRemote, hidShiftDown: hidShiftDown)
   }
 }
 

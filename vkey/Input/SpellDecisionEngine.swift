@@ -6,7 +6,6 @@
 //  to the raw English keys, or surface suggestions.
 //
 
-import Defaults
 import Foundation
 
 // MARK: - Spell decision types
@@ -32,16 +31,7 @@ struct SpellDecisionConfig: Equatable, Sendable {
   var restorePolicy: RestorePolicy = .balanced
   var useEnVnReference: Bool = true
   var suggestionEnabled: Bool = true
-
-  static var currentFromDefaults: SpellDecisionConfig {
-    SpellDecisionConfig(
-      spellCheckEnabled: Defaults[.spellCheckEnabled],
-      englishAutoRestoreEnabled: Defaults[.englishAutoRestoreEnabled],
-      restorePolicy: Defaults[.restorePolicy],
-      useEnVnReference: Defaults[.useEnVnReference],
-      suggestionEnabled: Defaults[.suggestionEnabled]
-    )
-  }
+  // Bản đọc từ cài đặt người dùng nằm ở `App/InputSettingsBridge.swift`.
 }
 
 // MARK: - Engine
@@ -52,8 +42,6 @@ final class SpellDecisionEngine {
   private let lexiconManager: LexiconManager
   private let suggestionService: SuggestionService
   private let enVnReference: EnVnReference
-
-  private static let doubledTones = ["ss", "ff", "rr", "xx", "jj"]
 
   private let extremelyCommonVietnameseWords: Set<String> = [
     "mẹ", "ăn", "đi", "cho", "tôi", "anh", "em", "gì", "là", "và", "có", "không", "ở", "này",
@@ -148,9 +136,8 @@ final class SpellDecisionEngine {
     rawInput: String,
     transformed: String,
     needsRecovery: Bool,
-    config: SpellDecisionConfig? = nil
+    config cfg: SpellDecisionConfig
   ) -> SpellDecision {
-    let cfg = config ?? .currentFromDefaults
     guard cfg.spellCheckEnabled else { return .keepVietnamese }
     guard !rawInput.isEmpty, !transformed.isEmpty else { return .keepVietnamese }
 
@@ -166,7 +153,7 @@ final class SpellDecisionEngine {
     }
 
     // Consecutive doubled tone marks (ss/ff/rr/xx/jj) → keep raw.
-    if Self.doubledTones.contains(where: { rawToken.contains($0) }) {
+    if Telex.doubledToneSuffixes.contains(where: { rawToken.contains($0) }) {
       return .keepRaw
     }
 

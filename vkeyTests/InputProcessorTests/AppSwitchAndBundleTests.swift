@@ -15,22 +15,22 @@ final class SandboxHelperBundleTests: XCTestCase {
   /// Bundle phụ của chính app đang chạy KHÔNG phải app khác.
   func testHelperBundleResolvesToParentApp() {
     XCTAssertEqual(
-      InputProcessor.canonicalAppBundle(focused: "com.apple.Safari.SandboxBroker",
+      AppCompatibilityRegistry.canonicalAppBundle(focused: "com.apple.Safari.SandboxBroker",
                                         frontmost: "com.apple.Safari"),
       "com.apple.Safari",
       "SandboxBroker là tiến trình phụ của Safari, không phải app riêng")
     XCTAssertEqual(
-      InputProcessor.canonicalAppBundle(focused: "com.apple.appkit.xpc.openAndSavePanelService",
+      AppCompatibilityRegistry.canonicalAppBundle(focused: "com.apple.appkit.xpc.openAndSavePanelService",
                                         frontmost: "com.apple.Safari"),
       "com.apple.Safari",
       "hộp thoại Lưu ngoài tiến trình vẫn thuộc app đang dùng")
     XCTAssertEqual(
-      InputProcessor.canonicalAppBundle(focused: "com.apple.WebKit.WebContent",
+      AppCompatibilityRegistry.canonicalAppBundle(focused: "com.apple.WebKit.WebContent",
                                         frontmost: "com.htl.plume"),
       "com.htl.plume",
       "WKWebView out-of-process phải quy về app host (Plume)")
     XCTAssertEqual(
-      InputProcessor.canonicalAppBundle(focused: "com.apple.WebKit.WebContent",
+      AppCompatibilityRegistry.canonicalAppBundle(focused: "com.apple.WebKit.WebContent",
                                         frontmost: "com.apple.Safari"),
       "com.apple.Safari",
       "WKWebView trong Safari quy về Safari")
@@ -39,12 +39,12 @@ final class SandboxHelperBundleTests: XCTestCase {
   /// Đối chứng: app khác thật thì vẫn phải nhận ra là khác.
   func testDifferentAppStillSwitches() {
     XCTAssertEqual(
-      InputProcessor.canonicalAppBundle(focused: "com.google.Chrome",
+      AppCompatibilityRegistry.canonicalAppBundle(focused: "com.google.Chrome",
                                         frontmost: "com.apple.Safari"),
       "com.google.Chrome",
       "Chrome là app khác thật")
     XCTAssertEqual(
-      InputProcessor.canonicalAppBundle(focused: "com.apple.Safari",
+      AppCompatibilityRegistry.canonicalAppBundle(focused: "com.apple.Safari",
                                         frontmost: "com.apple.Safari"),
       "com.apple.Safari")
   }
@@ -83,20 +83,17 @@ final class SandboxHelperBundleTests: XCTestCase {
 // MARK: - ===========================================
 final class AppSwitchBoundaryV423Tests: XCTestCase {
 
-  private var savedZWJF = true
-  private var savedFreeMark = false
+  private var defaultsSnapshot = DefaultsSnapshot()
 
   override func setUp() {
     super.setUp()
-    savedZWJF = Defaults[.allowedZWJF]
-    savedFreeMark = Defaults[.freeMarkModeEnabled]
+    defaultsSnapshot = DefaultsSnapshot(.allowedZWJF, .freeMarkModeEnabled)
     Defaults[.allowedZWJF] = true
     Defaults[.freeMarkModeEnabled] = false
   }
 
   override func tearDown() {
-    Defaults[.allowedZWJF] = savedZWJF
-    Defaults[.freeMarkModeEnabled] = savedFreeMark
+    defaultsSnapshot.restore()
     super.tearDown()
   }
 
@@ -207,20 +204,17 @@ final class AppSwitchBoundaryV423Tests: XCTestCase {
 // ai xoá bộ đệm theo nó. Hai test dưới đây khoá đúng ranh giới ấy.
 final class AppSwitchResolverV424Tests: XCTestCase {
 
-  private var savedZWJF = true
-  private var savedFreeMark = false
+  private var defaultsSnapshot = DefaultsSnapshot()
 
   override func setUp() {
     super.setUp()
-    savedZWJF = Defaults[.allowedZWJF]
-    savedFreeMark = Defaults[.freeMarkModeEnabled]
+    defaultsSnapshot = DefaultsSnapshot(.allowedZWJF, .freeMarkModeEnabled)
     Defaults[.allowedZWJF] = true
     Defaults[.freeMarkModeEnabled] = false
   }
 
   override func tearDown() {
-    Defaults[.allowedZWJF] = savedZWJF
-    Defaults[.freeMarkModeEnabled] = savedFreeMark
+    defaultsSnapshot.restore()
     super.tearDown()
   }
 
@@ -284,31 +278,31 @@ final class AppSwitchResolverV424Tests: XCTestCase {
     // v4.11: `eventTargetUnixProcessID` trả app NỀN cho phím Spotlight trên
     // macOS 26). Ở HEAD, danh sách overlay là thứ quyết định `focusedOverlayBundle()`
     // có ghi đè bundle của event-target hay không, khi Smart Switch BẬT.
-    XCTAssertTrue(EventSimulator.isOverlayBundle("com.apple.Spotlight"))
-    XCTAssertTrue(EventSimulator.isOverlayBundle("com.apple.dock"))
-    XCTAssertTrue(EventSimulator.isOverlayBundle("com.apple.systemuiserver"))
+    XCTAssertTrue(AppCompatibilityRegistry.isOverlayBundle("com.apple.Spotlight"))
+    XCTAssertTrue(AppCompatibilityRegistry.isOverlayBundle("com.apple.dock"))
+    XCTAssertTrue(AppCompatibilityRegistry.isOverlayBundle("com.apple.systemuiserver"))
     // App thường KHÔNG được coi là overlay: coi nhầm thì cache focused-bundle
     // (vốn chỉ ghi khi AX trả về bundle, nên DÍNH) biến thành latch overlay —
     // đúng thứ v4.11 đã gỡ và bản vá này không được dựng lại.
-    XCTAssertFalse(EventSimulator.isOverlayBundle("com.microsoft.Excel"))
-    XCTAssertFalse(EventSimulator.isOverlayBundle("com.google.Chrome"))
+    XCTAssertFalse(AppCompatibilityRegistry.isOverlayBundle("com.microsoft.Excel"))
+    XCTAssertFalse(AppCompatibilityRegistry.isOverlayBundle("com.google.Chrome"))
 
     // Nhánh 2/3 — giá trị phân giải xong còn phải quy về app CHA, nếu không mỗi
     // phím trong hộp thoại Lưu lại là một lần "đổi app" (lỗi v4.22: "Nooij" →
     // "Nôị"). Cả hai khối ghi `activeApp` ở HEAD đều đi qua đúng hàm này.
     XCTAssertEqual(
-      InputProcessor.canonicalAppBundle(
+      AppCompatibilityRegistry.canonicalAppBundle(
         focused: "com.apple.appkit.xpc.openAndSavePanelService",
         frontmost: "com.apple.TextEdit"),
       "com.apple.TextEdit")
     XCTAssertEqual(
-      InputProcessor.canonicalAppBundle(focused: "com.apple.Safari.SandboxBroker",
+      AppCompatibilityRegistry.canonicalAppBundle(focused: "com.apple.Safari.SandboxBroker",
                                         frontmost: "com.apple.Safari"),
       "com.apple.Safari")
     // …mà app khác THẬT thì vẫn phải nhận ra là khác — nếu không, chiến lược gửi
     // của app này bị áp cho app kia (và một bản vá P1 tương lai cũng chết theo).
     XCTAssertEqual(
-      InputProcessor.canonicalAppBundle(focused: "com.google.Chrome",
+      AppCompatibilityRegistry.canonicalAppBundle(focused: "com.google.Chrome",
                                         frontmost: "com.apple.Safari"),
       "com.google.Chrome")
   }

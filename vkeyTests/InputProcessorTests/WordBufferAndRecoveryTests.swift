@@ -27,7 +27,7 @@ final class WordBufferTests: XCTestCase {
     var buffer = WordBuffer()
     let engine = telexEngine()
     for char in "chaof" {
-      buffer.push(char: char, engine: engine)
+      buffer.push(char: char, engine: engine, env: .current)
     }
     XCTAssertEqual(String(buffer.keys), "chaof")
     XCTAssertEqual(buffer.transformed, "chào")
@@ -38,7 +38,7 @@ final class WordBufferTests: XCTestCase {
   func testNewWordClearsState() throws {
     var buffer = WordBuffer()
     let engine = telexEngine()
-    for char in "chaof" { buffer.push(char: char, engine: engine) }
+    for char in "chaof" { buffer.push(char: char, engine: engine, env: .current) }
     XCTAssertEqual(buffer.transformed, "chào")
 
     buffer.newWord()
@@ -52,7 +52,7 @@ final class WordBufferTests: XCTestCase {
   func testNewWordStoresPrevious() throws {
     var buffer = WordBuffer()
     let engine = telexEngine()
-    for char in "chaof" { buffer.push(char: char, engine: engine) }
+    for char in "chaof" { buffer.push(char: char, engine: engine, env: .current) }
     let prior = buffer.transformed
 
     buffer.newWord(storePrevious: true)
@@ -64,10 +64,10 @@ final class WordBufferTests: XCTestCase {
   func testPopRestoresPreviousWord() throws {
     var buffer = WordBuffer()
     let engine = telexEngine()
-    for char in "chaof" { buffer.push(char: char, engine: engine) }
+    for char in "chaof" { buffer.push(char: char, engine: engine, env: .current) }
     buffer.newWord(storePrevious: true)
 
-    let (backspaces, diff) = buffer.pop(engine: engine, usesNFC: true)
+    let (backspaces, diff) = buffer.pop(engine: engine, usesNFC: true, env: .current)
     XCTAssertEqual(backspaces, 0, "OS handles the backspace that triggered restore")
     XCTAssertTrue(diff.isEmpty)
     XCTAssertEqual(buffer.transformed, "chào")
@@ -78,17 +78,17 @@ final class WordBufferTests: XCTestCase {
   func testRecoveryRollbackUndoesRecovery() throws {
     var buffer = WordBuffer()
     let engine = telexEngine()
-    for char in "hoof" { buffer.push(char: char, engine: engine) }
+    for char in "hoof" { buffer.push(char: char, engine: engine, env: .current) }
     XCTAssertEqual(buffer.transformed, "hồ")
     XCTAssertFalse(buffer.stopProcessing)
 
     // Typing 'z' triggers recovery (invalid Vietnamese syllable continuation).
-    buffer.push(char: "z", engine: engine)
+    buffer.push(char: "z", engine: engine, env: .current)
     XCTAssertTrue(buffer.stopProcessing)
     XCTAssertEqual(buffer.transformed, "hoofz")
 
     // First pop should rollback the recovery, restoring "hồ".
-    _ = buffer.pop(engine: engine, usesNFC: true)
+    _ = buffer.pop(engine: engine, usesNFC: true, env: .current)
     XCTAssertFalse(buffer.stopProcessing)
     XCTAssertEqual(buffer.transformed, "hồ")
   }
@@ -97,10 +97,10 @@ final class WordBufferTests: XCTestCase {
   func testPopRemovesLastChar() throws {
     var buffer = WordBuffer()
     let engine = telexEngine()
-    for char in "chao" { buffer.push(char: char, engine: engine) }
+    for char in "chao" { buffer.push(char: char, engine: engine, env: .current) }
     XCTAssertEqual(buffer.transformed, "chao")
 
-    _ = buffer.pop(engine: engine, usesNFC: true)
+    _ = buffer.pop(engine: engine, usesNFC: true, env: .current)
     XCTAssertEqual(buffer.transformed, "cha")
     XCTAssertEqual(String(buffer.keys), "cha")
   }
@@ -112,17 +112,11 @@ final class WordBufferTests: XCTestCase {
 // MARK: - ===========================================
 final class WordBufferReplayV423Tests: XCTestCase {
 
-  private var savedZWJF = true
-  private var savedAutoTypo = true
-  private var savedNewStyle = true
-  private var savedFreeMark = false
+  private var defaultsSnapshot = DefaultsSnapshot()
 
   override func setUp() {
     super.setUp()
-    savedZWJF = Defaults[.allowedZWJF]
-    savedAutoTypo = Defaults[.autoTypoCorrection]
-    savedNewStyle = Defaults[.newStyleTonePlacement]
-    savedFreeMark = Defaults[.freeMarkModeEnabled]
+    defaultsSnapshot = DefaultsSnapshot(.allowedZWJF, .autoTypoCorrection, .newStyleTonePlacement, .freeMarkModeEnabled)
     // Chốt cấu hình mặc định: kỳ vọng dưới đây đo ở đúng cấu hình này. Bộ test
     // KHÔNG chạy song song nên phải tự pin thay vì tin vào thứ tự lớp.
     Defaults[.allowedZWJF] = true
@@ -132,10 +126,7 @@ final class WordBufferReplayV423Tests: XCTestCase {
   }
 
   override func tearDown() {
-    Defaults[.allowedZWJF] = savedZWJF
-    Defaults[.autoTypoCorrection] = savedAutoTypo
-    Defaults[.newStyleTonePlacement] = savedNewStyle
-    Defaults[.freeMarkModeEnabled] = savedFreeMark
+    defaultsSnapshot.restore()
     super.tearDown()
   }
 
@@ -157,20 +148,20 @@ final class WordBufferReplayV423Tests: XCTestCase {
 
     for (keys, committed, wantKeys, afterSecondBS) in cases {
       var buffer = WordBuffer()
-      for c in keys { buffer.push(char: c, engine: engine) }
+      for c in keys { buffer.push(char: c, engine: engine, env: .current) }
       XCTAssertEqual(buffer.transformed, committed, "Sanity: '\(keys)' phải ra '\(committed)'")
 
       // Space commit từ (đường `newWord(storePrevious: true)` của handleTextChar).
       buffer.newWord(storePrevious: true)
 
       // BS#1: xoá dấu cách → khôi phục từ vừa commit vào bộ đệm.
-      _ = buffer.pop(engine: engine, usesNFC: true)
+      _ = buffer.pop(engine: engine, usesNFC: true, env: .current)
       XCTAssertEqual(buffer.transformed, committed)
       XCTAssertEqual(String(buffer.keys), wantKeys,
         "'\(keys)': replay phải giữ CẢ phím dấu, không chỉ chuKhongDau")
 
       // BS#2: bỏ một phím — kết quả phải khớp đường Backspace không qua commit.
-      _ = buffer.pop(engine: engine, usesNFC: true)
+      _ = buffer.pop(engine: engine, usesNFC: true, env: .current)
       XCTAssertEqual(buffer.transformed, afterSecondBS,
         "'\(keys)': bỏ 1 phím phải ra '\(afterSecondBS)'")
     }
@@ -185,14 +176,14 @@ final class WordBufferReplayV423Tests: XCTestCase {
   func testP2_EmptyPreviousKeysFallsBackToToneLessReplay() throws {
     let engine = Telex()
     var buffer = WordBuffer()
-    for c in "chaof" { buffer.push(char: c, engine: engine) }
+    for c in "chaof" { buffer.push(char: c, engine: engine, env: .current) }
     buffer.newWord(storePrevious: true)
     buffer.previousKeys = []   // ép đi nhánh fallback = công thức CŨ
 
-    _ = buffer.pop(engine: engine, usesNFC: true)
+    _ = buffer.pop(engine: engine, usesNFC: true, env: .current)
     XCTAssertEqual(String(buffer.keys), "chao",
       "Fallback dựng keys từ chuKhongDau — phím dấu 'f' biến mất")
-    _ = buffer.pop(engine: engine, usesNFC: true)
+    _ = buffer.pop(engine: engine, usesNFC: true, env: .current)
     XCTAssertEqual(buffer.transformed, "cha",
       "Đây là kết quả SAI của hành vi cũ, giữ lại để đối chiếu")
   }
@@ -206,16 +197,16 @@ final class WordBufferReplayV423Tests: XCTestCase {
   func testP3_ReconstructStateResetsDdToggleStage() throws {
     let engine = Telex()
     var buffer = WordBuffer()
-    for c in "vcdd" { buffer.push(char: c, engine: engine) }
+    for c in "vcdd" { buffer.push(char: c, engine: engine, env: .current) }
     XCTAssertEqual(buffer.transformed, "vcđ", "anywhere-dd: 'vcdd' → 'vcđ'")
     XCTAssertEqual(buffer.ddToggleStage, 1)
 
-    _ = buffer.pop(engine: engine, usesNFC: true)
+    _ = buffer.pop(engine: engine, usesNFC: true, env: .current)
     XCTAssertEqual(buffer.transformed, "vcd")
     XCTAssertEqual(buffer.ddToggleStage, 0,
       "Sau replay, stage phải khớp MÀN HÌNH ('vcd' — chưa toggle)")
 
-    buffer.push(char: "d", engine: engine)
+    buffer.push(char: "d", engine: engine, env: .current)
     XCTAssertEqual(buffer.transformed, "vcđ",
       "Gõ 'd' lại phải toggle được; hành vi cũ kẹt ở 'vcdd'")
   }
@@ -232,7 +223,7 @@ final class WordBufferReplayV423Tests: XCTestCase {
 
     func typed(_ keys: String) -> String {
       var b = WordBuffer()
-      for c in keys { b.push(char: c, engine: engine) }
+      for c in keys { b.push(char: c, engine: engine, env: .current) }
       return b.transformed
     }
 
@@ -312,9 +303,9 @@ final class InputProcessorRecoveryTests: SpellResetTestCase {
   }
 
   func testImpossibleConsonantClustersTelex() throws {
-    let oldAllowed = Defaults[.allowedZWJF]
+    let snapshot = DefaultsSnapshot(.allowedZWJF)
     Defaults[.allowedZWJF] = false
-    defer { Defaults[.allowedZWJF] = oldAllowed }
+    defer { snapshot.restore() }
 
     // 1. Double letter impossible prefixes (e.g. street, plural, class, block)
     XCTAssertEqual(transform_text_telex(for: "street"), "street")
@@ -335,9 +326,9 @@ final class InputProcessorRecoveryTests: SpellResetTestCase {
   }
 
   func testImpossibleConsonantClustersVni() throws {
-    let oldAllowed = Defaults[.allowedZWJF]
+    let snapshot = DefaultsSnapshot(.allowedZWJF)
     Defaults[.allowedZWJF] = false
-    defer { Defaults[.allowedZWJF] = oldAllowed }
+    defer { snapshot.restore() }
 
     // 1. Double letter impossible prefixes in VNI
     XCTAssertEqual(transform_text_vni(for: "street"), "street")
@@ -396,15 +387,11 @@ final class InputProcessorRecoveryTests: SpellResetTestCase {
 /// mọi diff kế tiếp được tính trên đoạn text KHÔNG có trên màn hình → phá chữ.
 final class CommitReplacementPreviousWordStateTests: XCTestCase {
 
-  private var savedSpell = true
-  private var savedRestore = true
-  private var savedEnVn = true
+  private var defaultsSnapshot = DefaultsSnapshot()
 
   override func setUp() {
     super.setUp()
-    savedSpell = Defaults[.spellCheckEnabled]
-    savedRestore = Defaults[.englishAutoRestoreEnabled]
-    savedEnVn = Defaults[.useEnVnReference]
+    defaultsSnapshot = DefaultsSnapshot(.spellCheckEnabled, .englishAutoRestoreEnabled, .useEnVnReference)
     Defaults[.spellCheckEnabled] = true
     Defaults[.englishAutoRestoreEnabled] = true
     // "arm"/"usa" KHÔNG nằm trong danh sách EN nhúng sẵn — chỉ có trong gói từ
@@ -417,9 +404,7 @@ final class CommitReplacementPreviousWordStateTests: XCTestCase {
   }
 
   override func tearDown() {
-    Defaults[.spellCheckEnabled] = savedSpell
-    Defaults[.englishAutoRestoreEnabled] = savedRestore
-    Defaults[.useEnVnReference] = savedEnVn
+    defaultsSnapshot.restore()
     // Trả bảng tham chiếu về đúng nội dung gói từ điển của máy (reload chạy
     // đồng bộ khi đang test).
     LexiconManager.shared.reload()
@@ -475,17 +460,17 @@ final class CommitReplacementPreviousWordStateTests: XCTestCase {
     let engine = Telex()
 
     var oldBehavior = WordBuffer()
-    for c in "ARM" { oldBehavior.push(char: c, engine: engine) }
+    for c in "ARM" { oldBehavior.push(char: c, engine: engine, env: .current) }
     oldBehavior.newWord(storePrevious: true)
-    _ = oldBehavior.pop(engine: engine, usesNFC: true)
+    _ = oldBehavior.pop(engine: engine, usesNFC: true, env: .current)
     XCTAssertEqual(
       oldBehavior.transformed, "ẢM",
       "Hành vi cũ: Backspace hồi sinh 'ẢM' dù màn hình hiển thị 'ARM'")
 
     var newBehavior = WordBuffer()
-    for c in "ARM" { newBehavior.push(char: c, engine: engine) }
+    for c in "ARM" { newBehavior.push(char: c, engine: engine, env: .current) }
     newBehavior.newWord(storePrevious: false)
-    _ = newBehavior.pop(engine: engine, usesNFC: true)
+    _ = newBehavior.pop(engine: engine, usesNFC: true, env: .current)
     XCTAssertEqual(newBehavior.transformed, "", "Hành vi mới: buffer trống")
     XCTAssertTrue(newBehavior.keys.isEmpty)
   }
@@ -494,12 +479,8 @@ final class CommitReplacementPreviousWordStateTests: XCTestCase {
   /// câu (`handleTextChar`): sau khi bung, màn hình là phần bung còn `wordState`
   /// giữ trigger. Space là phím bung macro phổ biến nhất.
   func testMacroExpansionOnSpaceKeepsNoPreviousWordState() throws {
-    let savedMacros = Defaults[.macros]
-    let savedEnabled = Defaults[.macroEnabled]
-    defer {
-      Defaults[.macros] = savedMacros
-      Defaults[.macroEnabled] = savedEnabled
-    }
+    let snapshot = DefaultsSnapshot(.macros, .macroEnabled)
+    defer { snapshot.restore() }
     Defaults[.macroEnabled] = true
     Defaults[.macros] = [Macro(from: "dc", to: "địa chỉ")]
 

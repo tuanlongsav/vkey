@@ -67,17 +67,11 @@ func transform_text_vni(for text: String) -> String {
 }
 
 func withTonePlacement(_ newStyle: Bool, run assertions: () throws -> Void) rethrows {
-  let oldValue = Defaults[.newStyleTonePlacement]
-  Defaults[.newStyleTonePlacement] = newStyle
-  defer { Defaults[.newStyleTonePlacement] = oldValue }
-  try assertions()
+  try withDefault(.newStyleTonePlacement, newStyle, run: assertions)
 }
 
 func withZWJF(_ enabled: Bool, run assertions: () throws -> Void) rethrows {
-  let old = Defaults[.allowedZWJF]
-  Defaults[.allowedZWJF] = enabled
-  defer { Defaults[.allowedZWJF] = old }
-  try assertions()
+  try withDefault(.allowedZWJF, enabled, run: assertions)
 }
 
 func vkeyRepoRootURL() -> URL {

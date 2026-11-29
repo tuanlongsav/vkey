@@ -37,14 +37,14 @@ final class TelexTypingTests: SpellResetTestCase {
 
     // (2) App-compat: app native NFC grapheme-delete → whitelist (bypass
     // field-kind mong manh). Telegram + ChatGPT cùng lớp Gemini.
-    XCTAssertTrue(InputProcessor.usesNFCGraphemeStorage(bundleId: "ru.keepcoder.Telegram"))
-    XCTAssertTrue(InputProcessor.usesNFCGraphemeStorage(bundleId: "com.openai.chat"))
-    XCTAssertTrue(InputProcessor.usesNFCGraphemeStorage(bundleId: "com.htl.plume"))
+    XCTAssertTrue(AppCompatibilityRegistry.usesNFCGraphemeStorage(bundleId: "ru.keepcoder.Telegram"))
+    XCTAssertTrue(AppCompatibilityRegistry.usesNFCGraphemeStorage(bundleId: "com.openai.chat"))
+    XCTAssertTrue(AppCompatibilityRegistry.usesNFCGraphemeStorage(bundleId: "com.htl.plume"))
     // KHÔNG whitelist: Qt tdesktop (delete-unit chưa xác minh), Electron/Chromium
     // (Zalo, Cursor, Slack) vốn NFD scalar-delete đúng sẵn — bảo đảm cô lập.
-    XCTAssertFalse(InputProcessor.usesNFCGraphemeStorage(bundleId: "org.telegram.desktop"))
-    XCTAssertFalse(InputProcessor.usesNFCGraphemeStorage(bundleId: "com.vng.zalo"))
-    XCTAssertFalse(InputProcessor.usesNFCGraphemeStorage(bundleId: "com.tinyspeck.slackmacgap"))
+    XCTAssertFalse(AppCompatibilityRegistry.usesNFCGraphemeStorage(bundleId: "org.telegram.desktop"))
+    XCTAssertFalse(AppCompatibilityRegistry.usesNFCGraphemeStorage(bundleId: "com.vng.zalo"))
+    XCTAssertFalse(AppCompatibilityRegistry.usesNFCGraphemeStorage(bundleId: "com.tinyspeck.slackmacgap"))
   }
 
   /// Regression — Plume (WKWebView Messenger bubble) mất phụ âm khi đặt dấu
@@ -254,11 +254,11 @@ final class TelexTypingTests: SpellResetTestCase {
     //   backspace=2, diff="oogl" (4 chars).
     // NFD: from=4 scalars (g,o,◌̂,g), to=5 scalars (g,o,o,g,l), common=2 (g,o).
     //   backspace=2, diff="ogl" (3 scalars).
-    let (nfcBs, nfcDiff) = EventSimulator.calcKeyStrokes(from: "gôg", to: "googl")
+    let (nfcBs, nfcDiff) = TextDiff.calcKeyStrokes(from: "gôg", to: "googl")
     XCTAssertEqual(nfcBs, 2)
     XCTAssertEqual(String(nfcDiff), "oogl")
 
-    let (nfdBs, nfdDiff) = EventSimulator.calcKeyStrokesNFD(from: "gôg", to: "googl")
+    let (nfdBs, nfdDiff) = TextDiff.calcKeyStrokesNFD(from: "gôg", to: "googl")
     XCTAssertEqual(nfdBs, 2, "NFD backspace count khớp với Chrome scalar storage")
     XCTAssertEqual(String(nfdDiff), "ogl", "NFD diff không chứa 'o' thừa")
 
@@ -267,20 +267,20 @@ final class TelexTypingTests: SpellResetTestCase {
     // thật nhưng PHÁ CHỮ nếu field hoá ra là NFC ("nhập" → "nḥ̂p" ở save panel
     // của Chrome). v3.6: snap về đầu cụm — xoá "o" + retype "ô" hoàn chỉnh,
     // đúng ở CẢ field NFD lẫn NFC.
-    let (gôBs, gôDiff) = EventSimulator.calcKeyStrokesNFD(from: "go", to: "gô")
+    let (gôBs, gôDiff) = TextDiff.calcKeyStrokesNFD(from: "go", to: "gô")
     XCTAssertEqual(gôBs, 1, "xoá 'o' rồi retype nguyên cụm — không gửi dấu trần")
     XCTAssertEqual(gôDiff, ["ô"], "retype cụm grapheme hoàn chỉnh")
 
     // Test 3: ASCII-only — NFD bằng NFC khi không có combining marks.
-    let (a1, d1) = EventSimulator.calcKeyStrokes(from: "hello", to: "hello world")
-    let (a2, d2) = EventSimulator.calcKeyStrokesNFD(from: "hello", to: "hello world")
+    let (a1, d1) = TextDiff.calcKeyStrokes(from: "hello", to: "hello world")
+    let (a2, d2) = TextDiff.calcKeyStrokesNFD(from: "hello", to: "hello world")
     XCTAssertEqual(a1, a2)
     XCTAssertEqual(String(d1), String(d2))
 
     // Test 4: Common prefix với "ô" — NFD vs NFC khác nhau.
     // "gô" → "go": NFC common=1, NFD common=2.
-    let (nfcBs2, _) = EventSimulator.calcKeyStrokes(from: "gô", to: "go")
-    let (nfdBs2, _) = EventSimulator.calcKeyStrokesNFD(from: "gô", to: "go")
+    let (nfcBs2, _) = TextDiff.calcKeyStrokes(from: "gô", to: "go")
+    let (nfdBs2, _) = TextDiff.calcKeyStrokesNFD(from: "gô", to: "go")
     XCTAssertEqual(nfcBs2, 1, "NFC: backspace 1 grapheme 'ô'")
     XCTAssertEqual(nfdBs2, 1, "NFD: backspace 1 scalar (combining ̂)")
   }
@@ -321,8 +321,8 @@ final class TelexTypingTests: SpellResetTestCase {
   /// "transformed là từ EN" giữ lại. Huỷ dấu thanh (ss/ff/…) không dính vì luật
   /// doubledTones đã keepRaw từ trước.
   func testCommitKeepsPlainDisplayAfterTelexCancel() throws {
-    let oldZWJF = Defaults[.allowedZWJF]
-    defer { Defaults[.allowedZWJF] = oldZWJF }
+    let snapshot = DefaultsSnapshot(.allowedZWJF)
+    defer { snapshot.restore() }
     Defaults[.allowedZWJF] = true
 
     let cases: [(keys: String, shown: String)] = [
@@ -380,9 +380,9 @@ final class TelexTypingTests: SpellResetTestCase {
   /// existing anywhere-DD (gated bởi stopProcessing) không fire. Universal rule
   /// mới đặt ở pre-check fire bất kể state.
   func testTelexAnywhereDDWithFreeMarkMode() throws {
-    let oldFreeMark = Defaults[.freeMarkModeEnabled]
+    let snapshot = DefaultsSnapshot(.freeMarkModeEnabled)
     Defaults[.freeMarkModeEnabled] = true
-    defer { Defaults[.freeMarkModeEnabled] = oldFreeMark }
+    defer { snapshot.restore() }
 
     // Anywhere-DD vẫn phải hoạt động:
     XCTAssertEqual(transform_text_telex(for: "vcdd"), "vcđ", "vcdd phải ra vcđ kể cả Free Mark")
@@ -625,13 +625,9 @@ final class TelexTypingTests: SpellResetTestCase {
   }
 
   func testAllowedZWJF() throws {
-    let oldSpell = Defaults[.spellCheckEnabled]
-    let oldAllowedZWJF = Defaults[.allowedZWJF]
+    let snapshot = DefaultsSnapshot(.spellCheckEnabled, .allowedZWJF)
     Defaults[.spellCheckEnabled] = false
-    defer {
-      Defaults[.spellCheckEnabled] = oldSpell
-      Defaults[.allowedZWJF] = oldAllowedZWJF
-    }
+    defer { snapshot.restore() }
     
     // Simulate allowedZWJF = false
     Defaults[.allowedZWJF] = false
@@ -797,12 +793,8 @@ final class TelexTypingTests: SpellResetTestCase {
   /// không có double-letter Telex signal, không kết bằng tone key → coi
   /// là English acronym → restoreRawEnglish.
   func testSpellDecisionArmAcronymRestore() throws {
-    let oldSpell = Defaults[.spellCheckEnabled]
-    let oldRestore = Defaults[.englishAutoRestoreEnabled]
-    defer {
-      Defaults[.spellCheckEnabled] = oldSpell
-      Defaults[.englishAutoRestoreEnabled] = oldRestore
-    }
+    let snapshot = DefaultsSnapshot(.spellCheckEnabled, .englishAutoRestoreEnabled)
+    defer { snapshot.restore() }
     Defaults[.spellCheckEnabled] = true
     Defaults[.englishAutoRestoreEnabled] = true
 
@@ -860,12 +852,8 @@ final class TelexTypingTests: SpellResetTestCase {
   /// giờ chỉ restore khi transformed KHÔNG phải từ VN hợp lệ hoặc raw là từ
   /// EN thật — từ VN hợp lệ với raw vô nghĩa phải giữ nguyên.
   func testSpellDecisionAllCapsVietnameseWordKept() throws {
-    let oldSpell = Defaults[.spellCheckEnabled]
-    let oldRestore = Defaults[.englishAutoRestoreEnabled]
-    defer {
-      Defaults[.spellCheckEnabled] = oldSpell
-      Defaults[.englishAutoRestoreEnabled] = oldRestore
-    }
+    let snapshot = DefaultsSnapshot(.spellCheckEnabled, .englishAutoRestoreEnabled)
+    defer { snapshot.restore() }
     Defaults[.spellCheckEnabled] = true
     Defaults[.englishAutoRestoreEnabled] = true
 
@@ -892,13 +880,13 @@ final class TelexTypingTests: SpellResetTestCase {
   /// 4.12: matchCase — auto-suggestion từ lexicon là chữ thường; thay thế
   /// phải giữ kiểu hoa/thường của từ user gõ (ALL-CAPS / hoa chữ đầu).
   func testMatchCasePreservesSourceCapitalization() throws {
-    XCTAssertEqual(InputProcessor.matchCase(of: "TOASN", to: "toán"), "TOÁN")
-    XCTAssertEqual(InputProcessor.matchCase(of: "Dinhj", to: "định"), "Định")
-    XCTAssertEqual(InputProcessor.matchCase(of: "dinhj", to: "định"), "định")
-    XCTAssertEqual(InputProcessor.matchCase(of: "ĐINHJ", to: "định"), "ĐỊNH")
+    XCTAssertEqual(MacroExpander.matchCase(of: "TOASN", to: "toán"), "TOÁN")
+    XCTAssertEqual(MacroExpander.matchCase(of: "Dinhj", to: "định"), "Định")
+    XCTAssertEqual(MacroExpander.matchCase(of: "dinhj", to: "định"), "định")
+    XCTAssertEqual(MacroExpander.matchCase(of: "ĐINHJ", to: "định"), "ĐỊNH")
     // 1 chữ cái hoa → chỉ viết hoa chữ đầu (không đủ tín hiệu ALL-CAPS).
-    XCTAssertEqual(InputProcessor.matchCase(of: "A", to: "à"), "À")
-    XCTAssertEqual(InputProcessor.matchCase(of: "", to: "định"), "định")
+    XCTAssertEqual(MacroExpander.matchCase(of: "A", to: "à"), "À")
+    XCTAssertEqual(MacroExpander.matchCase(of: "", to: "định"), "định")
   }
 
   /// Test mixed case
@@ -979,25 +967,25 @@ final class TelexTypingTests: SpellResetTestCase {
     var buffer = WordBuffer()
     let engine = Telex()
 
-    for c in "pass" { buffer.push(char: c, engine: engine) }
+    for c in "pass" { buffer.push(char: c, engine: engine, env: .current) }
     XCTAssertEqual(buffer.transformed, "pass")
     XCTAssertTrue(buffer.stopProcessing)
     XCTAssertTrue(buffer.stoppedByEnglishWord)
 
-    _ = buffer.pop(engine: engine, usesNFC: true)
+    _ = buffer.pop(engine: engine, usesNFC: true, env: .current)
     XCTAssertEqual(buffer.transformed, "pas")
     XCTAssertEqual(String(buffer.keys), "pas")
     XCTAssertTrue(buffer.stopProcessing)
     XCTAssertTrue(buffer.stoppedByEnglishWord)
 
-    _ = buffer.pop(engine: engine, usesNFC: true)
+    _ = buffer.pop(engine: engine, usesNFC: true, env: .current)
     XCTAssertEqual(buffer.transformed, "pa")
     XCTAssertEqual(String(buffer.keys), "pa")
 
     buffer = WordBuffer()
-    for c in "horses" { buffer.push(char: c, engine: engine) }
+    for c in "horses" { buffer.push(char: c, engine: engine, env: .current) }
     XCTAssertEqual(buffer.transformed, "horses")
-    _ = buffer.pop(engine: engine, usesNFC: true)
+    _ = buffer.pop(engine: engine, usesNFC: true, env: .current)
     XCTAssertEqual(buffer.transformed, "horse")
     XCTAssertEqual(String(buffer.keys), "horse")
   }
@@ -1036,9 +1024,9 @@ final class TelexTypingTests: SpellResetTestCase {
       var fieldScalars: [Unicode.Scalar] = []
       var prev = ""
       for s in states {
-        let (bs, diff) = EventSimulator.calcKeyStrokesNFD(from: prev, to: s)
+        let (bs, diff) = TextDiff.calcKeyStrokesNFD(from: prev, to: s)
         fieldScalars.removeLast(min(bs, fieldScalars.count))
-        let emit = EventSimulator.emittedCharacters(diff, normalizeToNFC: normalizeToNFC)
+        let emit = TextDiff.emittedCharacters(diff, normalizeToNFC: normalizeToNFC)
         fieldScalars.append(contentsOf: String(emit).unicodeScalars)
         prev = s
       }
@@ -1050,7 +1038,7 @@ final class TelexTypingTests: SpellResetTestCase {
       var buffer = WordBuffer()
       var states: [String] = []
       for c in keys {
-        buffer.push(char: c, engine: engine)
+        buffer.push(char: c, engine: engine, env: .current)
         states.append(buffer.transformed)
       }
       XCTAssertEqual(
@@ -1098,10 +1086,10 @@ final class TelexTypingTests: SpellResetTestCase {
       var prev = ""
       for s in states {
         let (bs, diff) = useNFDDiff
-          ? EventSimulator.calcKeyStrokesNFD(from: prev, to: s)
-          : EventSimulator.calcKeyStrokes(from: prev, to: s)
+          ? TextDiff.calcKeyStrokesNFD(from: prev, to: s)
+          : TextDiff.calcKeyStrokes(from: prev, to: s)
         field.removeLast(min(bs, field.count))
-        field.append(contentsOf: EventSimulator.emittedCharacters(diff, normalizeToNFC: true))
+        field.append(contentsOf: TextDiff.emittedCharacters(diff, normalizeToNFC: true))
         prev = s
       }
       return String(field).precomposedStringWithCanonicalMapping
@@ -1111,7 +1099,7 @@ final class TelexTypingTests: SpellResetTestCase {
       var buffer = WordBuffer()
       var states: [String] = []
       for c in keys {
-        buffer.push(char: c, engine: engine)
+        buffer.push(char: c, engine: engine, env: .current)
         states.append(buffer.transformed)
       }
       XCTAssertEqual(
@@ -1145,14 +1133,8 @@ final class TelexTypingTests: SpellResetTestCase {
       LexiconManager.shared.shouldApplyLegacyRestore(transformed: "ò", rawInput: "of")
     )
 
-    let oldSpell = Defaults[.spellCheckEnabled]
-    let oldRestore = Defaults[.englishAutoRestoreEnabled]
-    let oldPolicy = Defaults[.restorePolicy]
-    defer {
-      Defaults[.spellCheckEnabled] = oldSpell
-      Defaults[.englishAutoRestoreEnabled] = oldRestore
-      Defaults[.restorePolicy] = oldPolicy
-    }
+    let snapshot = DefaultsSnapshot(.spellCheckEnabled, .englishAutoRestoreEnabled, .restorePolicy)
+    defer { snapshot.restore() }
     Defaults[.spellCheckEnabled] = true
     Defaults[.englishAutoRestoreEnabled] = true
     Defaults[.restorePolicy] = .vietnameseFirst

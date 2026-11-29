@@ -40,9 +40,9 @@ final class NFDvsNFCDiffingTests: XCTestCase {
     // v3.6: bundle ID THẬT của Gemini app là com.google.GeminiMacOS
     // (v3.4 ghi nhầm com.google.gemini → rơi về NFD → "nhập" → "nḥ̂p").
     // Check lowercased prefix nên cả hai biến thể đều phải pass.
-    XCTAssertTrue(InputProcessor.usesNFCGraphemeStorage(bundleId: "com.google.GeminiMacOS"))
-    XCTAssertTrue(InputProcessor.usesNFCGraphemeStorage(bundleId: "com.google.gemini"))
-    XCTAssertFalse(InputProcessor.usesNFCGraphemeStorage(bundleId: "com.google.Chrome"))
+    XCTAssertTrue(AppCompatibilityRegistry.usesNFCGraphemeStorage(bundleId: "com.google.GeminiMacOS"))
+    XCTAssertTrue(AppCompatibilityRegistry.usesNFCGraphemeStorage(bundleId: "com.google.gemini"))
+    XCTAssertFalse(AppCompatibilityRegistry.usesNFCGraphemeStorage(bundleId: "com.google.Chrome"))
 
     let processor = InputProcessor(method: .Telex)
     processor.changeActiveApp("com.google.GeminiMacOS")
@@ -57,13 +57,13 @@ final class NFDvsNFCDiffingTests: XCTestCase {
   }
 
   func testNativeTextEditorsUseNFCGraphemeStorage() throws {
-    XCTAssertTrue(InputProcessor.usesNFCGraphemeStorage(bundleId: "com.sublimetext.4"))
-    XCTAssertTrue(InputProcessor.usesNFCGraphemeStorage(bundleId: "com.sublimetext.3"))
-    XCTAssertTrue(InputProcessor.usesNFCGraphemeStorage(bundleId: "com.barebones.bbedit"))
-    XCTAssertTrue(InputProcessor.usesNFCGraphemeStorage(bundleId: "com.macromates.TextMate"))
-    XCTAssertTrue(InputProcessor.usesNFCGraphemeStorage(bundleId: "org.vim.MacVim"))
-    XCTAssertTrue(InputProcessor.usesNFCGraphemeStorage(bundleId: "net.nemetschek.vectorworks.2024"))
-    XCTAssertFalse(InputProcessor.usesNFCGraphemeStorage(bundleId: "com.google.Chrome"))
+    XCTAssertTrue(AppCompatibilityRegistry.usesNFCGraphemeStorage(bundleId: "com.sublimetext.4"))
+    XCTAssertTrue(AppCompatibilityRegistry.usesNFCGraphemeStorage(bundleId: "com.sublimetext.3"))
+    XCTAssertTrue(AppCompatibilityRegistry.usesNFCGraphemeStorage(bundleId: "com.barebones.bbedit"))
+    XCTAssertTrue(AppCompatibilityRegistry.usesNFCGraphemeStorage(bundleId: "com.macromates.TextMate"))
+    XCTAssertTrue(AppCompatibilityRegistry.usesNFCGraphemeStorage(bundleId: "org.vim.MacVim"))
+    XCTAssertTrue(AppCompatibilityRegistry.usesNFCGraphemeStorage(bundleId: "net.nemetschek.vectorworks.2024"))
+    XCTAssertFalse(AppCompatibilityRegistry.usesNFCGraphemeStorage(bundleId: "com.google.Chrome"))
   }
 
   /// v4.2: Sublime/BBEdit lưu grapheme NFC — pop phải giống Notes (bs=1),
@@ -102,7 +102,7 @@ final class NFDvsNFCDiffingTests: XCTestCase {
     )
 
     // Field NFC → precompose: "éò" mỗi ký tự 1 UTF-16 unit, không còn combining.
-    let nfc = EventSimulator.emittedCharacters(nfd, normalizeToNFC: true)
+    let nfc = TextDiff.emittedCharacters(nfd, normalizeToNFC: true)
     XCTAssertEqual(String(nfc), "éò")
     XCTAssertEqual(String(nfc).utf16.count, 2)
     XCTAssertFalse(
@@ -111,7 +111,7 @@ final class NFDvsNFCDiffingTests: XCTestCase {
     )
 
     // Field NFD → giữ NGUYÊN combining mark (số scalar không đổi → khớp backspace).
-    let raw = EventSimulator.emittedCharacters(nfd, normalizeToNFC: false)
+    let raw = TextDiff.emittedCharacters(nfd, normalizeToNFC: false)
     XCTAssertEqual(raw, nfd)
     XCTAssertTrue(
       String(raw).unicodeScalars.contains { $0.value == 0x0301 },
@@ -123,22 +123,22 @@ final class NFDvsNFCDiffingTests: XCTestCase {
   func testNFDDiffNeverStartsWithBareCombiningMark() throws {
     // "nhâ" → "nhậ": NFD to = [n,h,a,◌̣,◌̂] — diff thô là [◌̣,◌̂] (dấu trần).
     // Phải snap về đầu cụm: xoá 2 scalar (◌̂, a), retype "ậ" hoàn chỉnh.
-    let (bs1, diff1) = EventSimulator.calcKeyStrokesNFD(from: "nhâ", to: "nhậ")
+    let (bs1, diff1) = TextDiff.calcKeyStrokesNFD(from: "nhâ", to: "nhậ")
     XCTAssertEqual(bs1, 2)
     XCTAssertEqual(diff1, ["ậ"])
 
     // Chiều ngược (xoá dấu nặng): cũng phải retype nguyên cụm "â".
-    let (bs2, diff2) = EventSimulator.calcKeyStrokesNFD(from: "nhậ", to: "nhâ")
+    let (bs2, diff2) = TextDiff.calcKeyStrokesNFD(from: "nhậ", to: "nhâ")
     XCTAssertEqual(bs2, 3)
     XCTAssertEqual(diff2, ["â"])
 
     // Thêm dấu vào chữ không dấu: "đi" → "đị" — retype "ị" hoàn chỉnh.
-    let (bs3, diff3) = EventSimulator.calcKeyStrokesNFD(from: "đi", to: "đị")
+    let (bs3, diff3) = TextDiff.calcKeyStrokesNFD(from: "đi", to: "đị")
     XCTAssertEqual(bs3, 1)
     XCTAssertEqual(diff3, ["ị"])
 
     // Diff RỖNG (chỉ xoá) giữ nguyên — không snap, pop vẫn nhường OS xử lý.
-    let (bs4, diff4) = EventSimulator.calcKeyStrokesNFD(from: "gô", to: "go")
+    let (bs4, diff4) = TextDiff.calcKeyStrokesNFD(from: "gô", to: "go")
     XCTAssertEqual(bs4, 1)
     XCTAssertEqual(diff4, [])
   }
@@ -205,9 +205,9 @@ final class NFDvsNFCDiffingTests: XCTestCase {
     // (1) Số học tầng emit — chính là chỗ lỗi: điêu→điều.
     //     NFC (grapheme) xóa 2 grapheme (u, ê); NFD (scalar) đếm THỪA thành 3 →
     //     app xóa-grapheme sẽ xóa nhầm cả "i" → "đều".
-    let (nfcBs, _) = EventSimulator.calcKeyStrokes(from: "điêu", to: "điều")
+    let (nfcBs, _) = TextDiff.calcKeyStrokes(from: "điêu", to: "điều")
     XCTAssertEqual(nfcBs, 2, "NFC grapheme diff: backspace 2 (u, ê)")
-    let (nfdBs, _) = EventSimulator.calcKeyStrokesNFD(from: "điêu", to: "điều")
+    let (nfdBs, _) = TextDiff.calcKeyStrokesNFD(from: "điêu", to: "điều")
     XCTAssertEqual(nfdBs, 3, "NFD scalar diff đếm thừa (3) → phá app grapheme")
 
     // (2)+(3) Telegram & ChatGPT với field .unknown vẫn PHẢI dùng NFC (nhờ

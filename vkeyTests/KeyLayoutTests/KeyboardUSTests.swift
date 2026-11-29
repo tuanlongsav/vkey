@@ -200,10 +200,10 @@ final class KeyboardUSTests: XCTestCase {
   }
 
   func testMeaningfulVietnamesePhraseFilter() {
-    XCTAssertTrue(UsageStatistics.isMeaningfulVietnamesePhrase(["công", "ty"]))
-    XCTAssertTrue(UsageStatistics.isMeaningfulVietnamesePhrase(["xin", "chào"]))
-    XCTAssertFalse(UsageStatistics.isMeaningfulVietnamesePhrase(["hello", "world"]))
-    XCTAssertFalse(UsageStatistics.isMeaningfulVietnamesePhrase(["asdf", "ghjk"]))
+    XCTAssertTrue(PhraseTracker.isMeaningfulVietnamesePhrase(["công", "ty"]))
+    XCTAssertTrue(PhraseTracker.isMeaningfulVietnamesePhrase(["xin", "chào"]))
+    XCTAssertFalse(PhraseTracker.isMeaningfulVietnamesePhrase(["hello", "world"]))
+    XCTAssertFalse(PhraseTracker.isMeaningfulVietnamesePhrase(["asdf", "ghjk"]))
   }
 
 }

@@ -15,7 +15,6 @@ import Foundation
 /// `MacroExpander`, `SpellDecisionEngine`, `EmitPlan`, `AppCompatibilityRegistry`
 /// và `EventSimulator`.
 class InputProcessor {
-  static var FixAutocompleteApps: [String] { AppCompatibilityRegistry.browserBundlePrefixes }
   static let NewWordKeys = "`!@#$%^&*()-=[]\\;',./~_+{}|:\"<>?"
   static let NewWordTaskKeys: [TaskKey] = [.Enter, .Space, .Tab]
   static let JumpTaskKeys: [TaskKey] = [.Home, .End, .ArrowUp, .ArrowDown, .ArrowLeft, .ArrowRight]
@@ -137,11 +136,11 @@ class InputProcessor {
   /// Dạng THÔ của `pop`, nhận trục rời (giữ cho test đối chiếu hai trục).
   /// Đường gõ thật phải dùng `pop(plan:)` trong `EmitPlan.swift`.
   public func pop(usesNFC: Bool) -> (Int, [Character]) {
-    wordBuffer.pop(engine: engine, usesNFC: usesNFC)
+    wordBuffer.pop(engine: engine, usesNFC: usesNFC, env: .current)
   }
 
   public func push(char: Character) {
-    wordBuffer.push(char: char, engine: engine)
+    wordBuffer.push(char: char, engine: engine, env: .current)
   }
 
   // MARK: - Main Input Handler
@@ -362,7 +361,8 @@ class InputProcessor {
     let decision = spellDecisionEngine.evaluate(
       rawInput: rawInput,
       transformed: current,
-      needsRecovery: needsRecovery
+      needsRecovery: needsRecovery,
+      config: .currentFromDefaults
     )
 
     UsageStatistics.shared.recordCommit(
@@ -446,7 +446,7 @@ class InputProcessor {
     return true
   }
 
-  // MARK: - Field Classification & Compatibility Forwarders
+  // MARK: - Field Classification
 
   func usesNFCForFocusedField() -> Bool {
     usesNFC(forFieldKind: currentFieldKind())
@@ -473,58 +473,5 @@ class InputProcessor {
   private func isBrowserChrome(forFieldKind kind: Focused.FieldKind) -> Bool {
     kind == .windowField
       && !AppCompatibilityRegistry.usesNFCGraphemeStorage(bundleId: activeApp)
-  }
-
-  static func canonicalAppBundle(focused: String, frontmost: String?) -> String {
-    AppCompatibilityRegistry.canonicalAppBundle(focused: focused, frontmost: frontmost)
-  }
-
-  static func usesNFCGraphemeStorage(bundleId: String) -> Bool {
-    AppCompatibilityRegistry.usesNFCGraphemeStorage(bundleId: bundleId)
-  }
-
-  static func isBrowserApp(bundleId: String) -> Bool {
-    AppCompatibilityRegistry.isBrowserApp(bundleId: bundleId)
-  }
-
-  static func keepsCushionOnSmallDiffs(
-    bundleId: String, userMode: AppSendingMode? = nil
-  ) -> Bool {
-    AppCompatibilityRegistry.keepsCushionOnSmallDiffs(bundleId: bundleId, userMode: userMode)
-  }
-
-  static func macroTarget(
-    for current: String,
-    endingChar: Character,
-    macros: [Macro]
-  ) -> String? {
-    MacroExpander.macroTarget(for: current, endingChar: endingChar, macros: macros)
-  }
-
-  static func autoCapitalizedVariant(of trigger: String) -> String? {
-    MacroExpander.autoCapitalizedVariant(of: trigger)
-  }
-
-  static func macroReplacement(
-    for current: String,
-    endingChar: Character,
-    macros: [Macro],
-    usesNFC: Bool
-  ) -> (backspaceCount: Int, diffChars: [Character])? {
-    MacroExpander.macroReplacement(
-      for: current, endingChar: endingChar, macros: macros, usesNFC: usesNFC)
-  }
-
-  static func commitReplacementTarget(
-    word: String,
-    endingChar: Character,
-    includeEndingChar: Bool
-  ) -> String {
-    MacroExpander.commitReplacementTarget(
-      word: word, endingChar: endingChar, includeEndingChar: includeEndingChar)
-  }
-
-  static func matchCase(of source: String, to replacement: String) -> String {
-    MacroExpander.matchCase(of: source, to: replacement)
   }
 }

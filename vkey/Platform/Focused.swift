@@ -32,7 +32,7 @@ public struct Focused {
   ///
   /// Event tap của vkey nằm trên main run loop, và macOS TẮT tap nào chẹn quá
   /// lâu. Bốn đường sau chạy trên đó, tần suất tới từng phím:
-  ///   • `EventSimulator.focusedOverlayBundle()` — mỗi keyDown khi Smart Switch bật;
+  ///   • `AXDirectInjector.focusedOverlayBundle()` — mỗi keyDown khi Smart Switch bật;
   ///   • `EventSimulator.overlaySearchIsFocused()` — mỗi lần gửi thay thế;
   ///   • `Focused.snapshot()` — MỖI keyDown (leo tới 25 cấp ⇒ tới ~50 message);
   ///   • `Focused.isSecureField()` — mỗi event khi secure input đang bật.
@@ -152,7 +152,7 @@ public struct Focused {
   ///     đúng giữa một từ; hai bản vá kia hỏng thường trực ở omnibox. Muốn vá
   ///     lại thì chốt phải đặt ở chỗ ĐẾM backspace (bất biến "dạng emit == dạng
   ///     đếm" của v4.15), không phải ở chỗ ĐO field, và phải nhận diện app theo
-  ///     `InputProcessor.canonicalAppBundle` chứ không so bundle id thô.
+  ///     `AppCompatibilityRegistry.canonicalAppBundle` chứ không so bundle id thô.
   ///
   /// (e) LẦN THỬ THỨ BA, CŨNG ĐÃ LÙI (đợt T3). Lần này chốt đặt đúng chỗ mục (d)
   ///     yêu cầu — ở tầng ĐẾM (`InputProcessor.EmitPlan`, khoá theo vòng đời

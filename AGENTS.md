@@ -25,6 +25,16 @@ xcodebuild -project vkey.xcodeproj -scheme vkey \
   -destination 'platform=macOS' test
 ```
 
+Golden snapshot of typing behaviour (`vkeyTests/GoldenTests/TypingGoldenTests.swift` vs
+`vkeyTests/Fixtures/typing-golden.tsv`) must match after any Engine/Input refactor. Regenerate
+the fixture ONLY when a behaviour change is intended:
+
+```bash
+TEST_RUNNER_VKEY_UPDATE_GOLDEN=1 xcodebuild -project vkey.xcodeproj -scheme vkey \
+  -destination 'platform=macOS' -derivedDataPath /tmp/vkey-dd \
+  -only-testing:vkeyTests/TypingGoldenTests test
+```
+
 Formatting is manual; there is no formatting build phase in this personal fork.
 
 Releasing is scripted end-to-end — do NOT hand-run the archive/notarize steps:
@@ -44,6 +54,7 @@ Keyboard Event → EventHook (CGEvent tap) → InputProcessor
 - `AppDelegate.swift` / `WindowCoordinator.swift` / `AccessibilityWatchdog.swift` - Lifecycle, window/activation-policy orchestration, trust polling & 2s revocation/tap-health/secure-input watchdog
 - `AppState.swift` - Observable state container with Combine publishers for enabled state, typing method, Smart Switch transitions, and per-app input mode memory
 - `InputProcessor.swift` - Main keyboard event coordinator wiring `WordBuffer`, `AutoCapitalizer`, `MacroExpander`, `SpellDecisionEngine`, `EmitPlan`, and `EventSimulator`
+- `InputSettingsBridge.swift` - The one place `Defaults` / `LexiconManager` become pure `Input/` values (`TypingEnvironment.current`, `SpellDecisionConfig.currentFromDefaults`)
 - `Setting.swift` / `SettingsModels.swift` / `ThemeModels.swift` / `DefaultsDerivedCache.swift` - Persistent settings & cached derived values
 - `UserDataMigration.swift` / `UserDataExport.swift` / `UpgradeBackupPrompt.swift` / `StartupMigrations.swift` - Backup/restore & idempotent startup migrations
 - `Updater.swift` - Sparkle wrapper · `FileExportService.swift` - shared `NSSavePanel`/`NSOpenPanel` JSON/text helpers
@@ -55,6 +66,7 @@ Keyboard Event → EventHook (CGEvent tap) → InputProcessor
 - `Telex.swift` / `VNI.swift` - Input method implementations following TypingMethod protocol
 
 **Input/** - Word state, diffing & commit pipelines
+- `TypingEnvironment.swift` - Options + dictionary closures `WordBuffer` needs; built per event by `App/`, so `Input/` never reads `Defaults`
 - `EmitPlan.swift` - Type-enforced NFC/NFD axis + transport plan invariant
 - `WordBuffer.swift` - Syllable buffer, recovery mode, snapshot rollback, `dd` toggle
 - `TextDiff.swift` - Pure Foundation NFC grapheme & NFD scalar diffing + UTF-16 caret step-back
@@ -66,7 +78,7 @@ Keyboard Event → EventHook (CGEvent tap) → InputProcessor
 - `EventHook.swift` - Global CGEvent tap for keyboard interception (requires Accessibility permission)
 - `SecureInputMonitor.swift` / `RemoteInputPolicy.swift` / `ModifierHotkeyTracker.swift` - Secure Input scoping, Screen Sharing / remote-desktop stand-aside, and modifier-only hotkeys
 - `EventSimulator.swift` / `AXDirectInjector.swift` - Synthetic CGEvent posting + Accessibility direct value replacement for Spotlight/omnibox
-- `AppCompatibilityRegistry.swift` - Single source of truth for per-app sending strategies, NFC/NFD classification, terminals, browsers, overlays, remote viewers, and `canonicalAppBundle`
+- `AppCompatibilityRegistry.swift` - Single source of truth (callers use it directly, no forwarders) for per-app sending strategies, NFC/NFD classification, terminals, browsers, overlays, remote viewers, and `canonicalAppBundle`
 - `Focused.swift` / `AXHelpers.swift` / `FocusContextTracker.swift` - Accessibility API helpers, `FieldKind`, and coalesced focus tracking
 - `FloatingHUDPanel.swift` / `ToggleHUDWindow.swift` / `NoticeHUDWindow.swift` - Borderless floating HUDs · `AccessibilityPermissionPane.swift` · `InputSourceMonitor.swift`
 

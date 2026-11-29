@@ -62,12 +62,10 @@ struct WordBuffer {
     "str", "thr", "phr", "chr", "sch", "scr", "spr",
   ]
 
-  private static let doubledTones = ["ss", "ff", "rr", "xx", "jj"]
-
   func isImpossibleCluster(
     _ keys: [Character],
     engine: TypingMethod,
-    options: EngineOptions = .currentFromDefaults
+    options: EngineOptions
   ) -> Bool {
     guard !keys.isEmpty else { return false }
 
@@ -130,7 +128,7 @@ struct WordBuffer {
 
   // MARK: - Pop (Backspace)
 
-  mutating func pop(engine: TypingMethod, usesNFC: Bool) -> (Int, [Character]) {
+  mutating func pop(engine: TypingMethod, usesNFC: Bool, env: TypingEnvironment) -> (Int, [Character]) {
     lastTransformed = transformed
 
     // Từ đang hiện đúng chuỗi phím thô của một từ không phải tiếng Việt (khoá English).
@@ -146,8 +144,8 @@ struct WordBuffer {
       } else {
         stopProcessing = true
         stoppedByEnglishWord = true
-        wordState = .empty
-        for k in keys { wordState = wordState.push(k) }
+        // Cố ý `.default`, không phải `env.options` (giữ đúng hành vi cũ: `push(k)` không truyền options).
+        wordState = Self.rawState(for: keys, options: .default)
       }
       return finishPop(usesNFC: usesNFC)
     }
@@ -180,7 +178,7 @@ struct WordBuffer {
 
     // Replay-based pop: drop the last character of keys and replay from scratch
     let remainingKeys = Array(keys.dropLast())
-    reconstructState(for: remainingKeys, engine: engine)
+    reconstructState(for: remainingKeys, engine: engine, env: env)
     return finishPop(usesNFC: usesNFC)
   }
 
@@ -192,6 +190,61 @@ struct WordBuffer {
       return (0, [])
     }
     return (numBackspaces, diffChars)
+  }
+
+  // MARK: - Shared transitions (dùng chung cho `push` và `reconstructState`)
+
+  /// Khoá từ về chuỗi phím thô `raw` (recovery / khoá English).
+  /// - `englishWord`: đặt `stoppedByEnglishWord` (không bao giờ xoá cờ này).
+  /// - `char`: nếu có, nối phím vào `wordState` thô; `nil` khi `wordState` đã là kết quả engine.
+  /// - `rollback`: nếu có, ghi làm `lastValidSnapshot`; `nil` thì giữ nguyên snapshot cũ.
+  private mutating func lockToRaw(
+    _ raw: String,
+    englishWord: Bool,
+    pushing char: Character?,
+    rollback: Snapshot?,
+    options: EngineOptions
+  ) {
+    stopProcessing = true
+    if englishWord {
+      stoppedByEnglishWord = true
+    }
+    transformed = raw
+    if let char {
+      wordState = wordState.push(char, options: options)
+    }
+    if let rollback {
+      lastValidSnapshot = rollback
+    }
+  }
+
+  /// State thô: từng phím nối thẳng vào `TiengVietState`, không qua engine.
+  private static func rawState(for keys: [Character], options: EngineOptions) -> TiengVietState {
+    var state = TiengVietState.empty
+    for k in keys {
+      state = state.push(k, options: options)
+    }
+    return state
+  }
+
+  /// Gõ đúp huỷ dấu (`engine.shouldStopProcessing`): dừng xử lý, và nối phím thô
+  /// khi lần huỷ không làm chuỗi dài thêm (J2, xem `shouldAppendRawKey`).
+  private mutating func stopOnEngineCancel(
+    keyStr: String,
+    char: Character,
+    previousTransformed: String,
+    engine: TypingMethod,
+    options: EngineOptions
+  ) {
+    guard engine.shouldStopProcessing(keyStr: keyStr) else { return }
+    stopProcessing = true
+    if WordBuffer.shouldAppendRawKey(
+      newTransformed: transformed,
+      oldTransformed: previousTransformed
+    ) {
+      transformed.append(char)
+      wordState = wordState.push(char, options: options)
+    }
   }
 
   /// 1.9.7: anywhere-dd toggle trong recovery state (dùng chung cho `push` và `reconstructState`).
@@ -229,7 +282,11 @@ struct WordBuffer {
     return false
   }
 
-  mutating func reconstructState(for replayedKeys: [Character], engine: TypingMethod) {
+  // MARK: - Replay (Backspace)
+
+  /// Dựng lại state từ đầu cho `replayedKeys`. KHÔNG tương đương gọi `push` lần lượt:
+  /// không có nhánh `wasOnlyEnglishRestored` (từ đã khoá English chỉ nối phím thô).
+  mutating func reconstructState(for replayedKeys: [Character], engine: TypingMethod, env: TypingEnvironment) {
     keys = replayedKeys
 
     stopProcessing = false
@@ -243,7 +300,7 @@ struct WordBuffer {
       return
     }
 
-    let options = EngineOptions.currentFromDefaults
+    let options = env.options
     var currentKeys: [Character] = []
     var currentSnapshot: Snapshot? = nil
 
@@ -265,26 +322,15 @@ struct WordBuffer {
       let isPossibleToneCancel = wordState.dauThanh != .bang && TiengViet.TelexToneKeyChars.contains(k)
 
       // 1. Check instant restore English
-      if LexiconManager.shared.isInstantRestoreEnglish(keysStr), !isPossibleToneCancel,
-         !Self.toneKeyCompletesVietnameseWord(char: k, state: wordState, engine: engine, options: options) {
-        stopProcessing = true
-        stoppedByEnglishWord = true
-        transformed = keysStr
-        wordState = wordState.push(k, options: options)
-        if let snap = currentSnapshot {
-          lastValidSnapshot = snap
-        }
+      if env.isInstantRestoreEnglish(keysStr), !isPossibleToneCancel,
+         !Self.toneKeyCompletesVietnameseWord(char: k, state: wordState, engine: engine, env: env) {
+        lockToRaw(keysStr, englishWord: true, pushing: k, rollback: currentSnapshot, options: options)
         continue
       }
 
       // 2. Check impossible cluster
       if isImpossibleCluster(currentKeys, engine: engine, options: options) {
-        stopProcessing = true
-        transformed = keysStr
-        wordState = wordState.push(k, options: options)
-        if let snap = currentSnapshot {
-          lastValidSnapshot = snap
-        }
+        lockToRaw(keysStr, englishWord: false, pushing: k, rollback: currentSnapshot, options: options)
         continue
       }
 
@@ -301,38 +347,27 @@ struct WordBuffer {
       wordState = result.state
 
       if isPossibleToneCancel, wordState.dauThanh == .bang, currentKeys.count >= 4,
-         LexiconManager.shared.isInstantRestoreEnglish(keysStr) {
+         env.isInstantRestoreEnglish(keysStr) {
         applyToneCancelEnglishLock(fullKeys: currentKeys, lastChar: k, options: options)
         continue
       }
 
       if wordState.needsRecovery(options: options) {
-        stopProcessing = true
-        transformed = keysStr
-        if let snap = currentSnapshot {
-          lastValidSnapshot = snap
-        }
+        lockToRaw(keysStr, englishWord: false, pushing: nil, rollback: currentSnapshot, options: options)
       } else {
         transformed = wordState.transformed(options: options)
       }
 
-      if engine.shouldStopProcessing(keyStr: keysStr) {
-        stopProcessing = true
-        if WordBuffer.shouldAppendRawKey(
-          newTransformed: transformed,
-          oldTransformed: lastTransformedForStep
-        ) {
-          transformed.append(k)
-          wordState = wordState.push(k, options: options)
-        }
-      }
+      stopOnEngineCancel(
+        keyStr: keysStr, char: k, previousTransformed: lastTransformedForStep,
+        engine: engine, options: options)
     }
   }
 
   // MARK: - Push (New Character)
 
-  mutating func push(char: Character, engine: TypingMethod) {
-    let options = EngineOptions.currentFromDefaults
+  mutating func push(char: Character, engine: TypingMethod, env: TypingEnvironment) {
+    let options = env.options
     let snapshot = Snapshot(
       wordState: wordState,
       keys: keys,
@@ -340,6 +375,8 @@ struct WordBuffer {
       stopProcessing: stopProcessing,
       stoppedByEnglishWord: stoppedByEnglishWord
     )
+    // Rollback chỉ về một state chưa recovery.
+    let rollback: Snapshot? = snapshot.stopProcessing ? nil : snapshot
 
     keys.append(char)
     lastTransformed = transformed
@@ -358,8 +395,8 @@ struct WordBuffer {
       wordState = wordState.push(char, options: options)
       if !stopProcessing {
         stopProcessing = true
-        if !snapshot.stopProcessing {
-          lastValidSnapshot = snapshot
+        if let rollback {
+          lastValidSnapshot = rollback
         }
       }
       return
@@ -367,8 +404,9 @@ struct WordBuffer {
 
     var wasOnlyEnglishRestored = false
     let keysStr = String(keys).lowercased()
+    let hasDoubledTone = Telex.doubledToneSuffixes.contains(where: { keysStr.contains($0) })
     if stopProcessing && stoppedByEnglishWord {
-      if !Self.doubledTones.contains(where: { keysStr.contains($0) }) {
+      if !hasDoubledTone {
         wasOnlyEnglishRestored = true
       }
     }
@@ -398,74 +436,42 @@ struct WordBuffer {
       if replayValid && !wordState.needsRecovery(options: options) {
         transformed = wordState.transformed(options: options)
         lastValidSnapshot = nil
-        if engine.shouldStopProcessing(keyStr: String(keys)) {
-          stopProcessing = true
-          if WordBuffer.shouldAppendRawKey(
-            newTransformed: transformed,
-            oldTransformed: lastTransformed
-          ) {
-            transformed.append(char)
-            wordState = wordState.push(char, options: options)
-          }
-        }
+        stopOnEngineCancel(
+          keyStr: String(keys), char: char, previousTransformed: lastTransformed,
+          engine: engine, options: options)
         let lastKeyIsToneKey = keys.last.map { TiengViet.TelexToneKeyChars.contains($0) } ?? false
-        if LexiconManager.shared.isInstantRestoreEnglish(keysStr),
+        if env.isInstantRestoreEnglish(keysStr),
            !(lastKeyIsToneKey && wordState.dauThanh != .bang
              && transformed.count >= 2
-             && LexiconManager.shared.isVietnameseWord(transformed)) {
-          stopProcessing = true
-          transformed = String(keys)
-          if !snapshot.stopProcessing {
-            lastValidSnapshot = snapshot
-          }
+             && env.isVietnameseWord(transformed)) {
+          // Cố ý không đặt `stoppedByEnglishWord` (giữ hành vi cũ).
+          lockToRaw(String(keys), englishWord: false, pushing: nil, rollback: rollback, options: options)
         }
       } else {
-        stopProcessing = true
-        transformed = String(keys)
-        wordState = TiengVietState.empty
-        for k in keys { wordState = wordState.push(k, options: options) }
+        lockToRaw(String(keys), englishWord: false, pushing: nil, rollback: nil, options: options)
+        wordState = Self.rawState(for: keys, options: options)
       }
       return
     }
 
     let isPossibleToneCancel = wordState.dauThanh != .bang && TiengViet.TelexToneKeyChars.contains(char)
 
-    if Self.doubledTones.contains(where: { keysStr.contains($0) }),
-       LexiconManager.shared.isInstantRestoreEnglish(keysStr),
+    if hasDoubledTone,
+       env.isInstantRestoreEnglish(keysStr),
        !isPossibleToneCancel {
-      stopProcessing = true
-      stoppedByEnglishWord = true
-      transformed = String(keys)
-      wordState = wordState.push(char, options: options)
-
-      if !snapshot.stopProcessing {
-        lastValidSnapshot = snapshot
-      }
+      lockToRaw(String(keys), englishWord: true, pushing: char, rollback: rollback, options: options)
       return
     }
 
-    if LexiconManager.shared.isInstantRestoreEnglish(keysStr),
+    if env.isInstantRestoreEnglish(keysStr),
        !isPossibleToneCancel,
-       !Self.toneKeyCompletesVietnameseWord(char: char, state: wordState, engine: engine, options: options) {
-      stopProcessing = true
-      stoppedByEnglishWord = true
-      transformed = String(keys)
-      wordState = wordState.push(char, options: options)
-
-      if !snapshot.stopProcessing {
-        lastValidSnapshot = snapshot
-      }
+       !Self.toneKeyCompletesVietnameseWord(char: char, state: wordState, engine: engine, env: env) {
+      lockToRaw(String(keys), englishWord: true, pushing: char, rollback: rollback, options: options)
       return
     }
 
     if isImpossibleCluster(keys, engine: engine, options: options) {
-      stopProcessing = true
-      transformed = String(keys)
-      wordState = wordState.push(char, options: options)
-
-      if !snapshot.stopProcessing {
-        lastValidSnapshot = snapshot
-      }
+      lockToRaw(String(keys), englishWord: false, pushing: char, rollback: rollback, options: options)
       return
     }
 
@@ -473,33 +479,21 @@ struct WordBuffer {
     wordState = result.state
 
     if isPossibleToneCancel, wordState.dauThanh == .bang, keys.count >= 4,
-       LexiconManager.shared.isInstantRestoreEnglish(keysStr) {
+       env.isInstantRestoreEnglish(keysStr) {
       applyToneCancelEnglishLock(fullKeys: keys, lastChar: char, options: options)
       return
     }
 
     if wordState.needsRecovery(options: options) {
-      stopProcessing = true
-      transformed = String(keys)
-
-      if !snapshot.stopProcessing {
-        lastValidSnapshot = snapshot
-      }
+      lockToRaw(String(keys), englishWord: false, pushing: nil, rollback: rollback, options: options)
     } else {
       transformed = wordState.transformed(options: options)
       lastValidSnapshot = nil
     }
 
-    if engine.shouldStopProcessing(keyStr: String(keys)) {
-      stopProcessing = true
-      if WordBuffer.shouldAppendRawKey(
-        newTransformed: transformed,
-        oldTransformed: lastTransformed
-      ) {
-        transformed.append(char)
-        wordState = wordState.push(char, options: options)
-      }
-    }
+    stopOnEngineCancel(
+      keyStr: String(keys), char: char, previousTransformed: lastTransformed,
+      engine: engine, options: options)
   }
 
   /// 2.0.2 (J2): quyết định có append raw key vào `transformed` không sau khi
@@ -514,27 +508,22 @@ struct WordBuffer {
   mutating func applyToneCancelEnglishLock(
     fullKeys: [Character],
     lastChar: Character,
-    options: EngineOptions = .currentFromDefaults
+    options: EngineOptions
   ) {
-    stopProcessing = true
-    stoppedByEnglishWord = true
-    transformed = String(fullKeys)
-    wordState = wordState.push(lastChar, options: options)
-    lastValidSnapshot = Self.rawEnglishPrefixSnapshot(fullKeys: fullKeys, options: options)
+    lockToRaw(
+      String(fullKeys), englishWord: true, pushing: lastChar,
+      rollback: Self.rawEnglishPrefixSnapshot(fullKeys: fullKeys, options: options),
+      options: options)
   }
 
   /// Raw-keys prefix snapshot cho single-step rollback sau tone-cancel EN lock.
   static func rawEnglishPrefixSnapshot(
     fullKeys: [Character],
-    options: EngineOptions = .currentFromDefaults
+    options: EngineOptions
   ) -> Snapshot {
     let prefixKeys = Array(fullKeys.dropLast())
-    var prefixState = TiengVietState.empty
-    for k in prefixKeys {
-      prefixState = prefixState.push(k, options: options)
-    }
     return Snapshot(
-      wordState: prefixState,
+      wordState: rawState(for: prefixKeys, options: options),
       keys: prefixKeys,
       transformed: String(prefixKeys),
       stopProcessing: true,
@@ -546,12 +535,12 @@ struct WordBuffer {
     char: Character,
     state: TiengVietState,
     engine: TypingMethod,
-    options: EngineOptions = .currentFromDefaults
+    env: TypingEnvironment
   ) -> Bool {
     guard TiengViet.TelexToneKeyChars.contains(char) else { return false }
-    let result = engine.push(char: char, state: state, options: options)
-    guard !result.state.needsRecovery(options: options) else { return false }
-    let word = result.state.transformed(options: options)
-    return word.count >= 2 && LexiconManager.shared.isVietnameseWord(word)
+    let result = engine.push(char: char, state: state, options: env.options)
+    guard !result.state.needsRecovery(options: env.options) else { return false }
+    let word = result.state.transformed(options: env.options)
+    return word.count >= 2 && env.isVietnameseWord(word)
   }
 }

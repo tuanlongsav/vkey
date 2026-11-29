@@ -126,19 +126,38 @@ struct TiengVietState {
 
 extension TiengVietState {
 
+  /// Sao chép state; tham số `nil` = giữ giá trị hiện tại. `cachedThanhPhan` luôn phải truyền rõ
+  /// (`_cachedThanhPhan` cũ hoặc kết quả parse mới).
+  private func copy(
+    chuKhongDau: [Character]? = nil,
+    dauThanh: DauThanh? = nil,
+    dauMu: DauMu? = nil,
+    gachD: Bool? = nil,
+    daGoPhimDauThanh: Bool? = nil,
+    viTriGoDauThanh: Int? = nil,
+    nguyenAmTuSinhTuW: Bool? = nil,
+    cachedThanhPhan: ThanhPhanTieng?
+  ) -> TiengVietState {
+    TiengVietState(
+      chuKhongDau: chuKhongDau ?? self.chuKhongDau,
+      dauThanh: dauThanh ?? self.dauThanh,
+      dauMu: dauMu ?? self.dauMu,
+      gachD: gachD ?? self.gachD,
+      daGoPhimDauThanh: daGoPhimDauThanh ?? self.daGoPhimDauThanh,
+      viTriGoDauThanh: viTriGoDauThanh ?? self.viTriGoDauThanh,
+      nguyenAmTuSinhTuW: nguyenAmTuSinhTuW ?? self.nguyenAmTuSinhTuW,
+      cachedThanhPhan: cachedThanhPhan
+    )
+  }
+
   func push(
     _ letter: Character,
     tuSinhTuW: Bool = false,
     options: EngineOptions = .default
   ) -> TiengVietState {
     let newChuKhongDau = chuKhongDau + [letter]
-    return TiengVietState(
+    return copy(
       chuKhongDau: newChuKhongDau,
-      dauThanh: dauThanh,
-      dauMu: dauMu,
-      gachD: gachD,
-      daGoPhimDauThanh: daGoPhimDauThanh,
-      viTriGoDauThanh: viTriGoDauThanh,
       nguyenAmTuSinhTuW: tuSinhTuW,
       cachedThanhPhan: TiengVietParser.parse(
         newChuKhongDau,
@@ -170,11 +189,10 @@ extension TiengVietState {
       newViTriGoDauThanh = -1
     }
 
-    return TiengVietState(
+    return copy(
       chuKhongDau: newChuKhongDau,
       dauThanh: newDauThanh,
       dauMu: newDauMu,
-      gachD: gachD,
       daGoPhimDauThanh: newDaGoPhimDauThanh,
       viTriGoDauThanh: newViTriGoDauThanh,
       nguyenAmTuSinhTuW: false,
@@ -183,42 +201,20 @@ extension TiengVietState {
   }
 
   func withTone(_ tone: DauThanh) -> TiengVietState {
-    TiengVietState(
-      chuKhongDau: chuKhongDau,
+    copy(
       dauThanh: dauThanh == tone ? .bang : tone,
-      dauMu: dauMu,
-      gachD: gachD,
       daGoPhimDauThanh: true,
       viTriGoDauThanh: chuKhongDau.count,
-      nguyenAmTuSinhTuW: nguyenAmTuSinhTuW,
       cachedThanhPhan: _cachedThanhPhan
     )
   }
 
   func withMu(_ mu: DauMu) -> TiengVietState {
-    TiengVietState(
-      chuKhongDau: chuKhongDau,
-      dauThanh: dauThanh,
-      dauMu: dauMu == mu ? .khongMu : mu,
-      gachD: gachD,
-      daGoPhimDauThanh: daGoPhimDauThanh,
-      viTriGoDauThanh: viTriGoDauThanh,
-      nguyenAmTuSinhTuW: nguyenAmTuSinhTuW,
-      cachedThanhPhan: _cachedThanhPhan
-    )
+    copy(dauMu: dauMu == mu ? .khongMu : mu, cachedThanhPhan: _cachedThanhPhan)
   }
 
   func withGachD() -> TiengVietState {
-    TiengVietState(
-      chuKhongDau: chuKhongDau,
-      dauThanh: dauThanh,
-      dauMu: dauMu,
-      gachD: !gachD,
-      daGoPhimDauThanh: daGoPhimDauThanh,
-      viTriGoDauThanh: viTriGoDauThanh,
-      nguyenAmTuSinhTuW: nguyenAmTuSinhTuW,
-      cachedThanhPhan: _cachedThanhPhan
-    )
+    copy(gachD: !gachD, cachedThanhPhan: _cachedThanhPhan)
   }
 
   /// Late D toggle: cho phép gõ phím gạch-d ("d" Telex / "9" VNI) ở cuối từ (`dinjhd` → `định`).

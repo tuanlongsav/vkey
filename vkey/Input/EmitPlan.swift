@@ -73,6 +73,6 @@ extension InputProcessor {
   /// Pop THEO KẾ HOẠCH — trục dùng để replay/đếm bên trong `WordBuffer.pop`
   /// là chính trục sẽ phát ra. Đây là cầu nối duy nhất giữa `WordBuffer` và `EmitPlan`.
   func pop(plan: EmitPlan) -> EmitPlan.Replacement {
-    plan.replacement(counted: wordBuffer.pop(engine: engine, usesNFC: plan.usesNFC))
+    plan.replacement(counted: pop(usesNFC: plan.usesNFC))
   }
 }

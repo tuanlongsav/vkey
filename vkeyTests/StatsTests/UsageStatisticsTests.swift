@@ -69,13 +69,13 @@ final class UsageStatisticsTests: XCTestCase {
   }
 
   // The "weekly feedback" tests below exercise the pure-function core of the
-  // promotion logic (`UsageStatistics.computePromotion(...)`) rather than the
+  // promotion logic (`PersonalDictMiner.computePromotion(...)`) rather than the
   // instance method that touches global `Defaults`. The instance method is
   // a thin wrapper around the pure function — running the pure function
   // gives us deterministic results regardless of XCTest parallelization.
 
   func test_computePromotion_englishAboveThreshold() {
-    let result = UsageStatistics.computePromotion(
+    let result = PersonalDictMiner.computePromotion(
       enRestoreStreak: ["deploy": 5, "hello": 5],
       vnKeepStreak: [:],
       existingAllow: [], existingKeep: [], existingDeny: []
@@ -85,7 +85,7 @@ final class UsageStatisticsTests: XCTestCase {
   }
 
   func test_computePromotion_vietnameseAboveThreshold() {
-    let result = UsageStatistics.computePromotion(
+    let result = PersonalDictMiner.computePromotion(
       enRestoreStreak: [:],
       vnKeepStreak: ["việt": 5, "không": 7, "alphaonly": 6],
       existingAllow: [], existingKeep: [], existingDeny: []
@@ -95,7 +95,7 @@ final class UsageStatisticsTests: XCTestCase {
   }
 
   func test_computePromotion_belowThresholdSkipped() {
-    let result = UsageStatistics.computePromotion(
+    let result = PersonalDictMiner.computePromotion(
       enRestoreStreak: ["deploy": 3],
       vnKeepStreak: ["việt": 4],
       existingAllow: [], existingKeep: [], existingDeny: [],
@@ -106,7 +106,7 @@ final class UsageStatisticsTests: XCTestCase {
   }
 
   func test_computePromotion_existingEntriesSkipped() {
-    let result = UsageStatistics.computePromotion(
+    let result = PersonalDictMiner.computePromotion(
       enRestoreStreak: ["deploy": 5, "release": 5],
       vnKeepStreak: ["việt": 5, "không": 5],
       existingAllow: ["deploy"],
@@ -118,7 +118,7 @@ final class UsageStatisticsTests: XCTestCase {
   }
 
   func test_computePromotion_denyTrumpsEverything() {
-    let result = UsageStatistics.computePromotion(
+    let result = PersonalDictMiner.computePromotion(
       enRestoreStreak: ["deploy": 99],
       vnKeepStreak: ["việt": 99],
       existingAllow: [],
@@ -139,7 +139,7 @@ final class UsageStatisticsTests: XCTestCase {
       streak["alpha\(c)"] = 5
     }
     XCTAssertEqual(streak.count, 20)
-    let result = UsageStatistics.computePromotion(
+    let result = PersonalDictMiner.computePromotion(
       enRestoreStreak: streak, vnKeepStreak: [:],
       existingAllow: [], existingKeep: [], existingDeny: [],
       maxBatch: 5
@@ -214,12 +214,12 @@ final class UsageStatisticsTests: XCTestCase {
   }
 
   func testOnlyIsoWeekIdsAreAcceptedAsStatsFileNames() {
-    XCTAssertTrue(UsageStatistics.isValidWeekId("2026-W21"))
-    XCTAssertTrue(UsageStatistics.isValidWeekId("2026-W01"))
-    XCTAssertFalse(UsageStatistics.isValidWeekId(""))
-    XCTAssertFalse(UsageStatistics.isValidWeekId("../../../Library/x"))
-    XCTAssertFalse(UsageStatistics.isValidWeekId("2026-W21/../../x"))
-    XCTAssertFalse(UsageStatistics.isValidWeekId("2026-W21\n"))
+    XCTAssertTrue(WeekBucket.isValidWeekId("2026-W21"))
+    XCTAssertTrue(WeekBucket.isValidWeekId("2026-W01"))
+    XCTAssertFalse(WeekBucket.isValidWeekId(""))
+    XCTAssertFalse(WeekBucket.isValidWeekId("../../../Library/x"))
+    XCTAssertFalse(WeekBucket.isValidWeekId("2026-W21/../../x"))
+    XCTAssertFalse(WeekBucket.isValidWeekId("2026-W21\n"))
   }
 }
 

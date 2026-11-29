@@ -47,44 +47,8 @@ final class UsageStatistics {
 
   // MARK: - Static Utilities
 
-  static func excludeFromBackup(_ url: URL) {
-    StatsStore.excludeFromBackup(url)
-  }
-
-  static func isValidWeekId(_ weekId: String) -> Bool {
-    WeekBucket.isValidWeekId(weekId)
-  }
-
   static func isSecureInputActive() -> Bool {
     IsSecureEventInputEnabled()
-  }
-
-  static func isMeaningfulVietnamesePhrase(_ words: [String]) -> Bool {
-    PhraseTracker.isMeaningfulVietnamesePhrase(words)
-  }
-
-  static func smartSwitchSuggestion(vn: Int, en: Int, days: Int) -> AppSmartSwitchState? {
-    SmartSwitchLearner.suggestion(vn: vn, en: en, days: days)
-  }
-
-  static func computePromotion(
-    enRestoreStreak: [String: Int],
-    vnKeepStreak: [String: Int],
-    existingAllow: Set<String>,
-    existingKeep: Set<String>,
-    existingDeny: Set<String>,
-    threshold: Int = 5,
-    maxBatch: Int = 10
-  ) -> PromotionResult {
-    PersonalDictMiner.computePromotion(
-      enRestoreStreak: enRestoreStreak,
-      vnKeepStreak: vnKeepStreak,
-      existingAllow: existingAllow,
-      existingKeep: existingKeep,
-      existingDeny: existingDeny,
-      threshold: threshold,
-      maxBatch: maxBatch
-    )
   }
 
   /// Lọc từ "sạch" để hiển thị trong bảng Top words.

@@ -87,6 +87,14 @@ vkey follows a layered architecture that separates platform-specific macOS integ
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
+**Boundaries.** `Engine/` and `Input/` are pure Foundation (no `AppKit`, no
+`Defaults`, no `LexiconManager.shared`). Everything they need from the outside
+world arrives as a value: `EngineOptions`, and for `WordBuffer` a
+`TypingEnvironment` (`Input/TypingEnvironment.swift` — options plus the two
+dictionary questions). `App/InputSettingsBridge.swift` is the one place that
+reads `Defaults` / `LexiconManager` and builds those values;
+`InputProcessor` makes one `TypingEnvironment` per event.
+
 ---
 
 ## Platform Layer
@@ -125,11 +133,22 @@ if CGSIsSecureEventInputSet() {
 }
 ```
 
+`EventHook` only owns the tap and the callback. The decisions it consults live
+in small collaborators next to it:
+
+| File | Role |
+|---|---|
+| `SecureInputMonitor.swift` | who holds Secure Input, whether it is a background holder, whether to warn or stand aside for a password prompt |
+| `RemoteInputPolicy.swift` | Screen Sharing / remote-desktop stand-aside, user-vs-synthetic input source, pre-composed remote text |
+| `ModifierHotkeyTracker.swift` | modifier-only hotkeys (arm on press, fire on release if no key was used) |
+| `AppCompatibilityRegistry.swift` | per-app sending strategy, NFC/NFD classification, terminals, browsers, overlays, remote viewers, `canonicalAppBundle` |
+| `AXDirectInjector.swift` | Accessibility direct value replacement (Spotlight, omnibox) |
+
 ### EventSimulator.swift
 
 **Purpose**: Simulates keyboard input to replace typed text with Vietnamese characters.
 
-**Core Algorithm - calcKeyStrokes**:
+**Core Algorithm - `TextDiff.calcKeyStrokes`** (`Input/TextDiff.swift`):
 
 ```swift
 static func calcKeyStrokes(from prevStr: String, to currentStr: String) -> (Int, [Character])
@@ -192,17 +211,6 @@ live selection that synthetic backspaces would eat.
 
 **Autocomplete Fix**: Some apps (Safari, Chrome) auto-select suggested text. When replacing text, an extra backspace is needed to clear the selection first.
 
-### FileMonitor.swift
-
-**Purpose**: Watches files for changes using GCD dispatch sources.
-
-Uses `DispatchSource.makeFileSystemObjectSource` with `.extend` event mask to
-monitor file appends. This is a **production** path, not a debug aid:
-`AppState.registerSwitchFileMonitor()` watches a file under `/tmp` so an
-external process can signal a Smart Switch change into the running app. If the
-monitor fails to initialise, that signalling channel is the only thing lost —
-`AppState` logs it and carries on.
-
 ### The rest of Platform/
 
 Not on the keystroke hot path, but part of the same layer:
@@ -210,12 +218,10 @@ Not on the keystroke hot path, but part of the same layer:
 | File | Role |
 |---|---|
 | `ToggleHUDWindow.swift` | the VI/EN capsule in the middle of the screen |
-| `PredictionHUDWindow.swift` | the `→ cụm · Tab` suggestion pill near the caret |
 | `NoticeHUDWindow.swift` | transient notices (e.g. the amber clipboard warning) |
-| `ClipboardHistoryService.swift` | clipboard history behind ⇧⌘V — **off by default** |
-| `TextConversionService.swift` | Text Tools (⌃⇧) case/diacritic conversions |
 | `InputSourceMonitor.swift` | auto-disable when the user switches to another IME |
-| `WindowTitleRuleEngine.swift` | per-window-title overrides; the app's only `NSRegularExpression` user |
+| `FloatingHUDPanel.swift` | shared borderless floating panel behind the HUDs |
+| `FocusContextTracker.swift` | coalesced focus tracking (bundle id + `FieldKind`) |
 
 ---
 
@@ -475,7 +481,7 @@ Step 5: 's' pressed (Telex tone mark)
 ```
 
 > Getting `việt` needs the circumflex and the nặng tone spelled out —
-> `vieejt`. See the round-trip assertion in `vkeyTests.swift`:
+> `vieejt`. See the round-trip assertion in `vkeyTests/Helpers/TypingTestHarness.swift`:
 > `transform_text_telex(for: "toi yeeu vieejt nam") == "toi yêu việt nam"`.
 
 ---
@@ -487,7 +493,7 @@ Step 5: 's' pressed (Telex tone mark)
 Instead of replacing the entire word on each keystroke, vkey calculates the minimal diff:
 
 ```swift
-let (numBackspaces, diffChars) = EventSimulator.calcKeyStrokes(
+let (numBackspaces, diffChars) = TextDiff.calcKeyStrokes(
     from: lastTransformed,  // "viet"
     to: transformed         // "viét"
 )
@@ -547,9 +553,7 @@ public func pop() {
 
 `shouldStopProcessing` runs on every keystroke, so it is deliberately built
 from `hasSuffix` / `contains` on a short string — no `NSRegularExpression`,
-not even a pre-compiled one. The only `NSRegularExpression` in the app is in
-`Platform/WindowTitleRuleEngine.swift`, which runs on window-title changes,
-not on keystrokes.
+not even a pre-compiled one. The app has no `NSRegularExpression` user at all.
 
 ### 2. Longest-Match-First Ordering
 
@@ -567,7 +571,7 @@ static let PhuAmGhep: [String] = [
 ### 3. Per-App Sending Strategy
 
 Apps do not differ by "how long to wait" but by *how the replacement is sent*.
-`EventSimulator.appStrategies` maps a bundle-id prefix to a strategy; first
+`AppCompatibilityRegistry.appStrategies` maps a bundle-id prefix to a strategy; first
 match wins, and anything unlisted uses the default batch strategy.
 
 ```swift
@@ -657,24 +661,22 @@ extending the engine.
 | 1 | **Capture**   | Intercept `CGEvent` via CGEventTap; map keycode→char        | `Platform/EventHook.swift`, `KeyLayout/Keys.swift` |
 | 2 | **Normalize** | Decode shift/option/cmd; classify as Text vs TaskKey; route Macro/Punctuation/Whitespace; 2.0 (A5) auto-capitalize entry, 2.0 (B2) input-source gate | `App/InputProcessor.swift` (`handleEvent`, `handleTextChar`, `handleTaskKey`) |
 | 3 | **Parse**     | Split keys into `phuAmDau` / `nguyenAm` / `phuAmCuoi`       | `Engine/TiengVietParser.swift` |
-| 4 | **Validate**  | Check Vowel Inclusion Pairs against the syllable set (7.184 nhúng, 8.928 sau khi nhận gói cập nhật); accept/reject; 2.0 (A6) Free Mark bypasses this stage | `Engine/TiengVietValidator.swift` |
+| 4 | **Validate**  | Check Vowel Inclusion Pairs against the syllable set (7.184 nhúng, 8.928 sau khi nhận gói cập nhật); accept/reject; Free Mark does not skip this stage; with it on, a single syllable is checked only against the tone-input rule (`viPhamThanhNhap`) | `Engine/TiengVietValidator.swift` |
 | 5 | **Transform** | Apply tone marks, diacriticals (kiểu cũ/mới in B3)          | `Engine/TiengVietTransformer.swift`, `Telex.swift`, `VNI.swift` |
-| 6 | **Commit / Learn** | Spell decision, English-restore, macro expand; stats tracking, n-gram learning; emit replacement events | `App/InputProcessor.swift` (`applySpellDecisionOnCommit`), `Input/SpellDecisionEngine.swift`, `Lexicon/`, `Stats/`, `Input/PredictionEngine.swift` |
+| 6 | **Commit / Learn** | Spell decision, English-restore, macro expand; stats tracking; emit replacement events | `App/InputProcessor.swift` (`applySpellDecisionOnCommit`), `Input/SpellDecisionEngine.swift`, `Lexicon/`, `Stats/` |
 | 7 | **Recover**   | If validate fails or English word matched, fall back to raw input; manage snapshot stack for Esc rollback | `App/InputProcessor.swift` (`WordBuffer.pop`, snapshots) |
 
 **Invariants:**
 - Stages 1–2 are platform-coupled (AppKit / CGEvent), 3–5 are pure functions of state, 6–7 are I/O + side effects.
 - Stage 5 always produces a `TiengVietState` (never throws); invalid syllables set `needsRecovery=true` which routes the next push to stage 7.
-- `Defaults` reads happen only in stages 2 and 6 — pure stages don't touch UserDefaults so they remain side-effect free and testable in isolation.
+- `Defaults` / `LexiconManager` reads happen only in `App/` (stages 2 and 6). `App/InputSettingsBridge.swift` turns them into pure values — `TypingEnvironment` (engine options + the two dictionary questions), `SpellDecisionConfig`, the macro source — and `InputProcessor` builds one `TypingEnvironment` per event and passes it into `WordBuffer.push/pop/reconstructState`. `Input/` and `Engine/` never read UserDefaults, so they stay side-effect free and testable in isolation.
 
 **Where each concern lives** (all shipped unless noted):
 - **Race hardening**: the bug class sits in stage 1 (CGEventTap re-entry) and stage 6 (event injection ordering). Re-entry guards in `EventHook.swift`, ordering hardening in `EventSimulator.swift`.
-- **Window Title Rules**: the rule evaluator hooks between stages 2 and 3 — it can short-circuit the pipeline (skip stages 3–6, pass raw through).
-- **Prediction**: presentation only — reads stage 6 output. Top-1 candidate only; the multi-candidate `1/2/3` UI was removed because digits collide with typing numbers.
 - **Rust core**: never started. Stages 3–5 are pure functions of state, so they would be the natural first targets if it ever is; stages 1–2 and 6–7 need AppKit and I/O and would stay in Swift.
 
 **App-switch handling** (v4.22): stage 1 resolves the focused bundle id through
-`InputProcessor.canonicalAppBundle` before treating it as an app switch — an
+`AppCompatibilityRegistry.canonicalAppBundle` before treating it as an app switch — an
 app's own helper process (`com.apple.appkit.xpc.openAndSavePanelService`, a
 `<bundle>.<suffix>` child) reports as a different app, and on a sandboxed Save
 dialog macOS alternates between the two *per keystroke*. `EventHook.setEnabled`

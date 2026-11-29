@@ -41,7 +41,7 @@ final class EngineRegressionTests: SpellResetTestCase {
   }
 
   func testOldStylePlacement() throws {
-    try withTonePlacement(false) {
+    withTonePlacement(false) {
       XCTAssertEqual(transform_text_telex(for: "hoaf"), "hòa")
       XCTAssertEqual(transform_text_telex(for: "thuyr"), "thủy")
       XCTAssertEqual(transform_text_telex(for: "khoer"), "khỏe")
@@ -49,7 +49,7 @@ final class EngineRegressionTests: SpellResetTestCase {
   }
   
   func testNewStylePlacement() throws {
-    try withTonePlacement(true) {
+    withTonePlacement(true) {
       XCTAssertEqual(transform_text_telex(for: "hoaf"), "hoà")
       XCTAssertEqual(transform_text_telex(for: "thuyr"), "thuỷ")
       XCTAssertEqual(transform_text_telex(for: "khoer"), "khoẻ")
@@ -137,9 +137,9 @@ final class EngineRegressionTests: SpellResetTestCase {
   /// mọi app. Fix: input có ranh giới hoa/thường giữa từ (camelCase) vẫn recover
   /// về raw ngay cả khi Free Mark Mode bật.
   func testFreeMarkModeKeepsCamelCaseWords() throws {
-    let old = Defaults[.freeMarkModeEnabled]
+    let snapshot = DefaultsSnapshot(.freeMarkModeEnabled)
     Defaults[.freeMarkModeEnabled] = true
-    defer { Defaults[.freeMarkModeEnabled] = old }
+    defer { snapshot.restore() }
 
     // camelCase phải giữ nguyên (không bịa dấu) kể cả khi Free Mark Mode bật.
     XCTAssertEqual(transform_text_telex(for: "DaoTao"), "DaoTao")
@@ -160,9 +160,9 @@ final class EngineRegressionTests: SpellResetTestCase {
   /// Sau ". " (đầu câu), nếu user dời con trỏ (mũi tên/Esc/click/Cmd) rồi gõ chữ
   /// thường ở vị trí mới thì chữ đó KHÔNG được viết hoa nhầm ("sviet"→"Sviet").
   func testAutoCapitalizeClearedOnCaretJump() throws {
-    let old = Defaults[.autoCapitalizeEnabled]
+    let snapshot = DefaultsSnapshot(.autoCapitalizeEnabled)
     Defaults[.autoCapitalizeEnabled] = true
-    defer { Defaults[.autoCapitalizeEnabled] = old }
+    defer { snapshot.restore() }
     func key(_ p: InputProcessor, _ code: UInt16) {
       let ev = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: true)!
       _ = p.handleEvent(event: ev)
@@ -223,7 +223,7 @@ final class UpstreamRegressionTests: XCTestCase {
   func testSpaceKeepsHistoryForReedit() throws {
     var buffer = WordBuffer()
     let engine = Telex()
-    for c in "chaof" { buffer.push(char: c, engine: engine) }
+    for c in "chaof" { buffer.push(char: c, engine: engine, env: .current) }
     buffer.newWord(storePrevious: true)
     XCTAssertNotNil(buffer.previousWordState,
       "Space phải giữ history để Backspace re-edit từ vừa gõ")
@@ -232,7 +232,7 @@ final class UpstreamRegressionTests: XCTestCase {
   func testEnterClearsHistoryNoCrossBoundaryRestore() throws {
     var buffer = WordBuffer()
     let engine = Telex()
-    for c in "chaof" { buffer.push(char: c, engine: engine) }
+    for c in "chaof" { buffer.push(char: c, engine: engine, env: .current) }
     buffer.newWord(storePrevious: false)
     XCTAssertNil(buffer.previousWordState,
       "Enter phải xoá history — tránh Backspace khôi phục từ dòng trước (desync)")
@@ -250,17 +250,11 @@ final class UpstreamRegressionTests: XCTestCase {
 // được phép vỡ khi ai đó nới/siết lại luật.
 final class EngineFixesV423Tests: XCTestCase {
 
-  private var savedFreeMark = false
-  private var savedZWJF = true
-  private var savedAutoTypo = true
-  private var savedNewStyle = true
+  private var defaultsSnapshot = DefaultsSnapshot()
 
   override func setUp() {
     super.setUp()
-    savedFreeMark = Defaults[.freeMarkModeEnabled]
-    savedZWJF = Defaults[.allowedZWJF]
-    savedAutoTypo = Defaults[.autoTypoCorrection]
-    savedNewStyle = Defaults[.newStyleTonePlacement]
+    defaultsSnapshot = DefaultsSnapshot(.freeMarkModeEnabled, .allowedZWJF, .autoTypoCorrection, .newStyleTonePlacement)
     // Chốt cấu hình mặc định của app: mọi kỳ vọng dưới đây đo ở đúng cấu hình
     // này. Không dùng `Defaults.reset` vì tearDown phải trả lại giá trị CŨ.
     Defaults[.freeMarkModeEnabled] = false
@@ -270,10 +264,7 @@ final class EngineFixesV423Tests: XCTestCase {
   }
 
   override func tearDown() {
-    Defaults[.freeMarkModeEnabled] = savedFreeMark
-    Defaults[.allowedZWJF] = savedZWJF
-    Defaults[.autoTypoCorrection] = savedAutoTypo
-    Defaults[.newStyleTonePlacement] = savedNewStyle
+    defaultsSnapshot.restore()
     super.tearDown()
   }
 
@@ -475,9 +466,9 @@ final class EngineFixesV423Tests: XCTestCase {
   /// kết bằng phụ âm tắc chỉ nhận sắc/nặng) là tuyệt đối, giữ lại nó không làm
   /// mất ca Free Mark hợp lệ nào.
   func testE9_FreeMarkStillObeysCheckedToneRule() {
-    let saved = Defaults[.freeMarkModeEnabled]
+    let snapshot = DefaultsSnapshot(.freeMarkModeEnabled)
     Defaults[.freeMarkModeEnabled] = true
-    defer { Defaults[.freeMarkModeEnabled] = saved }
+    defer { snapshot.restore() }
 
     for word in ["art", "chart", "part", "soft", "hurt", "text", "exit", "merit"] {
       XCTAssertEqual(telex(word), word,
@@ -614,17 +605,11 @@ final class EngineFixesV423Tests: XCTestCase {
 
 final class EngineRegressionFixesV424Tests: XCTestCase {
 
-  private var savedFreeMark = false
-  private var savedZWJF = true
-  private var savedAutoTypo = true
-  private var savedNewStyle = true
+  private var defaultsSnapshot = DefaultsSnapshot()
 
   override func setUp() {
     super.setUp()
-    savedFreeMark = Defaults[.freeMarkModeEnabled]
-    savedZWJF = Defaults[.allowedZWJF]
-    savedAutoTypo = Defaults[.autoTypoCorrection]
-    savedNewStyle = Defaults[.newStyleTonePlacement]
+    defaultsSnapshot = DefaultsSnapshot(.freeMarkModeEnabled, .allowedZWJF, .autoTypoCorrection, .newStyleTonePlacement)
     // Chốt cấu hình mặc định của app — mọi kỳ vọng dưới đây đo ở đúng cấu hình
     // này (và ở cùng cấu hình với `EngineFixesV423Tests`). Bộ test KHÔNG chạy
     // song song nên phải tự pin thay vì tin vào thứ tự lớp.
@@ -635,10 +620,7 @@ final class EngineRegressionFixesV424Tests: XCTestCase {
   }
 
   override func tearDown() {
-    Defaults[.freeMarkModeEnabled] = savedFreeMark
-    Defaults[.allowedZWJF] = savedZWJF
-    Defaults[.autoTypoCorrection] = savedAutoTypo
-    Defaults[.newStyleTonePlacement] = savedNewStyle
+    defaultsSnapshot.restore()
     super.tearDown()
   }
 
@@ -740,9 +722,9 @@ final class EngineRegressionFixesV424Tests: XCTestCase {
   /// đúng cái tài liệu mới hứa — và phải khoá CẢ HAI vế của chữ "gần như", vì
   /// hiểu lệch vế nào cũng dẫn tới một bản vá sai.
   func testR9_FreeMarkLoosensStructureButKeepsTheCheckedToneRule() {
-    let saved = Defaults[.freeMarkModeEnabled]
+    let snapshot = DefaultsSnapshot(.freeMarkModeEnabled)
     Defaults[.freeMarkModeEnabled] = true
-    defer { Defaults[.freeMarkModeEnabled] = saved }
+    defer { snapshot.restore() }
 
     // VẾ 1 — "gần như TOÀN BỘ": Free Mark VẪN nới cấu trúc vần. Đây là lý do
     // tồn tại của công tắc (tên riêng, tiếng dân tộc) và là chiều dễ bị siết
@@ -769,8 +751,8 @@ final class EngineRegressionFixesV424Tests: XCTestCase {
   ///   2. bật/tắt công tắc cho kết quả Y HỆT — tức E9 không lấy mất của Free
   ///      Mark âm tiết tiếng Việt nào, chỉ lấy mất tổ hợp bất khả.
   func testR9_FreeMarkCostIsRawKeysAndIdenticalWithSwitchOff() {
-    let saved = Defaults[.freeMarkModeEnabled]
-    defer { Defaults[.freeMarkModeEnabled] = saved }
+    let snapshot = DefaultsSnapshot(.freeMarkModeEnabled)
+    defer { snapshot.restore() }
     let words = ["hocr", "latf", "machx", "hopf", "bakr"]
 
     Defaults[.freeMarkModeEnabled] = false
@@ -846,7 +828,7 @@ final class EngineRegressionFixesV424Tests: XCTestCase {
   //     kết quả phụ thuộc tải máy — test nhấp nháy còn tệ hơn không có test.
   //
   // Phần CÒN khoá được nằm ở `AppSendingStrategyTests`: bảng
-  // `EventSimulator.getStrategy(for:)` phải tiếp tục trả `.stepByStep` cho
+  // `AppCompatibilityRegistry.getStrategy(for:)` phải tiếp tục trả `.stepByStep` cho
   // Dock/Terminal/Telegram/Zalo/Slack… ⚠️ Ranh giới dễ đọc nhầm: bảng đó là chiến
   // lược MẶC ĐỊNH theo app, còn `effectiveTypingStrategy` VẪN được phép hạ nó
   // xuống `.batch` ở ca diff 1 ký tự (đó chính là P5). Đừng đọc các test kia như

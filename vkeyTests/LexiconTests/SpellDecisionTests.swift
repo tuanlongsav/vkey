@@ -70,14 +70,8 @@ final class SpellDecisionEngineTests: SpellResetTestCase {
   }
 
   func testSpellDecisionRestoreEnglishWhenInvalidVietnamese() throws {
-    let oldSpell = Defaults[.spellCheckEnabled]
-    let oldRestore = Defaults[.englishAutoRestoreEnabled]
-    let oldPolicy = Defaults[.restorePolicy]
-    defer {
-      Defaults[.spellCheckEnabled] = oldSpell
-      Defaults[.englishAutoRestoreEnabled] = oldRestore
-      Defaults[.restorePolicy] = oldPolicy
-    }
+    let snapshot = DefaultsSnapshot(.spellCheckEnabled, .englishAutoRestoreEnabled, .restorePolicy)
+    defer { snapshot.restore() }
     Defaults[.spellCheckEnabled] = true
     Defaults[.englishAutoRestoreEnabled] = true
     Defaults[.restorePolicy] = .vietnameseFirst
@@ -92,14 +86,8 @@ final class SpellDecisionEngineTests: SpellResetTestCase {
   /// "nuut"/"nứt"). Trước đây balanced chỉ check `extremelyCommonVietnameseWords`
   /// cherry-picked → các từ phổ biến có dấu nhưng không trong list bị restore raw.
   func testSpellDecisionBalancedKeepsVnDiacritic() throws {
-    let oldSpell = Defaults[.spellCheckEnabled]
-    let oldRestore = Defaults[.englishAutoRestoreEnabled]
-    let oldPolicy = Defaults[.restorePolicy]
-    defer {
-      Defaults[.spellCheckEnabled] = oldSpell
-      Defaults[.englishAutoRestoreEnabled] = oldRestore
-      Defaults[.restorePolicy] = oldPolicy
-    }
+    let snapshot = DefaultsSnapshot(.spellCheckEnabled, .englishAutoRestoreEnabled, .restorePolicy)
+    defer { snapshot.restore() }
     Defaults[.spellCheckEnabled] = true
     Defaults[.englishAutoRestoreEnabled] = true
     Defaults[.restorePolicy] = .balanced
@@ -118,14 +106,8 @@ final class SpellDecisionEngineTests: SpellResetTestCase {
   }
 
   func testSpellDecisionVietnameseFirstKeepsValidVietnamese() throws {
-    let oldSpell = Defaults[.spellCheckEnabled]
-    let oldRestore = Defaults[.englishAutoRestoreEnabled]
-    let oldPolicy = Defaults[.restorePolicy]
-    defer {
-      Defaults[.spellCheckEnabled] = oldSpell
-      Defaults[.englishAutoRestoreEnabled] = oldRestore
-      Defaults[.restorePolicy] = oldPolicy
-    }
+    let snapshot = DefaultsSnapshot(.spellCheckEnabled, .englishAutoRestoreEnabled, .restorePolicy)
+    defer { snapshot.restore() }
     Defaults[.spellCheckEnabled] = true
     Defaults[.englishAutoRestoreEnabled] = true
     Defaults[.restorePolicy] = .vietnameseFirst
@@ -136,12 +118,8 @@ final class SpellDecisionEngineTests: SpellResetTestCase {
   }
 
   func testSpellDecisionLegacyRestoreBackwardCompatibility() throws {
-    let oldSpell = Defaults[.spellCheckEnabled]
-    let oldRestore = Defaults[.englishAutoRestoreEnabled]
-    defer {
-      Defaults[.spellCheckEnabled] = oldSpell
-      Defaults[.englishAutoRestoreEnabled] = oldRestore
-    }
+    let snapshot = DefaultsSnapshot(.spellCheckEnabled, .englishAutoRestoreEnabled)
+    defer { snapshot.restore() }
     Defaults[.spellCheckEnabled] = true
     Defaults[.englishAutoRestoreEnabled] = true
 
@@ -158,14 +136,8 @@ final class SpellDecisionEngineTests: SpellResetTestCase {
   }
 
   func testSpellDecisionSuggestsWhenInvalidAndNotEnglish() throws {
-    let oldSpell = Defaults[.spellCheckEnabled]
-    let oldRestore = Defaults[.englishAutoRestoreEnabled]
-    let oldSuggestion = Defaults[.suggestionEnabled]
-    defer {
-      Defaults[.spellCheckEnabled] = oldSpell
-      Defaults[.englishAutoRestoreEnabled] = oldRestore
-      Defaults[.suggestionEnabled] = oldSuggestion
-    }
+    let snapshot = DefaultsSnapshot(.spellCheckEnabled, .englishAutoRestoreEnabled, .suggestionEnabled)
+    defer { snapshot.restore() }
     Defaults[.spellCheckEnabled] = true
     Defaults[.englishAutoRestoreEnabled] = true
     Defaults[.suggestionEnabled] = true
@@ -180,14 +152,8 @@ final class SpellDecisionEngineTests: SpellResetTestCase {
   }
 
   func testSpellDecisionDoesNotSuggestForValidSyllableNotInDictionary() throws {
-    let oldSpell = Defaults[.spellCheckEnabled]
-    let oldRestore = Defaults[.englishAutoRestoreEnabled]
-    let oldSuggestion = Defaults[.suggestionEnabled]
-    defer {
-      Defaults[.spellCheckEnabled] = oldSpell
-      Defaults[.englishAutoRestoreEnabled] = oldRestore
-      Defaults[.suggestionEnabled] = oldSuggestion
-    }
+    let snapshot = DefaultsSnapshot(.spellCheckEnabled, .englishAutoRestoreEnabled, .suggestionEnabled)
+    defer { snapshot.restore() }
     Defaults[.spellCheckEnabled] = true
     Defaults[.englishAutoRestoreEnabled] = true
     Defaults[.suggestionEnabled] = true
@@ -199,10 +165,8 @@ final class SpellDecisionEngineTests: SpellResetTestCase {
   }
 
   func testSpellDecisionPreservesDoubledToneMarks() throws {
-    let oldSpell = Defaults[.spellCheckEnabled]
-    defer {
-      Defaults[.spellCheckEnabled] = oldSpell
-    }
+    let snapshot = DefaultsSnapshot(.spellCheckEnabled)
+    defer { snapshot.restore() }
     Defaults[.spellCheckEnabled] = true
 
     let engine = SpellDecisionEngine.shared

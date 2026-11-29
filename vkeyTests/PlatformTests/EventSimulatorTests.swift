@@ -4,11 +4,11 @@ import Defaults
 
 final class EventSimulatorCoreTests: SpellResetTestCase {
   func testTelegramUsesStepByStep() throws {
-    guard case .stepByStep = EventSimulator.getStrategy(for: "ru.keepcoder.Telegram") else {
+    guard case .stepByStep = AppCompatibilityRegistry.getStrategy(for: "ru.keepcoder.Telegram") else {
       return XCTFail("Telegram phải dùng .stepByStep để tránh rớt chữ đầu ('gửi'→'ửi')")
     }
     // Đối chứng: app không khai báo vẫn fallback .hybrid (default).
-    guard case .hybrid = EventSimulator.getStrategy(for: "com.example.khongkhaibao") else {
+    guard case .hybrid = AppCompatibilityRegistry.getStrategy(for: "com.example.khongkhaibao") else {
       return XCTFail("App không khai báo phải fallback .hybrid")
     }
   }
@@ -17,23 +17,23 @@ final class EventSimulatorCoreTests: SpellResetTestCase {
   /// Khoá danh sách overlay dùng cho latch: eventTargetUnixProcessID dao động
   /// overlay↔app nền trên macOS 26 → phải nhận diện đúng overlay để ghim.
   func testIsOverlayBundle() throws {
-    XCTAssertTrue(EventSimulator.isOverlayBundle("com.apple.Spotlight"))
-    XCTAssertTrue(EventSimulator.isOverlayBundle("com.apple.dock"))
-    XCTAssertTrue(EventSimulator.isOverlayBundle("com.apple.systemuiserver"))
-    XCTAssertFalse(EventSimulator.isOverlayBundle("com.google.Chrome"))
-    XCTAssertFalse(EventSimulator.isOverlayBundle("ru.keepcoder.Telegram"))
-    XCTAssertFalse(EventSimulator.isOverlayBundle(""))
+    XCTAssertTrue(AppCompatibilityRegistry.isOverlayBundle("com.apple.Spotlight"))
+    XCTAssertTrue(AppCompatibilityRegistry.isOverlayBundle("com.apple.dock"))
+    XCTAssertTrue(AppCompatibilityRegistry.isOverlayBundle("com.apple.systemuiserver"))
+    XCTAssertFalse(AppCompatibilityRegistry.isOverlayBundle("com.google.Chrome"))
+    XCTAssertFalse(AppCompatibilityRegistry.isOverlayBundle("ru.keepcoder.Telegram"))
+    XCTAssertFalse(AppCompatibilityRegistry.isOverlayBundle(""))
   }
 
 
   func testSendingStrategyReadsPerAppTableWithHybridFallback() throws {
-    guard case .hybrid = EventSimulator.getStrategy(for: "") else {
+    guard case .hybrid = AppCompatibilityRegistry.getStrategy(for: "") else {
       return XCTFail("activeApp rỗng phải rơi về fallback .hybrid của getStrategy")
     }
-    guard case .hybrid = EventSimulator.getStrategy(for: "com.example.khongkhaibao") else {
+    guard case .hybrid = AppCompatibilityRegistry.getStrategy(for: "com.example.khongkhaibao") else {
       return XCTFail("App không khai báo phải fallback .hybrid")
     }
-    guard case .stepByStep = EventSimulator.getStrategy(for: "com.apple.Terminal") else {
+    guard case .stepByStep = AppCompatibilityRegistry.getStrategy(for: "com.apple.Terminal") else {
       return XCTFail("App có khai báo phải lấy đúng strategy trong bảng")
     }
   }
@@ -60,7 +60,7 @@ final class EventSimulatorCoreTests: SpellResetTestCase {
 final class AppSendingStrategyTests: XCTestCase {
 
   private func isStepByStep(_ bundleId: String) -> Bool {
-    if case .stepByStep = EventSimulator.getStrategy(for: bundleId) { return true }
+    if case .stepByStep = AppCompatibilityRegistry.getStrategy(for: bundleId) { return true }
     return false
   }
 
@@ -80,7 +80,7 @@ final class AppSendingStrategyTests: XCTestCase {
   }
 
   private func isAxDirect(_ bundleId: String) -> Bool {
-    if case .axDirect = EventSimulator.getStrategy(for: bundleId) { return true }
+    if case .axDirect = AppCompatibilityRegistry.getStrategy(for: bundleId) { return true }
     return false
   }
 
@@ -137,7 +137,7 @@ final class AppSendingStrategyTests: XCTestCase {
   func testMASWhatsAppStaysOnDefaultHybrid() throws {
     XCTAssertFalse(isStepByStep("net.whatsapp.WhatsApp"),
       "bản Catalyst/AppKit không cần stepByStep")
-    guard case .hybrid = EventSimulator.getStrategy(for: "net.whatsapp.WhatsApp") else {
+    guard case .hybrid = AppCompatibilityRegistry.getStrategy(for: "net.whatsapp.WhatsApp") else {
       return XCTFail("bản MAS phải rơi về .hybrid mặc định")
     }
   }
@@ -159,19 +159,19 @@ final class AXDeleteStartTests: XCTestCase {
   /// thật, phím sau chèn vào giữa. Field đã tự để caret đúng chỗ thì đừng đụng.
   func testCaretLeftAloneWhenFieldAlreadyPlacedIt() throws {
     // Vừa ghi "photon", Chrome tự điền "icat.com" và bôi đen phần đó.
-    XCTAssertFalse(EventSimulator.axShouldPlaceCaret(
+    XCTAssertFalse(AXDirectInjector.axShouldPlaceCaret(
       selectionAfterWrite: CFRange(location: 6, length: 8), targetCaret: 6, valueLength: 14))
     // Không có gợi ý, caret đã ở ngay sau chữ vừa ghi.
-    XCTAssertFalse(EventSimulator.axShouldPlaceCaret(
+    XCTAssertFalse(AXDirectInjector.axShouldPlaceCaret(
       selectionAfterWrite: CFRange(location: 6, length: 0), targetCaret: 6, valueLength: 6))
     // Sửa giữa chuỗi: field đẩy caret về cuối → vẫn phải đặt lại như trước.
-    XCTAssertTrue(EventSimulator.axShouldPlaceCaret(
+    XCTAssertTrue(AXDirectInjector.axShouldPlaceCaret(
       selectionAfterWrite: CFRange(location: 20, length: 0), targetCaret: 6, valueLength: 20))
     // Bôi đen không nằm ở cuối thì không phải gợi ý tự điền.
-    XCTAssertTrue(EventSimulator.axShouldPlaceCaret(
+    XCTAssertTrue(AXDirectInjector.axShouldPlaceCaret(
       selectionAfterWrite: CFRange(location: 6, length: 3), targetCaret: 6, valueLength: 14))
     // Không đọc được selection → đặt như trước.
-    XCTAssertTrue(EventSimulator.axShouldPlaceCaret(
+    XCTAssertTrue(AXDirectInjector.axShouldPlaceCaret(
       selectionAfterWrite: nil, targetCaret: 6, valueLength: 6))
   }
 
@@ -180,39 +180,39 @@ final class AXDeleteStartTests: XCTestCase {
   /// lại ghi CHỒNG lên chữ đã sửa ("photon" + gợi ý → "phototon…") rồi còn rơi
   /// xuống đường gửi phím giả.
   func testWriteLandedWhenFieldChangedEvenIfNotExact() throws {
-    XCTAssertTrue(EventSimulator.axWriteLanded(
+    XCTAssertTrue(AXDirectInjector.axWriteLanded(
       oldValue: "phôt", wanted: "photon", got: "photon", hadSuffixSelection: false))
-    XCTAssertTrue(EventSimulator.axWriteLanded(
+    XCTAssertTrue(AXDirectInjector.axWriteLanded(
       oldValue: "phôt", wanted: "photon", got: "photonicat.com", hadSuffixSelection: false))
     // So sánh sau chuẩn hoá: field trả NFD vẫn là khớp.
-    XCTAssertTrue(EventSimulator.axWriteLanded(
+    XCTAssertTrue(AXDirectInjector.axWriteLanded(
       oldValue: "phot", wanted: "ph\u{00F4}t", got: "pho\u{0302}t", hadSuffixSelection: false))
     // Field y nguyên → lần ghi chưa tới, thử lại mới an toàn.
-    XCTAssertFalse(EventSimulator.axWriteLanded(
+    XCTAssertFalse(AXDirectInjector.axWriteLanded(
       oldValue: "phôt", wanted: "photon", got: "phôt", hadSuffixSelection: false))
     // Luật cũ của Spotlight giữ nguyên: đuôi bôi đen sẵn, đọc lại còn đuôi.
-    XCTAssertTrue(EventSimulator.axWriteLanded(
+    XCTAssertTrue(AXDirectInjector.axWriteLanded(
       oldValue: "safari", wanted: "sa", got: "safari", hadSuffixSelection: true))
   }
 
   func testNFCSimple() throws {
     // "gõ" NFC: g(1) + õ(1) = length 2; xoá 1 → lùi về sau 'g'
     let s = "g\u{00F5}"
-    XCTAssertEqual(EventSimulator.axDeleteStart(s, caretUTF16: 2, backspaceCount: 1, usesNFC: true), 1)
-    XCTAssertEqual(EventSimulator.axDeleteStart(s, caretUTF16: 2, backspaceCount: 2, usesNFC: true), 0)
+    XCTAssertEqual(TextDiff.axDeleteStart(s, caretUTF16: 2, backspaceCount: 1, usesNFC: true), 1)
+    XCTAssertEqual(TextDiff.axDeleteStart(s, caretUTF16: 2, backspaceCount: 2, usesNFC: true), 0)
   }
 
   func testNFDCombiningMark() throws {
     // "gõ" NFD: g(1) + o(1) + ◌̃(1) = length 3; xoá 1 phải lùi NGUYÊN cụm o+◌̃ → 1
     let s = "go\u{0303}"
-    XCTAssertEqual(EventSimulator.axDeleteStart(s, caretUTF16: 3, backspaceCount: 1, usesNFC: true), 1)
-    XCTAssertEqual(EventSimulator.axDeleteStart(s, caretUTF16: 3, backspaceCount: 2, usesNFC: true), 0)
+    XCTAssertEqual(TextDiff.axDeleteStart(s, caretUTF16: 3, backspaceCount: 1, usesNFC: true), 1)
+    XCTAssertEqual(TextDiff.axDeleteStart(s, caretUTF16: 3, backspaceCount: 2, usesNFC: true), 0)
   }
 
   func testClampsAtZeroAndHandlesEmptyValue() throws {
-    XCTAssertEqual(EventSimulator.axDeleteStart("", caretUTF16: 0, backspaceCount: 3, usesNFC: true), 0)
-    XCTAssertEqual(EventSimulator.axDeleteStart("ab", caretUTF16: 2, backspaceCount: 99, usesNFC: true), 0)
-    XCTAssertEqual(EventSimulator.axDeleteStart("ab", caretUTF16: 2, backspaceCount: 99, usesNFC: false), 0)
+    XCTAssertEqual(TextDiff.axDeleteStart("", caretUTF16: 0, backspaceCount: 3, usesNFC: true), 0)
+    XCTAssertEqual(TextDiff.axDeleteStart("ab", caretUTF16: 2, backspaceCount: 99, usesNFC: true), 0)
+    XCTAssertEqual(TextDiff.axDeleteStart("ab", caretUTF16: 2, backspaceCount: 99, usesNFC: false), 0)
   }
 
   /// `usesNFC: false` phải lùi theo SCALAR, khớp số đếm của `calcKeyStrokesNFD`.
@@ -223,18 +223,18 @@ final class AXDeleteStartTests: XCTestCase {
     // "gõ" NFD: g(1) + o(1) + ◌̃(1) = length 3.
     let s = "go\u{0303}"
     XCTAssertEqual(
-      EventSimulator.axDeleteStart(s, caretUTF16: 3, backspaceCount: 1, usesNFC: false), 2,
+      TextDiff.axDeleteStart(s, caretUTF16: 3, backspaceCount: 1, usesNFC: false), 2,
       "1 scalar = chỉ dấu ◌̃, base 'o' còn lại")
     XCTAssertEqual(
-      EventSimulator.axDeleteStart(s, caretUTF16: 3, backspaceCount: 2, usesNFC: false), 1,
+      TextDiff.axDeleteStart(s, caretUTF16: 3, backspaceCount: 2, usesNFC: false), 1,
       "2 scalar = ◌̃ + o, giữ 'g'")
     XCTAssertEqual(
-      EventSimulator.axDeleteStart(s, caretUTF16: 3, backspaceCount: 3, usesNFC: false), 0)
+      TextDiff.axDeleteStart(s, caretUTF16: 3, backspaceCount: 3, usesNFC: false), 0)
 
     // Trục scalar khớp đúng số mà calcKeyStrokesNFD sinh ra cho cùng phép thay.
-    let (bs, _) = EventSimulator.calcKeyStrokes(from: "gõ", to: "gó", usesNFC: false)
+    let (bs, _) = TextDiff.calcKeyStrokes(from: "gõ", to: "gó", usesNFC: false)
     XCTAssertEqual(
-      EventSimulator.axDeleteStart(s, caretUTF16: 3, backspaceCount: bs, usesNFC: false),
+      TextDiff.axDeleteStart(s, caretUTF16: 3, backspaceCount: bs, usesNFC: false),
       1, "axDirect xoá đúng phần mà calcKeyStrokesNFD đã đếm")
   }
 
@@ -242,10 +242,10 @@ final class AXDeleteStartTests: XCTestCase {
   func testNFDScalarAxisKeepsSurrogatePairIntact() throws {
     let s = "a😀"  // 'a'(1) + emoji(2 UTF-16 unit) = length 3
     XCTAssertEqual(
-      EventSimulator.axDeleteStart(s, caretUTF16: 3, backspaceCount: 1, usesNFC: false), 1,
+      TextDiff.axDeleteStart(s, caretUTF16: 3, backspaceCount: 1, usesNFC: false), 1,
       "Lùi 1 scalar phải nuốt trọn surrogate pair")
     XCTAssertEqual(
-      EventSimulator.axDeleteStart(s, caretUTF16: 3, backspaceCount: 2, usesNFC: false), 0)
+      TextDiff.axDeleteStart(s, caretUTF16: 3, backspaceCount: 2, usesNFC: false), 0)
   }
 }
 
@@ -257,12 +257,12 @@ final class AppCompatV420Tests: XCTestCase {
   /// "com.warp.Warp" không khớp gì nên Warp âm thầm chạy đường batch mặc định.
   func testWarpBundleIdMatchesRealChannels() {
     for bundle in ["dev.warp.Warp-Stable", "dev.warp.Warp-Preview", "dev.warp.Warp"] {
-      guard case .stepByStep = EventSimulator.getStrategy(for: bundle) else {
+      guard case .stepByStep = AppCompatibilityRegistry.getStrategy(for: bundle) else {
         return XCTFail("\(bundle) phải dùng .stepByStep")
       }
     }
     // Bundle ID SAI cũ không được vô tình vẫn khớp.
-    guard case .hybrid = EventSimulator.getStrategy(for: "com.warp.Warp") else {
+    guard case .hybrid = AppCompatibilityRegistry.getStrategy(for: "com.warp.Warp") else {
       return XCTFail("bundle ID cũ (sai) không nên khớp entry nào")
     }
   }
@@ -270,7 +270,7 @@ final class AppCompatV420Tests: XCTestCase {
   /// Terminal bổ sung — đều là app dựng cây text riêng, cần gửi từng phím.
   func testAdditionalTerminalsUseStepByStep() {
     for bundle in ["com.github.wez.wezterm", "com.raphaelamorim.rio", "com.termius-dmg.mac"] {
-      guard case .stepByStep = EventSimulator.getStrategy(for: bundle) else {
+      guard case .stepByStep = AppCompatibilityRegistry.getStrategy(for: bundle) else {
         return XCTFail("\(bundle) phải dùng .stepByStep")
       }
     }
@@ -412,7 +412,7 @@ final class RemoteDesktopAndSendingModeTests: XCTestCase {
 
   func testStandsAsideInRemoteDesktopViewersUnlessUserAsksForVietnamese() throws {
     func aside(_ bundle: String?, _ state: AppSmartSwitchState? = nil) -> Bool {
-      EventHook.standsAsideForRemoteDesktop(frontmostBundle: bundle, userState: state)
+      RemoteInputPolicy.standsAsideForRemoteDesktop(frontmostBundle: bundle, userState: state)
     }
     XCTAssertTrue(aside("com.apple.ScreenSharing"))
     XCTAssertTrue(aside("com.apple.ScreenContinuity"), "iPhone Mirroring")
@@ -434,10 +434,10 @@ final class RemoteDesktopAndSendingModeTests: XCTestCase {
   func testStandAsideCheckDoesNotLookUpConfigForOrdinaryApps() throws {
     var lookups = 0
     func state() -> AppSmartSwitchState? { lookups += 1; return nil }
-    _ = EventHook.standsAsideForRemoteDesktop(frontmostBundle: "com.google.Chrome", userState: state())
-    _ = EventHook.standsAsideForRemoteDesktop(frontmostBundle: nil, userState: state())
+    _ = RemoteInputPolicy.standsAsideForRemoteDesktop(frontmostBundle: "com.google.Chrome", userState: state())
+    _ = RemoteInputPolicy.standsAsideForRemoteDesktop(frontmostBundle: nil, userState: state())
     XCTAssertEqual(lookups, 0)
-    _ = EventHook.standsAsideForRemoteDesktop(frontmostBundle: "com.apple.ScreenSharing", userState: state())
+    _ = RemoteInputPolicy.standsAsideForRemoteDesktop(frontmostBundle: "com.apple.ScreenSharing", userState: state())
     XCTAssertEqual(lookups, 1)
   }
 
@@ -454,7 +454,7 @@ final class RemoteDesktopAndSendingModeTests: XCTestCase {
 
   func testUserSendingModeOverridesTheBuiltInTable() throws {
     func resolved(_ bundle: String, _ mode: AppSendingMode?) -> String {
-      name(EventSimulator.resolveStrategy(for: bundle, userMode: mode))
+      name(AppCompatibilityRegistry.resolveStrategy(for: bundle, userMode: mode))
     }
     // Không chọn gì: bảng dựng sẵn.
     XCTAssertEqual(resolved("com.example.unknown", nil), "hybrid(800)")
@@ -476,7 +476,7 @@ final class RemoteDesktopAndSendingModeTests: XCTestCase {
   /// vô tác dụng. "Nhanh" và app không chọn gì giữ hành vi cũ.
   func testUserChosenPacingKeepsItsCushionOnSmallDiffs() throws {
     func keeps(_ bundle: String, _ mode: AppSendingMode?) -> Bool {
-      InputProcessor.keepsCushionOnSmallDiffs(bundleId: bundle, userMode: mode)
+      AppCompatibilityRegistry.keepsCushionOnSmallDiffs(bundleId: bundle, userMode: mode)
     }
     XCTAssertFalse(keeps("com.example.app", nil))
     XCTAssertTrue(keeps("com.htl.plume", nil), "ngoại lệ dựng sẵn giữ nguyên")
