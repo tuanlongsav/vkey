@@ -27,7 +27,7 @@ struct VKAppearanceSegment: View {
         let active = mode == opt.mode
         Button { mode = opt.mode } label: {
           Image(systemName: opt.icon)
-            .font(.system(size: 12, weight: .semibold))
+            .font(VK.Font.icon(12))
             .foregroundStyle(active ? Color.white : VK.Color.fgMuted)
             .frame(width: 26, height: 22)
             .background(
@@ -37,6 +37,8 @@ struct VKAppearanceSegment: View {
         }
         .buttonStyle(.plain)
         .help(opt.label)
+        .accessibilityLabel(opt.label)
+        .accessibilityAddTraits(active ? .isSelected : [])
       }
     }
   }

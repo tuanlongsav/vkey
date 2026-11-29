@@ -84,7 +84,7 @@ struct VKAppIdentityRow: View {
           .frame(width: 24, height: 24)
       } else {
         Image(systemName: "app.dashed")
-          .font(.system(size: 22))
+          .font(VK.Font.icon(22, .regular))
           .foregroundStyle(.tertiary)
           .frame(width: 24, height: 24)
       }
