@@ -24,8 +24,19 @@ enum SpellDecision: Equatable {
   case suggest([SuggestionCandidate])
   /// "Từ lạ": chữ có dấu, một âm tiết sạch, nhưng không phải âm tiết tiếng Việt thật.
   /// `suggestions`: âm tiết thật cách một bước phím (tối đa 3). Hành động tuỳ
-  /// `UnknownSyllablePolicy` — `InputProcessor` ánh xạ.
-  case unknownVietnamese(suggestions: [String])
+  /// `UnknownSyllablePolicy` — `InputProcessor` ánh xạ. `confident`: gợi ý đầu đủ chắc để
+  /// chế độ "Tự sửa" thay luôn (xếp hạng `TypoCorrector`).
+  case unknownVietnamese(suggestions: [String], confident: Bool = false)
+  /// Gõ thừa / lặp phím (`khoongg`, `thhanhf`): thay bằng âm tiết thật đã xếp hạng chắc chắn
+  /// (chữ thường; `InputProcessor` khớp hoa/thường).
+  case correctTypo(String)
+}
+
+/// Đầu vào cho tự sửa gõ thừa / lặp phím. Không truyền (`nil`) → `evaluate` không bao giờ
+/// trả `.correctTypo` (hành vi cũ). `correction` chỉ được gọi khi cần, có thể nhiều lần
+/// (bên gọi nên nhớ kết quả).
+struct TypoContext {
+  var correction: () -> TypoCorrector.Result
 }
 
 /// Dữ liệu ngoài cấu hình mà nhánh "Từ lạ" cần. Không truyền (`nil`) → `evaluate` không
@@ -37,6 +48,8 @@ struct UnknownSyllableContext {
   var firstLetterAutoCapitalized: Bool
   /// Gợi ý sửa (chỉ gọi khi thật sự trả `.unknownVietnamese`).
   var suggestions: () -> [String]
+  /// Gợi ý đầu của `suggestions` đủ chắc để tự thay (gọi sau `suggestions`).
+  var suggestionsAreConfident: () -> Bool = { false }
 }
 
 /// Pure configuration snapshot for `SpellDecisionEngine.evaluate(...)`.
@@ -48,6 +61,10 @@ struct SpellDecisionConfig: Equatable, Sendable {
   var suggestionEnabled: Bool = true
   /// Công tắc "Cho phép âm tiết ngoài từ điển" (khoá lưu `freeMarkModeEnabled`): bật thì không có từ lạ.
   var allowsOutOfDictionarySyllables: Bool = false
+  /// "Tự sửa lỗi gõ" (`autoTypoCorrection`): cổng của nhánh `.correctTypo`.
+  var autoTypoCorrection: Bool = true
+  /// "Tự áp gợi ý độ tin cậy cao" (`autoApplyHighConfidenceSuggestion`): tắt thì không tự thay.
+  var autoApplyTypoCorrection: Bool = true
   // Bản đọc từ cài đặt người dùng nằm ở `App/InputSettingsBridge.swift`.
 }
 
@@ -154,7 +171,8 @@ final class SpellDecisionEngine {
     transformed: String,
     needsRecovery: Bool,
     config cfg: SpellDecisionConfig,
-    unknownSyllable: UnknownSyllableContext? = nil
+    unknownSyllable: UnknownSyllableContext? = nil,
+    typo: TypoContext? = nil
   ) -> SpellDecision {
     guard cfg.spellCheckEnabled else { return .keepVietnamese }
     guard !rawInput.isEmpty, !transformed.isEmpty else { return .keepVietnamese }
@@ -170,14 +188,22 @@ final class SpellDecisionEngine {
       }
     }
 
-    // Consecutive doubled tone marks (ss/ff/rr/xx/jj) → keep raw.
+    // Consecutive doubled tone marks (ss/ff/rr/xx/jj) → keep raw (trừ khi bỏ phím lặp ra
+    // một âm tiết thật chắc chắn: `vieetjj` → "việt").
     if Telex.doubledToneSuffixes.contains(where: { rawToken.contains($0) }) {
+      if let fixed = typoDecision(rawInput: rawInput, transformed: transformed, config: cfg, context: typo) {
+        return fixed
+      }
       return .keepRaw
     }
 
     // Cancel residue from doubled repeat-mark keys (aa/oo/ee/ww/ddd), unless raw is a known EN word.
+    // Gõ thừa phím huỷ dấu (`khooong` → "khoong") → sửa về âm tiết thật nếu chắc chắn.
     if Self.isTelexCancelResidue(rawInput: rawInput, transformed: transformed),
        !isKnownEnglish(rawInput, config: cfg) {
+      if let fixed = typoDecision(rawInput: rawInput, transformed: transformed, config: cfg, context: typo) {
+        return fixed
+      }
       return .keepRaw
     }
 
@@ -197,6 +223,15 @@ final class SpellDecisionEngine {
     if cfg.englishAutoRestoreEnabled {
       if Self.hasVietnameseDiacritic(transformedToken),
          !isVietnameseWord, !rawIsEnglish {
+        // Hỏng do gõ thừa phím (cần recovery), hoặc chữ lạ sinh ra từ phím lặp (`cuaar` → "cuẩ"
+        // → "của"): sửa trước khi áp chính sách "Từ lạ".
+        // Bật "Cho phép âm tiết ngoài từ điển" thì âm tiết sạch (không cần recovery) được giữ.
+        if needsRecovery || !cfg.allowsOutOfDictionarySyllables,
+           let fixed = typoDecision(
+             rawInput: rawInput, transformed: transformed, config: cfg, context: typo,
+             requireRepeatedKey: !needsRecovery) {
+          return fixed
+        }
         return unknownSyllableDecision(
           transformed: transformed, needsRecovery: needsRecovery, config: cfg,
           context: unknownSyllable) ?? .keepVietnamese
@@ -205,6 +240,10 @@ final class SpellDecisionEngine {
       if !isVietnameseWord {
         if lexiconManager.isEnglishWord(transformed) {
           return .keepRaw
+        }
+        if !rawIsEnglish,
+           let fixed = typoDecision(rawInput: rawInput, transformed: transformed, config: cfg, context: typo) {
+          return fixed
         }
         if Self.isLikelyTelexCancellation(rawInput: rawInput, transformed: transformed) {
           return .keepRaw
@@ -237,10 +276,22 @@ final class SpellDecisionEngine {
         return .keepVietnamese
       }
       guard cfg.suggestionEnabled else { return .keepRaw }
+      if !rawIsEnglish,
+         let fixed = typoDecision(rawInput: rawInput, transformed: transformed, config: cfg, context: typo) {
+        return fixed
+      }
       let suggestions = suggestionService.suggest(word: transformed, locale: "vi_VN", limit: 5)
       return suggestions.isEmpty ? .keepRaw : .suggest(suggestions)
     }
 
+    if !cfg.englishAutoRestoreEnabled, !isVietnameseWord, !cfg.allowsOutOfDictionarySyllables,
+       Self.hasVietnameseDiacritic(transformedToken),
+       let fixed = typoDecision(
+         rawInput: rawInput, transformed: transformed, config: cfg, context: typo,
+         requireRepeatedKey: true)
+    {
+      return fixed
+    }
     if !cfg.englishAutoRestoreEnabled, !isVietnameseWord,
        Self.hasVietnameseDiacritic(transformedToken),
        let unknown = unknownSyllableDecision(
@@ -266,6 +317,59 @@ final class SpellDecisionEngine {
       transformed, firstLetterAutoCapitalized: context.firstLetterAutoCapitalized)
     else { return nil }
     guard !context.isRealSyllable(transformed) else { return nil }
-    return .unknownVietnamese(suggestions: Array(context.suggestions().prefix(3)))
+    let suggestions = Array(context.suggestions().prefix(3))
+    return .unknownVietnamese(
+      suggestions: suggestions,
+      confident: !suggestions.isEmpty && context.suggestionsAreConfident())
+  }
+
+  /// `.correctTypo` khi bật tự sửa + tự áp, phím thô / chữ hiện tại không phải từ tiếng Anh
+  /// đã biết, và `TypoCorrector` chắc chắn; `nil` thì bên gọi giữ quyết định cũ.
+  private func typoDecision(
+    rawInput: String,
+    transformed: String,
+    config cfg: SpellDecisionConfig,
+    context: TypoContext?,
+    requireRepeatedKey: Bool = false
+  ) -> SpellDecision? {
+    guard let context, cfg.autoTypoCorrection, cfg.suggestionEnabled, cfg.autoApplyTypoCorrection
+    else { return nil }
+    guard !isKnownEnglish(rawInput, config: cfg), !isKnownEnglish(transformed, config: cfg)
+    else { return nil }
+    let result = context.correction()
+    guard result.isConfident, !result.originalIsWord, let best = result.best,
+          best.word != transformed.lowercased().precomposedStringWithCanonicalMapping,
+          !requireRepeatedKey || best.edit.isRepeatedKey
+    else { return nil }
+    return .correctTypo(best.word)
+  }
+
+  /// Chữ không dấu ở nhánh phím thô: âm tiết phải phổ biến tối thiểu chừng này (Zipf)…
+  private static let unmarkedRawTypoMinZipf = 3.0
+  /// …và phím thô ≥ 4 phím, trừ khi âm tiết rất phổ biến (Zipf ≥ mức này).
+  private static let unmarkedShortRawMinZipf = 4.5
+
+  /// Màn hình vẫn là phím thô (engine dừng xử lý, vd `thhanhf`, `sinhh`): chỉ sửa khi lỗi là
+  /// gõ lặp phím (tiếng Việt không có phụ âm / nguyên âm đôi trơn như `nn`, `hh`, `uu`), cùng
+  /// các cổng của `typoDecision`. Kết quả không dấu thì thêm: âm tiết phổ biến, phím thô đủ
+  /// dài, và không viết hoa chữ đầu do người gõ (nhiều khả năng là tên riêng: `Ann`, `Kimm`).
+  func unchangedRawTypoDecision(
+    rawInput: String,
+    config cfg: SpellDecisionConfig,
+    typo: TypoContext?,
+    firstLetterUserCapitalized: Bool = false
+  ) -> SpellDecision? {
+    guard cfg.spellCheckEnabled, !rawInput.isEmpty else { return nil }
+    guard case .correctTypo(let word)? = typoDecision(
+      rawInput: rawInput, transformed: rawInput, config: cfg, context: typo,
+      requireRepeatedKey: true),
+      let best = typo?.correction().best, best.word == word
+    else { return nil }
+    if Self.hasVietnameseDiacritic(word) { return .correctTypo(word) }
+    guard !firstLetterUserCapitalized,
+          best.zipf >= Self.unmarkedRawTypoMinZipf,
+          rawInput.count >= 4 || best.zipf >= Self.unmarkedShortRawMinZipf
+    else { return nil }
+    return .correctTypo(word)
   }
 }

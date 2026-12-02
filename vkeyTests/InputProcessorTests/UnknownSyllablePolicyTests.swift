@@ -152,11 +152,12 @@ final class UnknownSyllablePolicyTests: XCTestCase {
     withPolicy(.autoCorrect) {
       let one = typed("nhuyeenj")
       XCTAssertEqual(
-        one.pendingCommitAction()?.decision, .unknownVietnamese(suggestions: ["huyện"]))
+        one.pendingCommitAction()?.decision,
+        .unknownVietnamese(suggestions: ["huyện"], confident: true))
       XCTAssertEqual(action(one), .replace("huyện"))
 
       let many = typed("thoangf")
-      if case .unknownVietnamese(let s)? = many.pendingCommitAction()?.decision {
+      if case .unknownVietnamese(let s, _)? = many.pendingCommitAction()?.decision {
         XCTAssertGreaterThan(s.count, 1)
       } else {
         XCTFail("'thoangf': phải là .unknownVietnamese")
@@ -292,12 +293,17 @@ final class UnknownSyllablePolicyTests: XCTestCase {
     }
   }
 
-  func testCase6_repeatedLetterResidueUnchanged() {
+  /// 5.2: phần dư chữ lặp do gõ thừa phím được tự sửa về âm tiết thật (`TypoCorrector`) ở
+  /// mọi chính sách "Từ lạ"; tắt "Tự áp gợi ý độ tin cậy cao" thì giữ nguyên như cũ.
+  func testCase6_repeatedLetterResidueCorrected() {
     for policy in Self.allPolicies {
       withPolicy(policy) {
         let p = typed("chuwaaa")
         XCTAssertEqual(p.transformed.precomposedStringWithCanonicalMapping, "chưaaa", "\(policy)")
-        XCTAssertEqual(action(p), .none, "\(policy)")
+        XCTAssertEqual(action(p), .replace("chưa"), "\(policy)")
+        withDefault(.autoApplyHighConfidenceSuggestion, false) {
+          XCTAssertEqual(action(typed("chuwaaa")), .none, "\(policy) tắt tự áp")
+        }
       }
     }
   }

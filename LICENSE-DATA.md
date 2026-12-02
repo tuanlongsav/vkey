@@ -32,6 +32,15 @@ Starting in **v1.5.0** vkey ships a bilingual reference dictionary
 
 The reverse map `vn_en_mapping` is reserved in the schema but not shipped.
 
+- **Từ điển tự sửa (autocorrect, nhúng trong app, từ 5.2)** — hai tệp trong
+  `vkey/Resources/`, chỉ dùng để xếp hạng ứng viên khi tự sửa từ gõ thừa / lặp phím:
+  - `autocorrect-syllables.tsv` — tần suất âm tiết (Zipf × 100) theo
+    [wordfreq](https://github.com/rspeer/wordfreq) ('vi').
+  - `autocorrect-phrases.txt` — ~57.900 từ ghép 2–3 âm tiết lấy từ
+    [@undertheseanlp / dictionary](https://github.com/undertheseanlp/dictionary)
+    (GPL-3.0, Vũ Anh; tổng hợp Hồ Ngọc Đức + tudientv + Wiktionary VN).
+  Build script: [Tools/build_autocorrect_dict.py](Tools/build_autocorrect_dict.py).
+
 GPL-3.0 cannot relicense CC BY-SA 4.0 data — the two licences are
 incompatible for joint redistribution **as a single artifact**. The
 accepted practice for open-source projects in this situation is to license
@@ -44,7 +53,7 @@ each kind of artifact separately. That's what we do here.
 | Path | License |
 |---|---|
 | All Swift / Objective-C / Python source code (`vkey/`, `Tools/`, `vkeyTests/`, `vkeyUITests/`) | **GNU General Public License v3.0** ([LICENSE](LICENSE)) |
-| Dictionary data (`lexicon-update.json`, plus any future lexicon `*.json` files) | **Creative Commons Attribution-ShareAlike 4.0 International** (CC BY-SA 4.0) — <https://creativecommons.org/licenses/by-sa/4.0/> |
+| Dictionary data (`lexicon-update.json`, `vkey/Resources/autocorrect-*`, plus any future lexicon `*.json` files) | **Creative Commons Attribution-ShareAlike 4.0 International** (CC BY-SA 4.0) — <https://creativecommons.org/licenses/by-sa/4.0/> |
 | App assets / icons / screenshots in `images/` | Same as source (GPL-3.0) unless noted otherwise inside the file |
 
 The build script that assembles the dictionary

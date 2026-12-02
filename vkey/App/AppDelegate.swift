@@ -103,6 +103,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject, UNUserNoti
 
     Updater.configureOnLaunch()
     LexiconManager.shared.checkAndPromptForDictionaryUpdate()
+    // Nạp sẵn từ điển tự sửa + tín hiệu cá nhân ở nền: lần tự sửa đầu khỏi phải chờ.
+    DispatchQueue.global(qos: .utility).async {
+      AutocorrectDictionary.shared.warmUp()
+      UsageStatistics.shared.rebuildPersonalUsageNow()
+    }
     runWeeklyFeedbackIfDue()
     UserDataMigration.handleVersionChange(previousVersion: versionBeforeLaunch)
   }

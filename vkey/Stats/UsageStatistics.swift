@@ -118,6 +118,62 @@ final class UsageStatistics {
     queue.sync { store.historicalSummaries() }
   }
 
+  // MARK: - Tín hiệu cá nhân cho tự sửa (chỉ đọc)
+
+  private let personalUsageLock = NSLock()
+  private var personalUsageSnapshot = PersonalUsage.empty
+  private var personalUsageBuiltAt = Date.distantPast
+  /// Dựng lại ảnh chụp tối đa mỗi chừng này giây (đọc lịch sử từ đĩa).
+  private let personalUsageRefreshInterval: TimeInterval = 120
+
+  /// Tần suất các từ / cụm có nghĩa người dùng hay gõ, cho `TypoCorrector` xếp hạng.
+  /// Chỉ gồm âm tiết / cụm mà MỌI âm tiết có trong từ điển tự sửa; không đọc từ điển
+  /// cá nhân. Trả ngay ảnh chụp đang có (có thể rỗng), dựng lại ở nền khi đã cũ —
+  /// an toàn gọi trên luồng event tap. Tắt thống kê → rỗng.
+  func personalUsage(now: Date = Date()) -> PersonalUsage {
+    guard Defaults[.statisticsEnabled] else { return .empty }
+    personalUsageLock.lock()
+    let snapshot = personalUsageSnapshot
+    let stale = now.timeIntervalSince(personalUsageBuiltAt) >= personalUsageRefreshInterval
+    if stale { personalUsageBuiltAt = now }
+    personalUsageLock.unlock()
+    if stale {
+      queue.async { [weak self] in self?.rebuildPersonalUsage() }
+    }
+    return snapshot
+  }
+
+  /// Dựng ảnh chụp ngay (đồng bộ). Dùng lúc khởi động ở nền và trong test.
+  func rebuildPersonalUsageNow() {
+    queue.sync { rebuildPersonalUsage() }
+  }
+
+  /// Chạy trên `queue`.
+  private func rebuildPersonalUsage() {
+    let dictionary = AutocorrectDictionary.shared
+    func meaningful(_ text: String) -> String? {
+      let tokens = text.split(separator: " ").map { AutocorrectDictionary.normalize(String($0)) }
+      guard !tokens.isEmpty, tokens.allSatisfy({ dictionary.containsSyllable($0) }) else { return nil }
+      return tokens.joined(separator: " ")
+    }
+    var usage = PersonalUsage()
+    var wordSources: [(String, Int)] = counters.vnWordCounts.map { ($0.key, $0.value) }
+    for week in store.historicalSummaries() {
+      wordSources += week.topVietnameseWords.map { ($0.word, $0.count) }
+    }
+    for (word, count) in wordSources where !word.contains(" ") {
+      if let key = meaningful(word) { usage.words[key, default: 0] += count }
+    }
+    for table in [counters.vnPhraseCounts2, counters.vnPhraseCounts3] {
+      for (phrase, count) in table {
+        if let key = meaningful(phrase) { usage.phrases[key, default: 0] += count }
+      }
+    }
+    personalUsageLock.lock()
+    personalUsageSnapshot = usage
+    personalUsageLock.unlock()
+  }
+
   func diagnosticReport() -> String {
     queue.sync { store.diagnosticReport(current: counters) }
   }
@@ -316,6 +372,12 @@ final class UsageStatistics {
       counters.wordsSuggested += 1
       phraseTracker.resetVietnamese()
       phraseTracker.resetEnglish()
+    case .correctTypo:
+      // Đã tự sửa gõ thừa / lặp phím: đếm "có gợi ý", KHÔNG ghi theo từ — chữ tự sửa
+      // không được tự nuôi tín hiệu cá nhân của chính bộ sửa.
+      counters.wordsSuggested += 1
+      phraseTracker.resetVietnamese()
+      phraseTracker.resetEnglish()
     }
 
     if typoCorrectionApplied {
@@ -328,7 +390,7 @@ final class UsageStatistics {
         counters.appLanguageVnCounts[app, default: 0] += 1
       case .restoreRawEnglish, .keepRaw:
         counters.appLanguageEnCounts[app, default: 0] += 1
-      case .unknownVietnamese:
+      case .unknownVietnamese, .correctTypo:
         // Người dùng đang gõ tiếng Việt (chữ đã lên dấu), dù chữ bị trả thô hay sửa.
         counters.appLanguageVnCounts[app, default: 0] += 1
       case .suggest:

@@ -34,7 +34,21 @@ extension SpellDecisionConfig {
       restorePolicy: Defaults[.restorePolicy],
       useEnVnReference: Defaults[.useEnVnReference],
       suggestionEnabled: Defaults[.suggestionEnabled],
-      allowsOutOfDictionarySyllables: Defaults[.freeMarkModeEnabled]
+      allowsOutOfDictionarySyllables: Defaults[.freeMarkModeEnabled],
+      autoTypoCorrection: Defaults[.autoTypoCorrection],
+      autoApplyTypoCorrection: Defaults[.autoApplyHighConfidenceSuggestion]
+    )
+  }
+}
+
+extension TypoCorrector.Lookup {
+  /// Từ điển tự sửa nhúng + tần suất từ / cụm có nghĩa người dùng hay gõ (thống kê cục bộ).
+  static var current: TypoCorrector.Lookup {
+    let dictionary = AutocorrectDictionary.shared
+    return TypoCorrector.Lookup(
+      frequency: { dictionary.frequency($0) },
+      containsPhrase: { dictionary.containsPhrase($0) },
+      personal: UsageStatistics.shared.personalUsage()
     )
   }
 }

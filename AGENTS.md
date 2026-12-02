@@ -73,6 +73,7 @@ Keyboard Event → EventHook (CGEvent tap) → InputProcessor
 - `AutoCapitalizer.swift` - Sentence-start auto-capitalization state machine
 - `MacroExpander.swift` - Macro matching (exact + auto-capitalized variant) & case preservation
 - `SpellDecisionEngine.swift` - Keep Vietnamese vs restore English decision logic
+- `KeySpaceCorrector.swift` / `TypoCorrector.swift` - One-step key-space variants (drop repeated / any key, collapse runs, swap) re-typed through the real engine, ranked by edit type + `AutocorrectDictionary` frequency + 2–3 syllable compounds of the left context; `.correctTypo` only when confident
 
 **Platform/** - macOS system interaction
 - `EventHook.swift` - Global CGEvent tap for keyboard interception (requires Accessibility permission)
@@ -87,7 +88,7 @@ Keyboard Event → EventHook (CGEvent tap) → InputProcessor
 - `Keys.swift` - TaskKey enum for special keys (Enter, Tab, Space, arrows)
 - `ModifierFormatting.swift` - Canonical macOS modifier glyph formatting (`⌃⌥⇧⌘`)
 
-**Lexicon/** - Embedded word lists (`Resources/syllables.txt`) + GitHub `lexicon-update.json` fetch path
+**Lexicon/** - Embedded word lists (`Resources/syllables.txt`) + GitHub `lexicon-update.json` fetch path; `AutocorrectDictionary.swift` reads the autocorrect-only data (`Resources/autocorrect-syllables.tsv`, `autocorrect-phrases.txt`, built by `Tools/build_autocorrect_dict.py`)
 **Stats/** - Local-only usage statistics (`UsageStatistics.swift`, `StatsModels.swift`, `StatsStore.swift`, `PhraseTracker.swift`, `PersonalDictMiner.swift`, `SmartSwitchLearner.swift`)
 **View/** - SwiftUI organized by role: `DesignSystem/`, `MenuBar/`, `Settings/`, `Sheets/`, `HUD/`, `Onboarding/`, `DonateView.swift`
 **Marketing/** - `--export-marketing` screenshot exporter (dev tool, Debug builds only)

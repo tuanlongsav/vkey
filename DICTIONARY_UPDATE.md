@@ -117,6 +117,7 @@ Khi merge data từ nguồn ngoài (vd undertheseanlp/dictionary), DÙNG các sc
 | [`Tools/lexicon_common.py`](Tools/lexicon_common.py) | Luật và I/O dùng chung: bộ lọc va chạm Telex, ghi file atomic, dedup `_meta.sources`, các giới hạn phản chiếu `validated()` phía Swift. Không chạy trực tiếp |
 | [`Tools/merge_en_vn_mapping.py`](Tools/merge_en_vn_mapping.py) | Thêm `en_vn_mapping` (English → tiếng Việt) từ dump Kaikki. Chỉ ghi đúng một trường, giữ nguyên phần còn lại của gói |
 | [`Tools/build_underthesea_package.py`](Tools/build_underthesea_package.py) | Merge thô single-token từ undertheseanlp JSONL vào lexicon-update.json |
+| [`Tools/build_autocorrect_dict.py`](Tools/build_autocorrect_dict.py) | Dựng từ điển tự sửa nhúng (`vkey/Resources/autocorrect-syllables.tsv` tần suất wordfreq 'vi', `autocorrect-phrases.txt` từ ghép 2–3 âm tiết của undertheseanlp). Chạy lại khi đổi `syllables.txt` hoặc tập `vietnamese[]` của gói |
 | [`Tools/audit_lexicon.py`](Tools/audit_lexicon.py) | Loại noise — single-char + ASCII-only no-VN-marker entries (chống false-positive English) |
 | [`Tools/merge_underthesea_deep.py`](Tools/merge_underthesea_deep.py) | Deep merge từ multi-word phrases với 3-tier classification (A cross-validated, B single-phrase + phonotactic, C ASCII loanword whitelist) |
 

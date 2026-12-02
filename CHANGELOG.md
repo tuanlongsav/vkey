@@ -2,6 +2,30 @@
 
 > **Lưu ý về Bản quyền và Đóng góp (Credits & Attribution)**: Kể từ phiên bản v1.3.9 đến v1.5.0, vkey đã học tập, cải tiến và tích hợp các ý tưởng thiết kế, giải pháp kỹ thuật xuất sắc từ các dự án mã nguồn mở **[Caffee](https://github.com/khanhicetea/Caffee)** của tác giả KhanhIceTea, **[XKey](https://github.com/xmannv/xkey)** của tác giả Xuan Manh Nguyen (@xmannv), **[GoNhanh.org](https://github.com/khaphanspace/gonhanh.org)** của tác giả Khaphan, và tích hợp bộ cơ sở dữ liệu từ điển 7.184 âm tiết tiếng Việt chuẩn từ dự án mã nguồn mở **[common-vietnamese-syllables](https://github.com/vietnameselanguage/syllable)** của tác giả Luông Hiếu Thi (@hieuthi). Từ **v1.5.0** ("Bilingual Reborn") còn tích hợp thêm nguồn dữ liệu Anh ↔ Việt từ **[English Wiktionary](https://en.wiktionary.org/)** qua [Wiktextract / Kaikki.org](https://kaikki.org) (CC BY-SA 4.0) và **[wordfreq](https://github.com/rspeer/wordfreq)** của Robyn Speer. Từ **v1.6.1** bổ sung **[undertheseanlp/dictionary](https://github.com/undertheseanlp/dictionary)** của tác giả Vũ Anh (GPL-3.0) — tổng hợp từ Hồ Ngọc Đức + tudientv + Wiktionary VN. Xem [`LICENSE-DATA.md`](LICENSE-DATA.md) để biết chi tiết license dữ liệu.
 
+## [Chưa phát hành]
+
+### ✨ Tự sửa gõ thừa / lặp phím, có ngữ cảnh cụm 2–3 từ
+
+- **Gõ thừa phím không còn ra chữ lặp vô nghĩa**: `khoongg` → "không", `thhanhf` →
+  "thành", `khooong` → "không", `dduwowcjc` → "được", `chuwaaa` → "chưa", `sinhh` →
+  "sinh"; VNI `khong6g` → "không", `tin11` → "tín". Thử bỏ một phím lặp (kể cả lặp
+  cách một phím dấu), gộp chuỗi phím trùng, bỏ / đảo phím, rồi xếp hạng; chỉ tự thay
+  khi chắc chắn, không thì giữ hành vi cũ. Giữ hoa/thường (`KHOONGG` → "KHÔNG").
+- **Ngữ cảnh bên trái**: 1–2 từ vừa gõ (Space) chọn đúng giữa các ứng viên gần nhau
+  theo từ ghép (`nhà cuwwar` → "nhà cửa"). Dấu câu, Enter, phím di chuyển, click
+  chuột, đổi app cắt ngữ cảnh.
+- **Từ điển tự sửa riêng** (`vkey/Resources/autocorrect-*`, dựng bằng
+  `Tools/build_autocorrect_dict.py`): tần suất 8.934 âm tiết (wordfreq) + 57.888 từ
+  ghép 2–3 âm tiết (undertheseanlp, GPL-3.0). Tần suất các từ / cụm có nghĩa người
+  dùng hay gõ (thống kê cục bộ) chỉ là tín hiệu xếp hạng có trần; không đụng từ điển
+  cá nhân.
+- **Không sửa**: từ tiếng Anh đã biết (`coool`, `boss`, `class`), chữ gõ ra đã là từ
+  có tần suất thực, camelCase, chữ số (Telex), tên riêng viết hoa không dấu (`Ann`).
+  Công tắc: "Tự sửa lỗi gõ" + "Tự áp gợi ý độ tin cậy cao"; bật "Cho phép âm tiết
+  ngoài từ điển" thì âm tiết sạch như "khôe" được giữ.
+- Đo trên 1.500 âm tiết phổ biến × mọi vị trí gõ lặp một phím: Telex sửa đúng ~93%,
+  VNI ~98%, 0 ca thay sai (ngoài khác kiểu đặt dấu), 0 từ tiếng Anh bị sửa.
+
 ## [5.1] - 2026-11-29 — "Xoá lùi chuẩn"
 
 ### 🐞 Sửa lỗi

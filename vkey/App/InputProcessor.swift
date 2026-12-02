@@ -51,6 +51,27 @@ class InputProcessor {
   var noticeClock: () -> Date = Date.init
   private var lastUnknownSyllableNoticeAt: Date?
 
+  // MARK: - Ngữ cảnh bên trái cho tự sửa
+
+  /// Tối đa 2 từ tiếng Việt vừa xuống bằng Space (cũ → mới, chữ thường, NFC), đúng chữ
+  /// cuối cùng trên màn hình. Xoá khi gặp dấu câu, Enter/Tab, phím di chuyển, ⌫ lùi qua
+  /// ranh giới từ, phím tắt, click chuột / đổi app (mọi `newWord()` không giữ ngữ cảnh).
+  private(set) var leftContext: [String] = []
+
+  private func pushLeftContext(_ word: String?) {
+    guard let word else {
+      leftContext.removeAll()
+      return
+    }
+    let token = AutocorrectDictionary.normalize(word)
+    guard !token.isEmpty, AutocorrectDictionary.shared.containsSyllable(token) else {
+      leftContext.removeAll()
+      return
+    }
+    leftContext.append(token)
+    if leftContext.count > 2 { leftContext.removeFirst(leftContext.count - 2) }
+  }
+
   // MARK: - Convenience accessors (preserve existing API for tests)
 
   public var keys: [Character] {
@@ -115,7 +136,8 @@ class InputProcessor {
 
   // MARK: - Word & EmitPlan Operations
 
-  public func newWord(storePrevious: Bool = false) {
+  public func newWord(storePrevious: Bool = false, keepContext: Bool = false) {
+    if !keepContext { leftContext.removeAll() }
     wordBuffer.newWord(storePrevious: storePrevious)
   }
 
@@ -212,7 +234,13 @@ class InputProcessor {
       if taskKey == .Space, applySpellDecisionAndAdvance(endingChar: " ", swallowEndingChar: true) {
         return nil
       }
-      newWord(storePrevious: taskKey == .Space)
+      if taskKey == .Space {
+        let committed = wordBuffer.transformed
+        newWord(storePrevious: true, keepContext: true)
+        pushLeftContext(committed)
+      } else {
+        newWord()
+      }
     } else if taskKey == .Escape {
       resetSentenceCapitalizeState()
       let orig = String(wordBuffer.keys)
@@ -224,6 +252,8 @@ class InputProcessor {
       }
       newWord()
     } else if taskKey == .Delete {
+      // Lùi qua ranh giới từ → từ trước thành từ đang sửa: ngữ cảnh không còn đúng.
+      if wordBuffer.keys.isEmpty { leftContext.removeAll() }
       let plan = emitPlan()
       if sendsViaAXDirect(plan), Focused.focusedTextHasSelection() {
         return passThrough(event)
@@ -343,13 +373,15 @@ class InputProcessor {
     endingChar: Character,
     swallowEndingChar: Bool
   ) -> Bool {
-    guard applySpellDecisionOnCommit(
+    guard let committed = applySpellDecisionOnCommit(
       endingChar: endingChar,
       swallowEndingChar: swallowEndingChar
     ) else {
       return false
     }
-    newWord(storePrevious: false)
+    let keepsContext = endingChar == " "
+    newWord(storePrevious: false, keepContext: keepsContext)
+    if keepsContext { pushLeftContext(committed) }
     return true
   }
 
@@ -376,11 +408,25 @@ class InputProcessor {
     guard Defaults[.spellCheckEnabled] else {
       return nil
     }
+    let env = TypingEnvironment.current
+    let ranking = typoRanking(rawInput: rawInput, env: env)
+    let typo = Self.isTypoCorrectionShape(rawInput, method: typingMethod)
+      ? TypoContext(correction: ranking.value) : nil
+
     if current == rawInput {
-      return nil
+      // Màn hình đã là phím thô; chỉ còn xét gõ lặp phím (`thhanhf` → "thành").
+      let userCapitalized = (rawInput.first?.isUppercase ?? false)
+        && !wordBuffer.firstLetterAutoCapitalized
+        && !rawInput.allSatisfy { !$0.isLowercase }
+      guard let decision = spellDecisionEngine.unchangedRawTypoDecision(
+        rawInput: rawInput, config: .currentFromDefaults, typo: typo,
+        firstLetterUserCapitalized: userCapitalized)
+      else { return nil }
+      let action = commitAction(
+        for: decision, rawInput: rawInput, current: current, policy: env.unknownSyllablePolicy)
+      return (decision, action, true)
     }
 
-    let env = TypingEnvironment.current
     let needsRecovery = wordBuffer.wordState.needsRecovery(options: env.options)
       || wordBuffer.stopProcessing
     let decision = spellDecisionEngine.evaluate(
@@ -388,32 +434,62 @@ class InputProcessor {
       transformed: current,
       needsRecovery: needsRecovery,
       config: .currentFromDefaults,
-      unknownSyllable: unknownSyllableContext(rawInput: rawInput, env: env)
+      unknownSyllable: unknownSyllableContext(env: env, ranking: ranking),
+      typo: typo
     )
     let action = commitAction(
       for: decision, rawInput: rawInput, current: current, policy: env.unknownSyllablePolicy)
     return (decision, action, needsRecovery)
   }
 
-  private func unknownSyllableContext(rawInput: String, env: TypingEnvironment) -> UnknownSyllableContext {
-    let method = typingMethod
-    return UnknownSyllableContext(
+  private func unknownSyllableContext(
+    env: TypingEnvironment, ranking: LazyBox<TypoCorrector.Result>
+  ) -> UnknownSyllableContext {
+    UnknownSyllableContext(
       isRealSyllable: env.isRealSyllable,
       firstLetterAutoCapitalized: wordBuffer.firstLetterAutoCapitalized,
-      suggestions: {
-        // Gõ lại biến thể phím không được bị chặn giữa chừng bởi chính chính sách này.
-        var replayEnv = env
-        replayEnv.unknownSyllablePolicy = .restoreRaw
-        return KeySpaceCorrector.candidates(
-          keys: rawInput, method: method, env: replayEnv, isReal: env.isRealSyllable, limit: 3)
+      suggestions: { Array(ranking.value().words.prefix(3)) },
+      // Chính sách "Tự sửa" của từ lạ: một ứng viên duy nhất (luật cũ), hoặc lỗi gõ lặp
+      // phím đã xếp hạng chắc chắn. Bỏ / đảo phím khác khi có nhiều ứng viên thì không đoán.
+      suggestionsAreConfident: {
+        let r = ranking.value()
+        return r.candidates.count == 1 || (r.isConfident && r.best?.edit.isRepeatedKey == true)
       }
     )
   }
 
+  /// Xếp hạng ứng viên sửa cho `rawInput` — tính lười, nhiều lần đọc chỉ tính một lần.
+  private func typoRanking(rawInput: String, env: TypingEnvironment) -> LazyBox<TypoCorrector.Result> {
+    let method = typingMethod
+    let context = leftContext
+    return LazyBox {
+      // Gõ lại biến thể phím không được bị chặn giữa chừng bởi chính sách "Từ lạ".
+      var replayEnv = env
+      replayEnv.unknownSyllablePolicy = .restoreRaw
+      return TypoCorrector.rank(
+        keys: rawInput, method: method, env: replayEnv, leftContext: context, lookup: .current)
+    }
+  }
+
+  /// Hình dạng phím thô được phép tự sửa: ≥ 3 phím; Telex chỉ chữ cái, VNI chữ cái + số;
+  /// không camelCase (chỉ cho chữ thường, VIẾT HOA hết, hoặc Hoa đầu).
+  static func isTypoCorrectionShape(_ raw: String, method: TypingMethods) -> Bool {
+    guard raw.count >= 3 else { return false }
+    let allowed: (Character) -> Bool = method == .VNI
+      ? { $0.isLetter || $0.isASCII && $0.isNumber }
+      : { $0.isLetter }
+    guard raw.allSatisfy(allowed) else { return false }
+    let letters = raw.filter(\.isLetter)
+    let restLower = letters.dropFirst().allSatisfy { !$0.isUppercase }
+    let allUpper = letters.allSatisfy { !$0.isLowercase }
+    return restLower || allUpper
+  }
+
   /// Ánh xạ quyết định → hành động. Với `.unknownVietnamese`:
   /// - `restoreRaw`, `blockWhileTyping` (xuống từ mà chưa thành âm tiết thật): trả phím thô;
-  /// - `autoCorrect`: đúng MỘT gợi ý, chữ đã lên dấu, phím thô không phải từ tiếng Anh
-  ///   đã biết → thay bằng gợi ý (giữ hoa/thường); không thì trả phím thô;
+  /// - `autoCorrect`: gợi ý đầu đã xếp hạng chắc chắn (`confident`), chữ đã lên dấu, phím
+  ///   thô không phải từ tiếng Anh đã biết → thay bằng gợi ý (giữ hoa/thường); không thì
+  ///   trả phím thô;
   /// - `notifyOnly`: giữ chữ, báo HUD với tối đa 3 gợi ý.
   private func commitAction(
     for decision: SpellDecision,
@@ -438,12 +514,15 @@ class InputProcessor {
       }
       return .replace(MacroExpander.matchCase(of: current, to: top.word))
 
-    case .unknownVietnamese(let suggestions):
+    case .correctTypo(let word):
+      return .replace(MacroExpander.matchCase(of: current, to: word))
+
+    case .unknownVietnamese(let suggestions, let confident):
       switch policy {
       case .restoreRaw, .blockWhileTyping:
         return .restoreRaw(rawInput)
       case .autoCorrect:
-        if suggestions.count == 1, let only = suggestions.first,
+        if confident, let only = suggestions.first,
            SpellDecisionEngine.hasVietnameseDiacritic(current),
            !LexiconManager.shared.isEnglishWord(rawInput)
         {
@@ -456,20 +535,25 @@ class InputProcessor {
     }
   }
 
-  @discardableResult
+  /// Thực thi quyết định ở phím kết từ. `nil` = không đụng màn hình (bên gọi tự xuống từ);
+  /// khác `nil` = đã gửi thay thế, giá trị bọc trong là chữ cuối trên màn hình nếu là
+  /// tiếng Việt (`nil` bên trong khi trả phím thô).
   private func applySpellDecisionOnCommit(
     endingChar: Character,
     swallowEndingChar: Bool
-  ) -> Bool {
+  ) -> String?? {
     guard let (decision, action, needsRecovery) = pendingCommitAction() else {
-      return false
+      return nil
     }
     let rawInput = String(wordBuffer.keys)
     let current = wordBuffer.transformed
 
     var typoCorrectionApplied = false
-    if case .unknownVietnamese = decision, case .replace = action {
-      typoCorrectionApplied = true
+    if case .replace = action {
+      switch decision {
+      case .unknownVietnamese, .correctTypo: typoCorrectionApplied = true
+      default: break
+      }
     }
     UsageStatistics.shared.recordCommit(
       decision: decision,
@@ -482,11 +566,11 @@ class InputProcessor {
 
     switch action {
     case .none:
-      return false
+      return nil
 
     case .notify(let word, let suggestions):
       postUnknownSyllableNotice(word: word, suggestions: suggestions)
-      return false
+      return nil
 
     case .restoreRaw(let restoredWord):
       let target = MacroExpander.commitReplacementTarget(
@@ -497,7 +581,7 @@ class InputProcessor {
       let plan = emitPlan()
       if sendsViaAXDirect(plan) {
         sendTypedReplacement(plan.replacement(from: current, to: target))
-        return true
+        return .some(nil)
       }
       let source = EventSimulator.privateEventSource()
       let typed = plan.usesNFC
@@ -508,7 +592,7 @@ class InputProcessor {
         usleep(10_000)
         EventSimulator.sendString(typed, source: source)
       }
-      return true
+      return .some(nil)
 
     case .replace(let word):
       let target = MacroExpander.commitReplacementTarget(
@@ -517,7 +601,7 @@ class InputProcessor {
         includeEndingChar: swallowEndingChar
       )
       sendTypedReplacement(emitPlan().replacement(from: current, to: target))
-      return true
+      return .some(word)
     }
   }
 
@@ -587,5 +671,20 @@ class InputProcessor {
   private func isBrowserChrome(forFieldKind kind: Focused.FieldKind) -> Bool {
     kind == .windowField
       && !AppCompatibilityRegistry.usesNFCGraphemeStorage(bundleId: activeApp)
+  }
+}
+
+/// Giá trị tính lười, nhớ sau lần đọc đầu (dùng trong một lần xét phím kết từ).
+final class LazyBox<Value> {
+  private var cached: Value?
+  private let make: () -> Value
+
+  init(_ make: @escaping () -> Value) { self.make = make }
+
+  func value() -> Value {
+    if let cached { return cached }
+    let v = make()
+    cached = v
+    return v
   }
 }
