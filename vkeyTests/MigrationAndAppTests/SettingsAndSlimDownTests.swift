@@ -1,6 +1,7 @@
 import XCTest
 import Defaults
 import KeyboardShortcuts
+@testable import VKeyCore
 @testable import vkey
 
 // MARK: - Cache giá trị suy ra từ Defaults (rà soát tài nguyên)

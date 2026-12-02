@@ -7,6 +7,7 @@
 
 import Defaults
 import SwiftUI
+import VKeyCore
 
 struct MacroSuggestionSheet: View {
   @Environment(\.dismiss) private var dismiss

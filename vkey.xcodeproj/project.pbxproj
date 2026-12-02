@@ -11,6 +11,7 @@
 		3F2E85D22BA0B53F00A95282 /* KeyboardShortcuts in Frameworks */ = {isa = PBXBuildFile; productRef = 3F2E85D12BA0B53F00A95282 /* KeyboardShortcuts */; };
 		3F5B00032C12345600000003 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 3F5B00022C12345600000002 /* Sparkle */; };
 		3F9FC6D82B9EB6A200659712 /* LaunchAtLogin in Frameworks */ = {isa = PBXBuildFile; productRef = 3F9FC6D72B9EB6A200659712 /* LaunchAtLogin */; };
+		3FC0DE012E00000000000003 /* VKeyCore in Frameworks */ = {isa = PBXBuildFile; productRef = 3FC0DE012E00000000000002 /* VKeyCore */; };
 		3FAFBBA32B84A86E0032A55E /* vkeyUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FAFBBA22B84A86E0032A55E /* vkeyUITests.swift */; };
 		3FAFBBA52B84A86E0032A55E /* vkeyUITestsLaunchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FAFBBA42B84A86E0032A55E /* vkeyUITestsLaunchTests.swift */; };
 /* End PBXBuildFile section */
@@ -78,6 +79,7 @@
 				3F2E85C92B9EDE7900A95282 /* Defaults in Frameworks */,
 				3F2E85D22BA0B53F00A95282 /* KeyboardShortcuts in Frameworks */,
 				3F9FC6D82B9EB6A200659712 /* LaunchAtLogin in Frameworks */,
+				3FC0DE012E00000000000003 /* VKeyCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -163,6 +165,7 @@
 				3F9FC6D72B9EB6A200659712 /* LaunchAtLogin */,
 				3F2E85C82B9EDE7900A95282 /* Defaults */,
 				3F2E85D12BA0B53F00A95282 /* KeyboardShortcuts */,
+				3FC0DE012E00000000000002 /* VKeyCore */,
 			);
 			productName = vkey;
 			productReference = 3FAFBB812B84A86C0032A55E /* vkey.app */;
@@ -185,6 +188,9 @@
 				3FAFBB972B84A86E0032A55E /* vkeyTests */,
 			);
 			name = vkeyTests;
+			packageProductDependencies = (
+				3FC0DE012E00000000000004 /* VKeyCore */,
+			);
 			productName = vkeyTests;
 			productReference = 3FAFBB942B84A86E0032A55E /* vkeyTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
@@ -245,6 +251,7 @@
 				3F9FC6D62B9EB6A200659712 /* XCRemoteSwiftPackageReference "LaunchAtLogin" */,
 				3F2E85C72B9EDE7900A95282 /* XCRemoteSwiftPackageReference "Defaults" */,
 				3F2E85D02BA0B53F00A95282 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */,
+				3FC0DE012E00000000000001 /* XCLocalSwiftPackageReference "Packages/VKeyCore" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 3FAFBB822B84A86C0032A55E /* Products */;
@@ -645,6 +652,13 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		3FC0DE012E00000000000001 /* XCLocalSwiftPackageReference "Packages/VKeyCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/VKeyCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		3F2E85C72B9EDE7900A95282 /* XCRemoteSwiftPackageReference "Defaults" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -700,6 +714,16 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 3F9FC6D62B9EB6A200659712 /* XCRemoteSwiftPackageReference "LaunchAtLogin" */;
 			productName = LaunchAtLogin;
+		};
+		3FC0DE012E00000000000002 /* VKeyCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 3FC0DE012E00000000000001 /* XCLocalSwiftPackageReference "Packages/VKeyCore" */;
+			productName = VKeyCore;
+		};
+		3FC0DE012E00000000000004 /* VKeyCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 3FC0DE012E00000000000001 /* XCLocalSwiftPackageReference "Packages/VKeyCore" */;
+			productName = VKeyCore;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

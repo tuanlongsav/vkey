@@ -1,5 +1,6 @@
 import XCTest
 
+@testable import VKeyCore
 @testable import vkey
 
 final class KeySpaceCorrectorTests: XCTestCase {

@@ -1,4 +1,5 @@
 import Foundation
+@testable import VKeyCore
 
 /// Mã hoá một âm tiết tiếng Việt (chữ thường, NFC) thành chuỗi phím chuẩn Telex / VNI.
 ///

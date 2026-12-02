@@ -8,6 +8,7 @@
 import CoreGraphics
 import Foundation
 import os.log
+import VKeyCore
 
 private let simLog = OSLog(subsystem: "dev.longht.vkey", category: "AXDirect")
 

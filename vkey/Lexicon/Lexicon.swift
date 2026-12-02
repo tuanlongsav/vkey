@@ -2,10 +2,11 @@
 //  Lexicon.swift
 //  vkey
 //
-//  Lexicon core types (string normalization: `Input/VietnameseText.swift`).
+//  Lexicon core types (string normalization: `VKeyCore` `Input/VietnameseText.swift`).
 //
 
 import Foundation
+import VKeyCore
 
 // MARK: - Sources
 

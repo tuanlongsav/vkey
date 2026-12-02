@@ -1,5 +1,6 @@
 import XCTest
 import Defaults
+@testable import VKeyCore
 @testable import vkey
 
 /// Focused unit tests for the syllable validator.

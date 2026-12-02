@@ -6,6 +6,7 @@
 import AppKit
 import ApplicationServices
 import Foundation
+import VKeyCore
 
 public struct Focused {
   /// Timeout mặc định TOÀN TIẾN TRÌNH cho mọi message AX (giây).

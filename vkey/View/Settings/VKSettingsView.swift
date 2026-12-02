@@ -5,6 +5,7 @@
 
 import Defaults
 import SwiftUI
+import VKeyCore
 
 enum VKTab: String, CaseIterable, Identifiable {
   case general, smart, macro, spell, stats, theme

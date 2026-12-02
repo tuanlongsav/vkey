@@ -15,6 +15,7 @@
 //
 
 import Foundation
+import VKeyCore
 
 /// Embedded data shipped inside the app bundle.
 struct EmbeddedLexiconData {

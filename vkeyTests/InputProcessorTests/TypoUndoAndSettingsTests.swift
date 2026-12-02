@@ -1,6 +1,7 @@
 import Defaults
 import XCTest
 
+@testable import VKeyCore
 @testable import vkey
 
 /// 5.3: ⌫ hoàn tác tự sửa, chữ không tự sửa, gom công tắc, vá B1–B3.
@@ -46,15 +47,15 @@ final class TypoUndoAndSettingsTests: SpellResetTestCase {
   func testBackspaceRightAfterAutoCorrectUndoes() {
     let p = typedThenSpace("khoongg")
     XCTAssertEqual(
-      p.pendingUndo,
+      p.typoUndo.pending,
       .init(shownBefore: "khoongg", rawKeys: "khoongg", corrected: "không", shownAfter: "không "),
       "engine dừng ở `ngg` nên màn hình là phím thô")
 
     XCTAssertNil(press(p, Self.deleteKey), "⌫ bị nuốt, vkey tự gửi thay thế")
-    XCTAssertNil(p.pendingUndo)
+    XCTAssertNil(p.typoUndo.pending)
     XCTAssertEqual(p.transformed.precomposedStringWithCanonicalMapping, "khoongg")
     XCTAssertEqual(String(p.keys), "khoongg")
-    XCTAssertTrue(p.typoCorrectionSuppressed)
+    XCTAssertTrue(p.typoUndo.suppressed)
     XCTAssertEqual(Defaults[.typoCorrectionExceptions], ["khoongg"])
     if case .replace = p.pendingCommitAction()?.action { XCTFail("không được sửa lại từ vừa hoàn tác") }
 
@@ -69,17 +70,17 @@ final class TypoUndoAndSettingsTests: SpellResetTestCase {
     // `cuaar` → "cuẩ" (từ lạ) được tự sửa thành "của"; ⌫ trả lại "cuẩ"; Space sau đó giữ "cuẩ"
     // thay vì chính sách "Trả phím thô" đổi thành "cuaar".
     let p = typedThenSpace("cuaar")
-    XCTAssertNotNil(p.pendingUndo)
+    XCTAssertNotNil(p.typoUndo.pending)
     _ = press(p, Self.deleteKey)
     XCTAssertEqual(p.transformed.precomposedStringWithCanonicalMapping, "cuẩ")
-    XCTAssertEqual(p.pendingCommitAction()?.action, InputProcessor.CommitAction.none)
+    XCTAssertEqual(p.pendingCommitAction()?.action, CommitAction.none)
   }
 
   func testOtherKeyCancelsUndo() {
     let p = typedThenSpace("khoongg")
-    XCTAssertNotNil(p.pendingUndo)
+    XCTAssertNotNil(p.typoUndo.pending)
     _ = press(p, Self.aKey)
-    XCTAssertNil(p.pendingUndo)
+    XCTAssertNil(p.typoUndo.pending)
     _ = press(p, Self.deleteKey)
     XCTAssertEqual(Defaults[.typoCorrectionExceptions], [], "⌫ sau phím khác là xoá thường")
   }
@@ -87,21 +88,21 @@ final class TypoUndoAndSettingsTests: SpellResetTestCase {
   func testNewWordFromOutsideCancelsUndo() {
     let p = typedThenSpace("khoongg")
     p.newWord()  // click chuột, đổi app
-    XCTAssertNil(p.pendingUndo)
+    XCTAssertNil(p.typoUndo.pending)
   }
 
   func testNoUndoStateWithoutAutoCorrect() {
     let p = typedThenSpace("tooi")
-    XCTAssertNil(p.pendingUndo)
+    XCTAssertNil(p.typoUndo.pending)
   }
 
   func testExceptionsCapped() {
-    for i in 0..<(InputProcessor.maxTypoCorrectionExceptions + 5) {
-      InputProcessor.rememberTypoCorrectionException("x\(i)")
+    for i in 0..<(TypoCorrectionExceptions.maxCount + 5) {
+      TypoCorrectionExceptions.remember("x\(i)")
     }
-    InputProcessor.rememberTypoCorrectionException("X0")  // đã bị đẩy ra, thêm lại cuối
+    TypoCorrectionExceptions.remember("X0")  // đã bị đẩy ra, thêm lại cuối
     let list = Defaults[.typoCorrectionExceptions]
-    XCTAssertEqual(list.count, InputProcessor.maxTypoCorrectionExceptions)
+    XCTAssertEqual(list.count, TypoCorrectionExceptions.maxCount)
     XCTAssertEqual(list.last, "x0")
   }
 
@@ -158,9 +159,9 @@ final class TypoUndoAndSettingsTests: SpellResetTestCase {
 
   func testTiedSuggestionsAreNotAutoApplied() {
     let tied = ["ma", "mà", "má"].map { SuggestionCandidate(word: $0, score: 1.0) }
-    XCTAssertNil(InputProcessor.uniqueConfidentSuggestion(tied))
+    XCTAssertNil(CommitPolicy.uniqueConfidentSuggestion(tied))
     let clear = [SuggestionCandidate(word: "việt", score: 1.0), SuggestionCandidate(word: "viết", score: 0.7)]
-    XCTAssertEqual(InputProcessor.uniqueConfidentSuggestion(clear)?.word, "việt")
-    XCTAssertNil(InputProcessor.uniqueConfidentSuggestion([SuggestionCandidate(word: "x", score: 0.7)]))
+    XCTAssertEqual(CommitPolicy.uniqueConfidentSuggestion(clear)?.word, "việt")
+    XCTAssertNil(CommitPolicy.uniqueConfidentSuggestion([SuggestionCandidate(word: "x", score: 0.7)]))
   }
 }

@@ -10,6 +10,7 @@ import AppKit
 import Defaults
 import Foundation
 import KeyboardShortcuts
+import VKeyCore
 
 extension Bundle {
   public var appBuild: String { getInfo("CFBundleVersion") }

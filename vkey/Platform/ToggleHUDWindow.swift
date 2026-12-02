@@ -9,6 +9,7 @@
 import AppKit
 import Defaults
 import SwiftUI
+import VKeyCore
 
 @MainActor
 final class ToggleHUDWindow {

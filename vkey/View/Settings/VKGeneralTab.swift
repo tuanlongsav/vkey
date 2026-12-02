@@ -7,6 +7,7 @@ import Defaults
 import KeyboardShortcuts
 import LaunchAtLogin
 import SwiftUI
+import VKeyCore
 
 struct VKGeneralTab: View {
   @EnvironmentObject var appState: AppState

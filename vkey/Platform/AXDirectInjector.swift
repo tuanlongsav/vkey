@@ -10,6 +10,7 @@ import AppKit
 import ApplicationServices
 import Foundation
 import os.log
+import VKeyCore
 
 private let axLog = OSLog(subsystem: "dev.longht.vkey", category: "AXDirect")
 

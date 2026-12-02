@@ -9,6 +9,7 @@
 //
 
 import Foundation
+import VKeyCore
 
 final class AutocorrectDictionary {
   static let shared = AutocorrectDictionary()

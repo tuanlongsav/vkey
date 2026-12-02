@@ -9,6 +9,7 @@
 
 import Defaults
 import Foundation
+import VKeyCore
 
 final class LexiconManager {
   static let shared = LexiconManager()

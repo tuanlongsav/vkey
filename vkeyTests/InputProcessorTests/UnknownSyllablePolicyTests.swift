@@ -2,6 +2,7 @@ import CoreGraphics
 import Defaults
 import XCTest
 
+@testable import VKeyCore
 @testable import vkey
 
 /// Chính sách "Từ lạ" (4 chế độ) — ca 1–11 của kế hoạch, đi qua `InputProcessor`.
@@ -78,7 +79,7 @@ final class UnknownSyllablePolicyTests: XCTestCase {
     }
   }
 
-  private func action(_ p: InputProcessor) -> InputProcessor.CommitAction {
+  private func action(_ p: InputProcessor) -> CommitAction {
     p.pendingCommitAction()?.action ?? .none
   }
 
@@ -201,7 +202,7 @@ final class UnknownSyllablePolicyTests: XCTestCase {
   // MARK: - Ca 2: từ thường, kể cả kiểu gõ sửa lỗi, không đổi ở cả 4 chế độ
 
   func testCase2_commonWordsUnchangedInAllModesAndNeverBlockedMidWord() {
-    let cases: [(keys: String, word: String, action: InputProcessor.CommitAction)] = [
+    let cases: [(keys: String, word: String, action: CommitAction)] = [
       ("nguwowif", "người", .none),
       ("tieengs", "tiếng", .none),
       ("tifeen", "tiền", .none),

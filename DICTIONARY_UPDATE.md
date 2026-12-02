@@ -134,7 +134,7 @@ python3 Tools/audit_lexicon.py
 ### Bất biến: key `en_vn_mapping` không được trùng cách gõ Telex
 
 Mọi key trong `en_vn_mapping` được `SpellDecisionEngine` coi là **từ tiếng Anh**
-([SpellDecisionEngine.swift](vkey/Input/SpellDecisionEngine.swift), nhánh
+([SpellDecisionEngine.swift](Packages/VKeyCore/Sources/VKeyCore/Input/SpellDecisionEngine.swift), nhánh
 `lookupEnglish`). Nên một key vô tình trùng chuỗi phím Telex của một âm tiết
 tiếng Việt sẽ khiến Space Restore khôi phục về phím thô **ngay lúc người dùng
 vừa gõ xong một từ tiếng Việt** — `mow` là cách gõ "mơ", `coo` là "cô", `hoof`

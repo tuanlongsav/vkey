@@ -32,7 +32,7 @@ Rules (giữ conservative):
      - "ă" đứng trước nguyên âm khác — không có vần ăi/ăo/ău/ăy.
      - Vần "ươ" mở, không âm cuối và không nguyên âm thứ ba ("ngườ");
        vần mở đúng là "uơ" với u trơn (huơ, thuở).
-     Ba luật sau phản chiếu đúng vkey/Engine/TiengVietValidator.swift
+     Ba luật sau phản chiếu đúng Packages/VKeyCore/Sources/VKeyCore/Engine/TiengVietValidator.swift
      (PhuAmCuoiTac, ThanhKhongDiVoiAmTac, Rule 5c, và luật vần uơ trong
      TiengVietTransformer) — từ điển và engine PHẢI thống nhất, nếu không
      spell-check sẽ giữ lại chuỗi mà chính engine vừa từ chối tạo ra.

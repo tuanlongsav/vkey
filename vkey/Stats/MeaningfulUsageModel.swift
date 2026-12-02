@@ -9,6 +9,7 @@
 //
 
 import Foundation
+import VKeyCore
 
 struct MeaningfulUsageModel: Codable, Equatable {
   static let currentVersion = 1

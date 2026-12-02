@@ -8,6 +8,7 @@
 import AppKit
 import Defaults
 import SwiftUI
+import VKeyCore
 
 final class ToggleHUDViewModel: ObservableObject {
   @Published var isEnabled: Bool = true

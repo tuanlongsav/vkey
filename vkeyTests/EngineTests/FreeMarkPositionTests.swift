@@ -1,5 +1,6 @@
 import XCTest
 import Defaults
+@testable import VKeyCore
 @testable import vkey
 
 /// Dấu mũ gõ SAU phụ âm cuối (bộ đo GĐ2, lớp "mũ | sau phụ âm cuối" 90,68%).

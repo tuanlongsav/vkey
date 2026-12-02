@@ -14,7 +14,7 @@ Ba thứ ở đây, theo thứ tự quan trọng:
   1. `collides_with_vietnamese` — chặn key tiếng Anh trùng cách gõ Telex của
      một âm tiết tiếng Việt. Đây KHÔNG phải chuyện gọn gàng dữ liệu: mọi key
      trong `en_vn_mapping` được `SpellDecisionEngine` coi là "từ tiếng Anh"
-     (vkey/Input/SpellDecisionEngine.swift:159), nên một key trùng khiến Space
+     (Packages/VKeyCore/Sources/VKeyCore/Input/SpellDecisionEngine.swift:159), nên một key trùng khiến Space
      Restore khôi phục về phím thô ĐÚNG LÚC người dùng vừa gõ xong một từ
      tiếng Việt.
   2. `atomic_write_json` — mọi script đều ghi đè chính file đầu vào

@@ -1,5 +1,6 @@
 import XCTest
 import Defaults
+@testable import VKeyCore
 @testable import vkey
 
 // MARK: - vkey 1.5.0 Phase 9 — UsageStatistics

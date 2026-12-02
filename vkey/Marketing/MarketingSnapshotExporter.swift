@@ -10,6 +10,7 @@
 import AppKit
 import Defaults
 import SwiftUI
+import VKeyCore
 
 enum MarketingSnapshotExporter {
 

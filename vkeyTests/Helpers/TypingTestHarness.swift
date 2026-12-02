@@ -1,5 +1,6 @@
 import XCTest
 import Defaults
+@testable import VKeyCore
 @testable import vkey
 
 /// Shared test helpers and base test case for Vietnamese typing & spell tests.

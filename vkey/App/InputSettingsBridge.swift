@@ -2,12 +2,13 @@
 //  InputSettingsBridge.swift
 //  vkey
 //
-//  Cầu nối Defaults / LexiconManager → các kiểu thuần của `Input/`
+//  Cầu nối Defaults / LexiconManager → các kiểu thuần của gói `VKeyCore`
 //  (`TypingEnvironment`, `SpellDecisionConfig`, `SpellLexicon`, nguồn macro).
 //
 
 import Defaults
 import Foundation
+import VKeyCore
 
 extension TypingEnvironment {
   /// Đọc tuỳ chọn hiện tại + từ điển dùng chung. Dựng mỗi lời gọi `push`/`pop`.

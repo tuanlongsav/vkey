@@ -8,6 +8,7 @@
 //
 
 import Foundation
+import VKeyCore
 
 final class SuggestionService {
   static let shared = SuggestionService()

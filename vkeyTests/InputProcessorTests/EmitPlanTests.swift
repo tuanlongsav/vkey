@@ -1,5 +1,6 @@
 import XCTest
 import Defaults
+@testable import VKeyCore
 @testable import vkey
 
 final class PlumeEmitNFCTests: SpellResetTestCase {
@@ -533,8 +534,9 @@ final class EmitPlanTypeConstraintTests: XCTestCase {
   ///   (d) và chỗ đó truyền `normalizeToNFC: replacement.plan.usesNFC`.
   func testTheAxisCannotReachTransportByAnyOtherRoute() throws {
     let repoRoot = vkeyRepoRootURL()
-    let emitPlanPath = repoRoot.appendingPathComponent("vkey/Input/EmitPlan.swift")
-    let ipPath = repoRoot.appendingPathComponent("vkey/App/InputProcessor.swift")
+    let emitPlanPath = repoRoot.appendingPathComponent(
+      "Packages/VKeyCore/Sources/VKeyCore/Input/EmitPlan.swift")
+    let ipPath = repoRoot.appendingPathComponent("vkey/App/ReplacementSender.swift")
     guard
       let emitPlanSrc = try? String(contentsOf: emitPlanPath, encoding: .utf8),
       let ipSrc = try? String(contentsOf: ipPath, encoding: .utf8)
@@ -555,9 +557,9 @@ final class EmitPlanTypeConstraintTests: XCTestCase {
         + "v4.15 về làm quy ước review — đúng trạng thái đã đẻ ra v4.14 (\"gửi\"→\"ửi\").")
 
     // (b) — thân `struct EmitPlan` = từ dòng khai báo tới `// MARK:` kế tiếp.
-    guard let planDecl = emitPlanLines.firstIndex(where: { isCode($0) && $0.hasPrefix("struct EmitPlan") })
+    guard let planDecl = emitPlanLines.firstIndex(where: { isCode($0) && $0.hasPrefix("public struct EmitPlan") })
     else {
-      return XCTFail("`struct EmitPlan` đã biến mất khỏi EmitPlan.swift")
+      return XCTFail("`public struct EmitPlan` đã biến mất khỏi EmitPlan.swift")
     }
     let planEnd = emitPlanLines[(planDecl + 1)...].firstIndex { $0.hasPrefix("// MARK:") } ?? emitPlanLines.endIndex
     let planRange = planDecl..<planEnd
@@ -584,10 +586,10 @@ final class EmitPlanTypeConstraintTests: XCTestCase {
       }
     }
     XCTAssertEqual(callSites.count, 1,
-      "transport chỉ được có MỘT người gọi (`sendTypedReplacement`). Thêm người gọi "
+      "transport chỉ được có MỘT người gọi (`ReplacementSender.send`). Thêm người gọi "
         + "thứ hai là thêm một chỗ tự chọn `normalizeToNFC`. Thấy: \(callSites)")
-    XCTAssertTrue(callSites.first?.contains("InputProcessor.swift") ?? false,
-      "…và người gọi đó phải là `InputProcessor.sendTypedReplacement`. Thấy: \(callSites)")
+    XCTAssertTrue(callSites.first?.contains("ReplacementSender.swift") ?? false,
+      "…và người gọi đó phải là `ReplacementSender.send`. Thấy: \(callSites)")
 
     // (d) — và người gọi đó lấy trục TỪ CHÍNH `replacement`.
     let nfcArgs = ipLines.filter { isCode($0) && $0.contains("normalizeToNFC:") }

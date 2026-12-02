@@ -5,6 +5,7 @@
 
 import Defaults
 import SwiftUI
+import VKeyCore
 
 struct VKMenuPanel: View {
   @ObservedObject var appDelegate: AppDelegate

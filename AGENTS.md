@@ -45,35 +45,65 @@ Releasing is scripted end-to-end — do NOT hand-run the archive/notarize steps:
 ### Data Flow
 ```
 Keyboard Event → EventHook (CGEvent tap) → InputProcessor
-    → Engine (Telex/VNI) → TiengVietTransformer.transform() → EventSimulator
+    → WordBuffer → Engine (Telex/VNI) → TiengVietTransformer.transform()
+    → EmitPlan (FocusedFieldClassifier) → ReplacementSender → EventSimulator
 ```
 
-### Key Components
+### Module boundary: `VKeyCore` package vs. `vkey` app
+
+The pure typing core is a **local Swift package**, `Packages/VKeyCore`
+(swift-tools 5.10, Swift 5 language mode, `.macOS(.v14)`), linked into the `vkey`
+target and visible to `vkeyTests` (`@testable import VKeyCore` next to
+`@testable import vkey`). The package may import **only Foundation** — no `AppKit`,
+`CoreGraphics` events, `Defaults`, `Bundle.main`, singletons from the app. The
+compiler enforces the part that matters most: the package declares no dependencies,
+so `import Defaults` / `import vkey` (or any app type) inside it does not compile.
+System frameworks (`AppKit`, `SwiftUI`…) are not something SwiftPM can forbid;
+`vkeyTests/MigrationAndAppTests/CoreBoundaryTests.swift` fails if any core file
+imports anything but Foundation. Settings enter through
+parameters (`EngineOptions`, `TypingEnvironment`, `SpellDecisionConfig`, closures
+for dictionary lookups); `App/InputSettingsBridge.swift` is where `Defaults` /
+`LexiconManager` turn into those values. App code that uses a core type needs
+`import VKeyCore`; core API the app calls must be `public` (explicit `public init`
+for structs the app constructs — memberwise inits are internal).
+
+Quick check: `swift build --package-path Packages/VKeyCore` builds the core alone.
+
+**`Packages/VKeyCore/Sources/VKeyCore/`**
+
+*Engine/* - Vietnamese typing logic
+- `EngineOptions.swift` - Explicit options struct injected into engine operations
+- `TiengViet.swift` - Vietnamese syllable model: tone marks (DauThanh), diacritics (DauMu), immutable consonant Tries, vowels
+- `TiengVietParser/Transformer/Validator.swift` - parse a syllable, place marks, reject impossible ones (phonotactics)
+- `Telex.swift` / `VNI.swift` / `TypingMethod.swift` - Input methods following the `TypingMethod` protocol; `TypingMethods.makeEngine()`
+
+*Input/* - Word state, diffing & commit decisions
+- `TypingEnvironment.swift` - Options + dictionary closures `WordBuffer` needs; built per event by `App/`
+- `EmitPlan.swift` - Type-enforced NFC/NFD axis + transport plan invariant (`Replacement.init` stays `fileprivate`)
+- `WordBuffer.swift` (+`WordBuffer+Transitions.swift`) - Syllable buffer, recovery mode, snapshot rollback, `dd` toggle
+- `TextDiff.swift` - NFC grapheme & NFD scalar diffing + UTF-16 caret step-back
+- `AutoCapitalizer.swift` - Sentence-start auto-capitalization state machine
+- `MacroExpander.swift` - `Macro` + matching (exact + auto-capitalized variant) & case preservation
+- `SpellDecisionEngine.swift` - Keep Vietnamese vs restore English decision logic over a `SpellLexicon`
+- `CommitPolicy.swift` - Word-ending evaluation: who may be auto-corrected (`isTypoCorrectionShape`), lazy typo ranking (`LazyBox.swift`), `SpellDecision` → `CommitAction`
+- `LeftContext.swift` / `TypoUndoTracker.swift` - Left-context words for autocorrect; ⌫-undo-after-autocorrect state
+- `KeySpaceCorrector.swift` / `TypoCorrector.swift` - One-step key-space variants (drop repeated / any key, collapse runs, swap) re-typed through the real engine, ranked by edit type + `AutocorrectDictionary` frequency + 2–3 syllable compounds of the left context; `.correctTypo` only when confident
+- `VietnameseText.swift` / `StringDistance.swift` / `UnknownSyllablePolicy.swift` - Shared string helpers, Levenshtein, unknown-syllable policy
+
+*KeyLayout/* - `KeyboardUS.swift` (key code → character) · `Keys.swift` (`TaskKey`)
+
+**`vkey/` (app target)**
 
 **App/** - Application lifecycle, coordination, settings & migration
 - `AppDelegate.swift` / `WindowCoordinator.swift` / `AccessibilityWatchdog.swift` - Lifecycle, window/activation-policy orchestration, trust polling & 2s revocation/tap-health/secure-input watchdog
 - `AppState.swift` - Observable state container with Combine publishers for enabled state, typing method, Smart Switch transitions, and per-app input mode memory
-- `InputProcessor.swift` - Main keyboard event coordinator wiring `WordBuffer`, `AutoCapitalizer`, `MacroExpander`, `SpellDecisionEngine`, `EmitPlan`, and `EventSimulator`
-- `InputSettingsBridge.swift` - The one place `Defaults` / `LexiconManager` become pure `Input/` values (`TypingEnvironment.current`, `SpellDecisionConfig.currentFromDefaults`)
-- `Setting.swift` / `SettingsModels.swift` / `ThemeModels.swift` / `DefaultsDerivedCache.swift` - Persistent settings & cached derived values
+- `InputProcessor.swift` (+`InputProcessor+Commit.swift`) - Keyboard event coordinator only: key routing, word lifecycle, wiring `WordBuffer`, `AutoCapitalizer`, `CommitPolicy`, `MacroExpander`, `EmitPlan`, `ReplacementSender`
+- `ReplacementSender.swift` - The **single emission point** of the typing path (`EventSimulator.sendReplacement` caller + ⌥⌫ raw-restore retype) and per-app sending strategy
+- `TypoCorrectionExceptions.swift` - "Chữ không tự sửa" list (Defaults `typo-correction-exceptions`)
+- `InputSettingsBridge.swift` - The one place `Defaults` / `LexiconManager` become pure core values (`TypingEnvironment.current`, `SpellDecisionConfig.currentFromDefaults`, `SpellDecisionEngine.shared`, `TypoCorrector.Lookup.current`)
+- `Setting.swift` / `SettingsModels.swift` / `ThemeModels.swift` / `DefaultsDerivedCache.swift` - Persistent settings (incl. `Defaults.Serializable` conformances of core types) & cached derived values
 - `UserDataMigration.swift` / `UserDataExport.swift` / `UpgradeBackupPrompt.swift` / `StartupMigrations.swift` - Backup/restore & idempotent startup migrations
 - `Updater.swift` - Sparkle wrapper · `FileExportService.swift` - shared `NSSavePanel`/`NSOpenPanel` JSON/text helpers
-
-**Engine/** - Pure Foundation Vietnamese typing logic (zero `AppKit` / `Defaults`)
-- `EngineOptions.swift` - Explicit options struct injected into engine operations
-- `TiengViet.swift` - Vietnamese syllable model: tone marks (DauThanh), diacritics (DauMu), immutable consonant Tries, vowels
-- `TiengVietParser/Transformer/Validator.swift` - parse a syllable, place marks, reject impossible ones (phonotactics)
-- `Telex.swift` / `VNI.swift` - Input method implementations following TypingMethod protocol
-
-**Input/** - Word state, diffing & commit pipelines
-- `TypingEnvironment.swift` - Options + dictionary closures `WordBuffer` needs; built per event by `App/`, so `Input/` never reads `Defaults`
-- `EmitPlan.swift` - Type-enforced NFC/NFD axis + transport plan invariant
-- `WordBuffer.swift` - Syllable buffer, recovery mode, snapshot rollback, `dd` toggle
-- `TextDiff.swift` - Pure Foundation NFC grapheme & NFD scalar diffing + UTF-16 caret step-back
-- `AutoCapitalizer.swift` - Sentence-start auto-capitalization state machine
-- `MacroExpander.swift` - Macro matching (exact + auto-capitalized variant) & case preservation
-- `SpellDecisionEngine.swift` - Keep Vietnamese vs restore English decision logic
-- `KeySpaceCorrector.swift` / `TypoCorrector.swift` - One-step key-space variants (drop repeated / any key, collapse runs, swap) re-typed through the real engine, ranked by edit type + `AutocorrectDictionary` frequency + 2–3 syllable compounds of the left context; `.correctTypo` only when confident
 
 **Platform/** - macOS system interaction
 - `EventHook.swift` - Global CGEvent tap for keyboard interception (requires Accessibility permission)
@@ -81,12 +111,9 @@ Keyboard Event → EventHook (CGEvent tap) → InputProcessor
 - `EventSimulator.swift` / `AXDirectInjector.swift` - Synthetic CGEvent posting + Accessibility direct value replacement for Spotlight/omnibox
 - `AppCompatibilityRegistry.swift` - Single source of truth (callers use it directly, no forwarders) for per-app sending strategies, NFC/NFD classification, terminals, browsers, overlays, remote viewers, and `canonicalAppBundle`
 - `Focused.swift` / `AXHelpers.swift` / `FocusContextTracker.swift` - Accessibility API helpers, `FieldKind`, and coalesced focus tracking
+- `FocusedFieldClassifier.swift` - App + focused `FieldKind` → NFC/NFD axis and browser-chrome flag of an `EmitPlan`
 - `FloatingHUDPanel.swift` / `ToggleHUDWindow.swift` / `NoticeHUDWindow.swift` - Borderless floating HUDs · `AccessibilityPermissionPane.swift` · `InputSourceMonitor.swift`
-- `ModifierFormatting.swift` - Canonical macOS modifier glyph formatting (`⌃⌥⇧⌘`, AppKit — kept out of `KeyLayout/`)
-
-**KeyLayout/** - Keyboard mapping
-- `KeyboardUS.swift` - US keyboard layout key code to character mapping
-- `Keys.swift` - TaskKey enum for special keys (Enter, Tab, Space, arrows)
+- `ModifierFormatting.swift` - Canonical macOS modifier glyph formatting (`⌃⌥⇧⌘`, AppKit — kept out of the core)
 
 **Lexicon/** - Embedded word lists (`Resources/syllables.txt`) + GitHub `lexicon-update.json` fetch path; `AutocorrectDictionary.swift` reads the autocorrect-only data (`Resources/autocorrect-syllables.tsv`, `autocorrect-phrases.txt`, built by `Tools/build_autocorrect_dict.py`)
 **Stats/** - Local-only usage statistics (`UsageStatistics.swift`, `StatsModels.swift`, `StatsStore.swift`, `PhraseTracker.swift`, `PersonalDictMiner.swift`, `SmartSwitchLearner.swift`)
@@ -94,13 +121,14 @@ Keyboard Event → EventHook (CGEvent tap) → InputProcessor
 **Marketing/** - `--export-marketing` screenshot exporter (dev tool, Debug builds only)
 
 ### Dependencies (Swift Packages)
+- **VKeyCore** - local package `Packages/VKeyCore` (see above)
 - **Defaults** - UserDefaults wrapper
 - **KeyboardShortcuts** - Shortcut recording/binding
 - **LaunchAtLogin** - Auto-start functionality
 - **Sparkle** - Silent auto-update; drives `appcast.xml` and the whole release flow
 
 The Settings window is hand-built SwiftUI (`View/Settings/VKSettingsView.swift`),
-not the `Settings` package. `vkey` and `vkeyTests` use Xcode `PBXFileSystemSynchronizedRootGroup`, so adding/moving/deleting files syncs automatically without editing `project.pbxproj`.
+not the `Settings` package. `vkey` and `vkeyTests` use Xcode `PBXFileSystemSynchronizedRootGroup`, so adding/moving/deleting files syncs automatically without editing `project.pbxproj`; files under `Packages/VKeyCore/Sources/VKeyCore/` are picked up by SwiftPM the same way.
 
 ## Working copy location
 

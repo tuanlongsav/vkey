@@ -1,6 +1,7 @@
 import Defaults
 import XCTest
 
+@testable import VKeyCore
 @testable import vkey
 
 /// Bộ ĐO (không phải bộ kiểm): chỉ chạy khi `TEST_RUNNER_VKEY_MEASURE=1`, in số liệu ra

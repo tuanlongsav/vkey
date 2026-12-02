@@ -1,6 +1,7 @@
 import Defaults
 import XCTest
 
+@testable import VKeyCore
 @testable import vkey
 
 /// 6.0 GĐ1a — ghim hành vi TRƯỚC khi gom helper (DRY) và tách lõi. Mỗi giá trị

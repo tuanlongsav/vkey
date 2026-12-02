@@ -1,6 +1,7 @@
 import Defaults
 import XCTest
 
+@testable import VKeyCore
 @testable import vkey
 
 /// Tự sửa gõ thừa / lặp phím + ngữ cảnh 2–3 từ (`TypoCorrector`, nhánh `.correctTypo`).
@@ -30,7 +31,7 @@ final class TypoCorrectorTests: SpellResetTestCase {
     return p
   }
 
-  private func action(_ keys: String, _ method: TypingMethods = .Telex) -> InputProcessor.CommitAction {
+  private func action(_ keys: String, _ method: TypingMethods = .Telex) -> CommitAction {
     typed(keys, method).pendingCommitAction()?.action ?? .none
   }
 
@@ -99,11 +100,11 @@ final class TypoCorrectorTests: SpellResetTestCase {
   }
 
   func testDoesNotTouchCamelCaseOrDigitsOrProperNouns() {
-    XCTAssertFalse(InputProcessor.isTypoCorrectionShape("khoOngg", method: .Telex))
-    XCTAssertFalse(InputProcessor.isTypoCorrectionShape("khoongg2", method: .Telex))
-    XCTAssertTrue(InputProcessor.isTypoCorrectionShape("khong6g", method: .VNI))
-    XCTAssertTrue(InputProcessor.isTypoCorrectionShape("KHOONGG", method: .Telex))
-    XCTAssertFalse(InputProcessor.isTypoCorrectionShape("kh", method: .Telex))
+    XCTAssertFalse(CommitPolicy.isTypoCorrectionShape("khoOngg", method: .Telex))
+    XCTAssertFalse(CommitPolicy.isTypoCorrectionShape("khoongg2", method: .Telex))
+    XCTAssertTrue(CommitPolicy.isTypoCorrectionShape("khong6g", method: .VNI))
+    XCTAssertTrue(CommitPolicy.isTypoCorrectionShape("KHOONGG", method: .Telex))
+    XCTAssertFalse(CommitPolicy.isTypoCorrectionShape("kh", method: .Telex))
     // Chữ không dấu, người gõ tự viết hoa → nhiều khả năng tên riêng: không sửa.
     XCTAssertEqual(action("Sinhh"), .none)
     // Phím thô ngắn, âm tiết không đủ phổ biến: không sửa.
@@ -134,7 +135,7 @@ final class TypoCorrectorTests: SpellResetTestCase {
     let p = InputProcessor(method: .Telex)
     p.newWord()
     commitWords(["khoong"], p)
-    XCTAssertEqual(p.leftContext, ["không"])
+    XCTAssertEqual(p.leftContext.words, ["không"])
     _ = typed("quaaan", into: p)
     XCTAssertEqual(p.pendingCommitAction()?.action, .replace("quân"), "không quân")
 
@@ -162,19 +163,19 @@ final class TypoCorrectorTests: SpellResetTestCase {
     let p = InputProcessor(method: .Telex)
     p.newWord()
     commitWords(["tooi", "ddi", "hocj"], p)
-    XCTAssertEqual(p.leftContext, ["đi", "học"])
+    XCTAssertEqual(p.leftContext.words, ["đi", "học"])
 
     for c in "nhaf" { p.push(char: c) }
     pressKey(p, Self.periodKey)
-    XCTAssertEqual(p.leftContext, [], "dấu câu cắt ngữ cảnh")
+    XCTAssertEqual(p.leftContext.words, [], "dấu câu cắt ngữ cảnh")
 
     commitWords(["tooi"], p)
-    XCTAssertEqual(p.leftContext, ["tôi"])
+    XCTAssertEqual(p.leftContext.words, ["tôi"])
     p.newWord()  // như click chuột / đổi app
-    XCTAssertEqual(p.leftContext, [])
+    XCTAssertEqual(p.leftContext.words, [])
 
     commitWords(["hello"], p)
-    XCTAssertEqual(p.leftContext, [], "từ không thuộc từ điển tự sửa cắt ngữ cảnh")
+    XCTAssertEqual(p.leftContext.words, [], "từ không thuộc từ điển tự sửa cắt ngữ cảnh")
   }
 
   // MARK: - Xếp hạng thuần (từ điển giả)

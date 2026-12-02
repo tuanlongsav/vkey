@@ -9,6 +9,7 @@ import Cocoa
 import Defaults
 import LaunchAtLogin
 import SwiftUI
+import VKeyCore
 
 // MARK: - Onboarding ViewModel
 

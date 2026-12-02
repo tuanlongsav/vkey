@@ -1,6 +1,7 @@
 import Defaults
 import XCTest
 
+@testable import VKeyCore
 @testable import vkey
 
 /// Ảnh chụp vàng của hành vi gõ HIỆN TẠI. Các bước refactor engine/Input phải giữ

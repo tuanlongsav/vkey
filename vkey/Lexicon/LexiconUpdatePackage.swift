@@ -11,6 +11,7 @@
 
 import CryptoKit
 import Foundation
+import VKeyCore
 
 /// Top-level metadata describing where the data came from. Optional so older
 /// JSON files without it still decode.

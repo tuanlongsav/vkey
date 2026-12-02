@@ -4,14 +4,15 @@
 //
 //  Thread-safe local-only usage tracking facade coordinating StatsStore,
 //  PhraseTracker, PersonalDictMiner, and SmartSwitchLearner.
+//  (~380 dòng: stored properties + đường ghi nóng + vòng đời không tách được sang extension;
+//  phần TypoLog / Backup / Meaningful / SmartSwitch ở các tệp `UsageStatistics+*.swift`.)
 //
 
 import Carbon  // IsSecureEventInputEnabled (HIToolbox)
 import Defaults
 import Foundation
 import os.log
-
-private let log = OSLog(subsystem: "dev.longht.vkey", category: "UsageStatistics")
+import VKeyCore
 
 /// Tracker singleton. Stateful but thread-safe via a serial queue.
 final class UsageStatistics {
@@ -24,15 +25,15 @@ final class UsageStatistics {
     storageDir: RuntimeEnvironment.isRunningTests
       ? RuntimeEnvironment.testScratchDirectory("stats") : nil)
 
-  private var counters = WeekBucket()
-  private var phraseTracker = PhraseTracker()
+  var counters = WeekBucket()
+  var phraseTracker = PhraseTracker()
   /// Từ / cụm có nghĩa qua nhiều tuần (xem `MeaningfulUsageModel`).
-  private var meaningful = MeaningfulUsageModel()
+  var meaningful = MeaningfulUsageModel()
   /// Tối đa 2 âm tiết có nghĩa vừa ghi (cho cụm 2–3 âm tiết).
-  private var meaningfulRecent: [String] = []
-  private static let meaningfulModelName = "meaningful-usage"
-  private let store: StatsStore
-  private let queue = DispatchQueue(label: "dev.longht.vkey.stats", qos: .utility)
+  var meaningfulRecent: [String] = []
+  static let meaningfulModelName = "meaningful-usage"
+  let store: StatsStore
+  let queue = DispatchQueue(label: "dev.longht.vkey.stats", qos: .utility)
   private let isSecureInput: () -> Bool
   private var pendingFlushItem: DispatchWorkItem?
   private let promotionThreshold = 5
@@ -106,70 +107,6 @@ final class UsageStatistics {
     }
   }
 
-  // MARK: - Nhật ký tự sửa
-
-  struct TypoLogEntry: Equatable, Identifiable {
-    let raw: String
-    let corrected: String
-    let count: Int
-    var id: String { "\(raw)\t\(corrected)" }
-  }
-
-  static func typoLogKey(raw: String, corrected: String) -> String {
-    "\(raw.lowercased())\t\(corrected.lowercased())"
-  }
-
-  /// ⌫ hoàn tác ngay sau một lần tự sửa: bớt một lần trong nhật ký và bộ đếm tuần.
-  func recordTypoUndo(raw: String, corrected: String) {
-    guard Defaults[.statisticsEnabled] else { return }
-    queue.async { [weak self] in
-      guard let self else { return }
-      self.rotateIfNeeded()
-      let key = Self.typoLogKey(raw: raw, corrected: corrected)
-      if let n = self.counters.typoCorrectionLog[key] {
-        self.counters.typoCorrectionLog[key] = n > 1 ? n - 1 : nil
-      }
-      self.counters.typoCorrectionsApplied = max(0, self.counters.typoCorrectionsApplied - 1)
-      self.scheduleFlush()
-    }
-  }
-
-  /// Nhật ký tự sửa tuần này, nhiều lần nhất trước.
-  func typoCorrectionLogThisWeek() -> [TypoLogEntry] {
-    queue.sync {
-      rotateIfNeeded()
-      return counters.typoCorrectionLog.compactMap { key, count in
-        let parts = key.split(separator: "\t", maxSplits: 1).map(String.init)
-        guard parts.count == 2 else { return nil }
-        return TypoLogEntry(raw: parts[0], corrected: parts[1], count: count)
-      }
-      .sorted { $0.count != $1.count ? $0.count > $1.count : $0.raw < $1.raw }
-    }
-  }
-
-  func removeTypoLogEntry(raw: String, corrected: String) {
-    queue.async { [weak self] in
-      guard let self else { return }
-      self.counters.typoCorrectionLog.removeValue(forKey: Self.typoLogKey(raw: raw, corrected: corrected))
-      self.scheduleFlush()
-    }
-  }
-
-  func recordSmartSwitchFire(toApp: String?) {
-    guard Defaults[.statisticsEnabled] else { return }
-    queue.async { [weak self] in
-      guard let self else { return }
-      self.rotateIfNeeded()
-      self.counters.smartSwitchFires += 1
-      if let app = toApp {
-        self.counters.appCounts[app, default: 0] += 1
-      }
-      self.phraseTracker.resetAll()
-      self.meaningfulRecent.removeAll()
-      self.scheduleFlush()
-    }
-  }
-
   // MARK: - Public Reads & Backup
 
   func currentWeekSummary() -> UsageSummary {
@@ -185,75 +122,11 @@ final class UsageStatistics {
 
   // MARK: - Tín hiệu cá nhân cho tự sửa (chỉ đọc)
 
-  private let personalUsageLock = NSLock()
-  private var personalUsageSnapshot = PersonalUsage.empty
-  private var personalUsageBuiltAt = Date.distantPast
+  let personalUsageLock = NSLock()
+  var personalUsageSnapshot = PersonalUsage.empty
+  var personalUsageBuiltAt = Date.distantPast
   /// Dựng lại ảnh chụp tối đa mỗi chừng này giây (đọc lịch sử từ đĩa).
-  private let personalUsageRefreshInterval: TimeInterval = 120
-
-  /// Tần suất các từ / cụm có nghĩa người dùng hay gõ (`MeaningfulUsageModel`, nhiều tuần),
-  /// cho `TypoCorrector` xếp hạng. Chỉ gồm âm tiết / cụm mà MỌI âm tiết có trong từ điển tự
-  /// sửa; không đọc từ điển cá nhân. Trả ngay ảnh chụp đang có (có thể rỗng), dựng lại ở
-  /// nền khi đã cũ — an toàn gọi trên luồng event tap. Tắt thống kê → rỗng.
-  func personalUsage(now: Date = Date()) -> PersonalUsage {
-    guard Defaults[.statisticsEnabled] else { return .empty }
-    personalUsageLock.lock()
-    let snapshot = personalUsageSnapshot
-    let stale = now.timeIntervalSince(personalUsageBuiltAt) >= personalUsageRefreshInterval
-    if stale { personalUsageBuiltAt = now }
-    personalUsageLock.unlock()
-    if stale {
-      queue.async { [weak self] in self?.rebuildPersonalUsage() }
-    }
-    return snapshot
-  }
-
-  /// Dựng ảnh chụp ngay (đồng bộ). Dùng lúc khởi động ở nền và trong test.
-  func rebuildPersonalUsageNow() {
-    queue.sync { rebuildPersonalUsage() }
-  }
-
-  /// Chạy trên `queue`. Đọc mô hình từ / cụm có nghĩa (nhiều tuần, đã suy giảm).
-  private func rebuildPersonalUsage() {
-    let usage = meaningful.personalUsage()
-    personalUsageLock.lock()
-    personalUsageSnapshot = usage
-    personalUsageLock.unlock()
-  }
-
-  func diagnosticReport() -> String {
-    queue.sync { store.diagnosticReport(current: counters) }
-  }
-
-  func allWeekBucketsForExport() -> [WeekBucketExport] {
-    queue.sync {
-      rotateIfNeeded()
-      return store.allWeekBucketsForExport(current: counters)
-    }
-  }
-
-  @discardableResult
-  func restoreFromBackup(_ buckets: [WeekBucketExport]) -> Int {
-    queue.sync {
-      var restored = 0
-      let currentId = WeekId.current()
-      for bucket in buckets {
-        guard WeekId.isValid(bucket.weekId) else {
-          os_log("UsageStatistics.restoreFromBackup: bỏ qua weekId không hợp lệ %{public}@",
-                 log: log, type: .error, bucket.weekId)
-          continue
-        }
-        if bucket.weekId == currentId {
-          counters = bucket
-          flushNow()
-          restored += 1
-        } else if store.writeClosedWeekBucket(bucket) {
-          restored += 1
-        }
-      }
-      return restored
-    }
-  }
+  let personalUsageRefreshInterval: TimeInterval = 120
 
   func aggregatedTopVietnameseWords(threshold: Int = 10) -> [WordCount] {
     var totals: [String: Int] = [:]
@@ -286,10 +159,6 @@ final class UsageStatistics {
         from: counters, minWords: minWords, maxWords: maxWords, threshold: threshold
       )
     }
-  }
-
-  func computeSmartSwitchAutoLearn() -> [String: AppSmartSwitchState] {
-    queue.sync { SmartSwitchLearner.computeAutoLearn(from: counters) }
   }
 
   @discardableResult
@@ -365,41 +234,9 @@ final class UsageStatistics {
     personalUsageLock.unlock()
   }
 
-  // MARK: - Từ / cụm có nghĩa
-
-  /// Cụm có nghĩa hay dùng (điểm ≥ `minScore`), giảm dần.
-  func meaningfulTopPhrases(minScore: Double = 2, limit: Int = 50) -> [WordCount] {
-    queue.sync {
-      meaningful.topPhrases(minScore: minScore, limit: limit)
-        .map { WordCount(word: $0.phrase, count: Int($0.score.rounded())) }
-    }
-  }
-
-  func removeMeaningfulEntry(_ entry: String) {
-    queue.async { [weak self] in
-      guard let self else { return }
-      self.meaningful.remove(entry)
-      self.rebuildPersonalUsage()
-      self.scheduleFlush()
-    }
-  }
-
-  func meaningfulUsageForExport() -> MeaningfulUsageModel {
-    queue.sync { meaningful }
-  }
-
-  /// Gộp mô hình từ bản sao lưu (lấy điểm lớn hơn từng mục).
-  func restoreMeaningfulUsage(_ model: MeaningfulUsageModel) {
-    queue.sync {
-      meaningful.merge(model)
-      rebuildPersonalUsage()
-      flushNow()
-    }
-  }
-
   // MARK: - Internal Bookkeeping
 
-  private func rotateIfNeeded() {
+  func rotateIfNeeded() {
     let current = WeekId.current()
     guard counters.weekId != current else { return }
     store.closeWeek(counters, nextWeekId: current)
@@ -520,14 +357,14 @@ final class UsageStatistics {
     dict = Dictionary(uniqueKeysWithValues: keepers.map { ($0.key, $0.value) })
   }
 
-  private func scheduleFlush() {
+  func scheduleFlush() {
     pendingFlushItem?.cancel()
     let item = DispatchWorkItem { [weak self] in self?.flushNow() }
     pendingFlushItem = item
     queue.asyncAfter(deadline: .now() + 10, execute: item)
   }
 
-  private func flushNow() {
+  func flushNow() {
     store.saveCurrentWeek(counters)
     store.saveModel(meaningful, name: Self.meaningfulModelName)
   }

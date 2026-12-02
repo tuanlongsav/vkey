@@ -3,7 +3,7 @@
 Tools/build_autocorrect_dict.py — dựng TỪ ĐIỂN TỰ SỬA nhúng trong app.
 
 Từ điển này chỉ phục vụ xếp hạng ứng viên khi tự sửa từ gõ thừa / lặp phím
-(`vkey/Input/TypoCorrector.swift`), tách khỏi từ điển cá nhân. Hai tệp:
+(`Packages/VKeyCore/Sources/VKeyCore/Input/TypoCorrector.swift`), tách khỏi từ điển cá nhân. Hai tệp:
 
   vkey/Resources/autocorrect-syllables.tsv
       `âm tiết<TAB>tần suất` — tần suất là Zipf × 100 (số nguyên) theo

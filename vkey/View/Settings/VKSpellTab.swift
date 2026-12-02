@@ -5,6 +5,7 @@
 
 import Defaults
 import SwiftUI
+import VKeyCore
 
 struct VKSpellTab: View {
   @Default(.spellCheckEnabled) private var spellCheck

@@ -1,6 +1,7 @@
 import XCTest
 import AppKit
 import Defaults
+@testable import VKeyCore
 @testable import vkey
 
 final class EventHookHotkeyAndSecurityTests: SpellResetTestCase {

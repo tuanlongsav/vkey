@@ -23,6 +23,7 @@
 //
 
 import Foundation
+import VKeyCore
 
 /// Read-mostly bidirectional dictionary. Loads are infrequent (on app
 /// startup + when the user pulls a fresh `lexicon-update.json`); reads are

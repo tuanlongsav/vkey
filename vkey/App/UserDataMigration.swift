@@ -10,6 +10,7 @@
 import Defaults
 import Foundation
 import os.log
+import VKeyCore
 
 private let log = OSLog(subsystem: "dev.longht.vkey", category: "Migration")
 

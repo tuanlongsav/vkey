@@ -53,11 +53,12 @@ thật: `Tools/release_build.sh`, Section 2.)
 
 - `MARKETING_VERSION` (= `CFBundleShortVersionString`) **chỉ có 2 cấp**: `MAJOR.MINOR` (ví dụ `2.4`, `2.5`, … rồi `3.1`, `3.2`, …).
 - **KHÔNG dùng cấp patch thứ 3** (không `2.4.1`, `2.4.2`, …). Mọi release — kể cả hotfix — đều bump `MINOR` lên 1.
-- Khi sang dòng lớn mới thì bump `MAJOR` và reset `MINOR` về 1 (vd `2.x` → `3.1`).
+- Khi sang dòng lớn mới thì bump `MAJOR` và **reset `MINOR` về 0 — bản mở dòng là `X.0`** (luật từ 5.0: `4.x` → `5.0` = build `50000`, `5.x` → `6.0` = build `60000`). Lên dòng lớn khi đợt đó đổi nhiều (refactor lớn, đổi cấu trúc, gom nhiều tính năng), không phải mỗi khi có tính năng mới. Các dòng trước 5.0 reset về 1 (`2.x` → `3.1`, `3.x` → `4.1`) — giữ nguyên lịch sử, không đánh lại.
 - `CURRENT_PROJECT_VERSION` (= `CFBundleVersion`) tính theo công thức **`MAJOR*10000 + MINOR*100`** (patch luôn `00`) để vẫn tăng dần tuyệt đối và liên tục với các build cũ. Ví dụ:
   - `2.4` → `20400`
   - `2.5` → `20500`
   - `3.1` → `30100`
+  - `6.0` → `60000` (bản mở dòng lớn)
 - Lịch sử trước đây dùng 3 cấp (vd `2.3.22` = build `20322`). Kể từ `2.4` chuyển hẳn sang 2 cấp; build mới (`20400`) vẫn > build cũ (`20322`) nên Sparkle update không bị gãy.
 
 1. `CFBundleVersion` phải **tăng dần tuyệt đối** mỗi release (ví dụ `20322` -> `20400`).

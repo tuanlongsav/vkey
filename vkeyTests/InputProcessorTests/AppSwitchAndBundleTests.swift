@@ -1,5 +1,6 @@
 import XCTest
 import Defaults
+@testable import VKeyCore
 @testable import vkey
 
 // MARK: - v4.22: hộp thoại Lưu của app sandbox làm gãy từ đang gõ

@@ -3,12 +3,13 @@
 //  vkey
 //
 //  Domain models persisted via Defaults (personal dictionary suggestions, Smart
-//  Switch, and per-app sending mode). `Macro` / `RestorePolicy` live in `Input/`;
+//  Switch, and per-app sending mode). `Macro` / `RestorePolicy` live in `VKeyCore` (`Input/`);
 //  their `Defaults.Serializable` conformances are in `App/Setting.swift`.
 //
 
 import Defaults
 import Foundation
+import VKeyCore
 
 /// Đề xuất pending để bổ sung vào personal dictionary (1.6.0+).
 struct PendingDictSuggestion: Codable, Hashable, Identifiable, Defaults.Serializable {

@@ -11,6 +11,7 @@ import Defaults
 import Foundation
 import KeyboardShortcuts
 import os.log
+import VKeyCore
 
 private let appLog = OSLog(subsystem: "dev.longht.vkey", category: "AppState")
 

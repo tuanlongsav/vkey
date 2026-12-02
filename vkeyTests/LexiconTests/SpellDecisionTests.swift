@@ -1,5 +1,6 @@
 import XCTest
 import Defaults
+@testable import VKeyCore
 @testable import vkey
 
 final class SpellDecisionEngineTests: SpellResetTestCase {

@@ -5,6 +5,7 @@
 
 import Defaults
 import SwiftUI
+import VKeyCore
 
 struct VKMacroTab: View {
   @Default(.macroEnabled) private var macroEnabled

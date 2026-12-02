@@ -1,6 +1,7 @@
 import Defaults
 import XCTest
 
+@testable import VKeyCore
 @testable import vkey
 
 /// 5.3: thống kê từ / cụm có nghĩa nhiều tuần + nhật ký tự sửa.
