@@ -60,10 +60,10 @@ final class MeaningfulUsageModelTests: XCTestCase {
   }
 
   func testWeeksBetweenAcrossYear() {
-    XCTAssertEqual(MeaningfulUsageModel.weeksBetween("2026-W53", "2027-W01"), 1, "2026 có 53 tuần ISO")
-    XCTAssertEqual(MeaningfulUsageModel.weeksBetween("2025-W52", "2026-W01"), 1)
-    XCTAssertEqual(MeaningfulUsageModel.weeksBetween("2026-W10", "2026-W14"), 4)
-    XCTAssertNil(MeaningfulUsageModel.weeksBetween("rác", "2026-W14"))
+    XCTAssertEqual(WeekId.weeksBetween("2026-W53", "2027-W01"), 1, "2026 có 53 tuần ISO")
+    XCTAssertEqual(WeekId.weeksBetween("2025-W52", "2026-W01"), 1)
+    XCTAssertEqual(WeekId.weeksBetween("2026-W10", "2026-W14"), 4)
+    XCTAssertNil(WeekId.weeksBetween("rác", "2026-W14"))
   }
 
   func testRemoveWordAlsoDropsItsPhrases() {

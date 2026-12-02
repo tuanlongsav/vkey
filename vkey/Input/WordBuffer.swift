@@ -266,7 +266,7 @@ struct WordBuffer {
   ) -> Bool {
     guard env.unknownSyllablePolicy == .blockWhileTyping,
           !env.allowsOutOfDictionarySyllables,
-          SpellDecisionEngine.hasVietnameseDiacritic(transformed),
+          VietnameseText.hasDiacritic(transformed),
           !engine.shouldStopProcessing(keyStr: keyStr)
     else { return false }
     let lower = Array(keyStr.lowercased())

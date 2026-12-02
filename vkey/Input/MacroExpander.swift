@@ -7,6 +7,15 @@
 
 import Foundation
 
+/// A text-expansion macro: when the user types `from` as a standalone word, vkey replaces
+/// it with `to` before the word-ending key reaches the OS.
+/// (`Defaults.Serializable` conformance nằm ở `App/Setting.swift` để `Input/` thuần Foundation.)
+struct Macro: Codable, Hashable, Identifiable {
+  var from: String
+  var to: String
+  var id: UUID = UUID()
+}
+
 /// Hàm thuần; bảng macro lấy từ cài đặt (`cachedMacros`) nằm ở `App/InputSettingsBridge.swift`.
 enum MacroExpander {
   /// Tra macro khớp CHÍNH XÁC từ hiện tại, rồi tới đúng một biến thể bị

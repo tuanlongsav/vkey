@@ -279,7 +279,7 @@ final class SyllableMeasurementTests: XCTestCase {
           }
           let (typedToneless, typedTone) = Self.splitTone(typed)
           guard typedToneless == toneless, typedTone == tone,
-                SpellDecisionEngine.hasVietnameseDiacritic(typed)
+                VietnameseText.hasDiacritic(typed)
           else {
             mistyped += 1
             continue

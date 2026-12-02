@@ -214,12 +214,12 @@ final class UsageStatisticsTests: XCTestCase {
   }
 
   func testOnlyIsoWeekIdsAreAcceptedAsStatsFileNames() {
-    XCTAssertTrue(WeekBucket.isValidWeekId("2026-W21"))
-    XCTAssertTrue(WeekBucket.isValidWeekId("2026-W01"))
-    XCTAssertFalse(WeekBucket.isValidWeekId(""))
-    XCTAssertFalse(WeekBucket.isValidWeekId("../../../Library/x"))
-    XCTAssertFalse(WeekBucket.isValidWeekId("2026-W21/../../x"))
-    XCTAssertFalse(WeekBucket.isValidWeekId("2026-W21\n"))
+    XCTAssertTrue(WeekId.isValid("2026-W21"))
+    XCTAssertTrue(WeekId.isValid("2026-W01"))
+    XCTAssertFalse(WeekId.isValid(""))
+    XCTAssertFalse(WeekId.isValid("../../../Library/x"))
+    XCTAssertFalse(WeekId.isValid("2026-W21/../../x"))
+    XCTAssertFalse(WeekId.isValid("2026-W21\n"))
   }
 }
 

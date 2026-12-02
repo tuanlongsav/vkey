@@ -23,9 +23,7 @@ struct EmbeddedLexiconData {
   /// Bộ 7.184 âm tiết tiếng Việt chuẩn (@hieuthi), đọc một lần từ
   /// `Resources/syllables.txt` thay vì nhân đôi trong binary + asset catalog.
   static let vietnameseWords: Set<String> = {
-    let url = Bundle.main.url(forResource: "syllables", withExtension: "txt")
-      ?? Bundle.allBundles.compactMap { $0.url(forResource: "syllables", withExtension: "txt") }.first
-    guard let url, let raw = try? String(contentsOf: url, encoding: .utf8) else {
+    guard let raw = Bundle.textResource("syllables", withExtension: "txt") else {
       return []
     }
     let list = raw.components(separatedBy: "\n")

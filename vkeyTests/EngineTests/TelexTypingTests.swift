@@ -815,7 +815,7 @@ final class TelexTypingTests: SpellResetTestCase {
     try manager.setUpdatePackageData(Data(package.utf8))
     manager.reload()
     defer { try? FileManager.default.removeItem(at: path) }
-    let engine = SpellDecisionEngine(lexiconManager: manager)
+    let engine = SpellDecisionEngine(lexicon: AppSpellLexicon(lexiconManager: manager))
 
     XCTAssertEqual(
       engine.evaluate(rawInput: "ARM", transformed: "Ảm", needsRecovery: false),

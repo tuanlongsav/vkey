@@ -88,7 +88,7 @@ struct PersonalDictionaryEditorView: View {
     guard let url = FileExportService.chooseOpenURL(allowedContentTypes: [.text, .commaSeparatedText])
     else { return }
     guard let content = FileExportService.readTextFile(at: url) else {
-      FileExportService.showAlert(
+      Alerts.show(
         title: "Không đọc được file",
         message: "File không phải dạng văn bản hoặc dùng bảng mã không hỗ trợ.")
       return
@@ -110,7 +110,7 @@ struct PersonalDictionaryEditorView: View {
     if addedCount > 0 {
       setCurrentWordsList(targetList)
     }
-    FileExportService.showAlert(
+    Alerts.show(
       title: "Nhập từ điển",
       message: addedCount > 0
         ? "Đã thêm \(addedCount) từ mới vào danh sách."
@@ -127,7 +127,7 @@ struct PersonalDictionaryEditorView: View {
     do {
       try content.write(to: url, atomically: true, encoding: .utf8)
     } catch {
-      FileExportService.showAlert(
+      Alerts.show(
         title: "Không xuất được file",
         message: error.localizedDescription)
     }

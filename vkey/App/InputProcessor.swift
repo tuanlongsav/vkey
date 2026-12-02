@@ -111,7 +111,7 @@ class InputProcessor {
       leftContext.removeAll()
       return
     }
-    let token = AutocorrectDictionary.normalize(word)
+    let token = word.nfcDictionaryToken
     guard !token.isEmpty, AutocorrectDictionary.shared.containsSyllable(token) else {
       leftContext.removeAll()
       return
@@ -156,14 +156,14 @@ class InputProcessor {
 
   init(method: TypingMethods) {
     typingMethod = method
-    engine = typingMethod == .Telex ? Telex() : VNI()
+    engine = typingMethod.makeEngine()
     // Khởi tạo sớm ngoài đường gõ phím (init đã tự reload).
     _ = LexiconManager.shared
   }
 
   public func changeTypingMethod(newMethod: TypingMethods) {
     typingMethod = newMethod
-    engine = typingMethod == .Telex ? Telex() : VNI()
+    engine = typingMethod.makeEngine()
     newWord()
   }
 
@@ -219,9 +219,14 @@ class InputProcessor {
   }
 
   /// Dạng THÔ của `pop`, nhận trục rời (giữ cho test đối chiếu hai trục).
-  /// Đường gõ thật phải dùng `pop(plan:)` trong `EmitPlan.swift`.
+  /// Đường gõ thật phải dùng `pop(plan:)`.
   public func pop(usesNFC: Bool) -> (Int, [Character]) {
     wordBuffer.pop(engine: engine, usesNFC: usesNFC, env: .current)
+  }
+
+  /// Pop THEO KẾ HOẠCH (`EmitPlan.pop`): trục replay/đếm là chính trục sẽ phát ra.
+  func pop(plan: EmitPlan) -> EmitPlan.Replacement {
+    plan.pop(&wordBuffer, engine: engine, env: .current)
   }
 
   public func push(char: Character) {
@@ -608,7 +613,7 @@ class InputProcessor {
         return .restoreRaw(rawInput)
       case .autoCorrect:
         if confident, let only = suggestions.first,
-           SpellDecisionEngine.hasVietnameseDiacritic(current),
+           VietnameseText.hasDiacritic(current),
            !LexiconManager.shared.isEnglishWord(rawInput)
         {
           return .replace(MacroExpander.matchCase(of: current, to: only))

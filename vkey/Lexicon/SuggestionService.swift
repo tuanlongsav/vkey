@@ -41,9 +41,10 @@ final class SuggestionService {
     return (cachedCandidates, cachedFolded)
   }
 
-  func suggest(word: String, locale: String = "vi_VN", limit: Int = 5) -> [SuggestionCandidate] {
+  /// Gợi ý chính tả tiếng Việt cho `word` (từ điển VN đang dùng).
+  func suggest(word: String, limit: Int = 5) -> [SuggestionCandidate] {
     let query = word.normalizedDictionaryToken
-    guard !query.isEmpty, locale.lowercased().hasPrefix("vi"), limit > 0 else { return [] }
+    guard !query.isEmpty, limit > 0 else { return [] }
 
     let queryFolded = query.vietnameseFolded
     guard !queryFolded.isEmpty else { return [] }
@@ -51,7 +52,7 @@ final class SuggestionService {
     let snapshot = candidateSnapshot()
     let candidates = zip(snapshot.words, snapshot.folded)
       .map { candidate, foldedCandidate -> SuggestionCandidate in
-        let distance = Self.levenshtein(queryFolded, foldedCandidate)
+        let distance = StringDistance.levenshtein(queryFolded, foldedCandidate)
         let prefixBonus: Double = queryFolded.first == foldedCandidate.first ? 0.12 : 0
         let suffixBonus: Double = queryFolded.last == foldedCandidate.last ? 0.08 : 0
         let lengthPenalty = abs(queryFolded.count - foldedCandidate.count) > 2 ? 0.08 : 0
@@ -68,27 +69,5 @@ final class SuggestionService {
       }
 
     return Array(candidates.prefix(limit))
-  }
-
-  static func levenshtein(_ lhs: String, _ rhs: String) -> Int {
-    let a = Array(lhs)
-    let b = Array(rhs)
-    if a.isEmpty { return b.count }
-    if b.isEmpty { return a.count }
-
-    var previous = Array(0...b.count)
-    var current = Array(repeating: 0, count: b.count + 1)
-
-    for i in 1...a.count {
-      current[0] = i
-      for j in 1...b.count {
-        let substitution = previous[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1)
-        let insertion = current[j - 1] + 1
-        let deletion = previous[j] + 1
-        current[j] = min(substitution, insertion, deletion)
-      }
-      swap(&previous, &current)
-    }
-    return previous[b.count]
   }
 }

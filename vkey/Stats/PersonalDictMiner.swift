@@ -95,7 +95,7 @@ enum PersonalDictMiner {
     for len in max(1, lo)...hi {
       guard let candidates = enWordsByLen[len] else { continue }
       for c in candidates {
-        if SuggestionService.levenshtein(word, c) <= maxDist { return false }
+        if StringDistance.levenshtein(word, c) <= maxDist { return false }
       }
     }
     return true

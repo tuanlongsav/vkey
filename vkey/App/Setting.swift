@@ -28,6 +28,8 @@ private let kDefaultModifierOnlyMask: Int =
 
 extension TypingMethods: Defaults.Serializable {}
 extension UnknownSyllablePolicy: Defaults.Serializable {}
+extension RestorePolicy: Defaults.Serializable {}
+extension Macro: Defaults.Serializable {}
 
 extension EngineOptions {
   static var currentFromDefaults: EngineOptions {

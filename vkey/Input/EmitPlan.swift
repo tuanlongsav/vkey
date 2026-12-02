@@ -60,19 +60,18 @@ struct EmitPlan {
 
   /// Cầu nối DUY NHẤT cho số đếm được tính ở nơi khác — chỉ `WordBuffer.pop`,
   /// vốn phải replay state TRƯỚC khi đếm nên không đếm hộ được từ đây.
-  /// `fileprivate` để cây gọi còn đúng một chỗ: `InputProcessor.pop(plan:)`,
-  /// nơi truyền `plan.usesNFC` vào chính lần đếm đó.
+  /// `fileprivate` để cây gọi còn đúng một chỗ: `pop(_:engine:env:)` ngay dưới,
+  /// nơi truyền `usesNFC` của chính plan vào lần đếm đó.
   fileprivate func replacement(counted: (Int, [Character])) -> Replacement {
     Replacement(plan: self, backspaceCount: counted.0, diffChars: counted.1)
   }
-}
 
-// MARK: - InputProcessor Bridge
-
-extension InputProcessor {
   /// Pop THEO KẾ HOẠCH — trục dùng để replay/đếm bên trong `WordBuffer.pop`
-  /// là chính trục sẽ phát ra. Đây là cầu nối duy nhất giữa `WordBuffer` và `EmitPlan`.
-  func pop(plan: EmitPlan) -> EmitPlan.Replacement {
-    plan.replacement(counted: pop(usesNFC: plan.usesNFC))
+  /// là chính trục sẽ phát ra. Đây là cầu nối duy nhất giữa `WordBuffer` và `EmitPlan`
+  /// (đường gõ gọi qua `InputProcessor.pop(plan:)`).
+  func pop(
+    _ buffer: inout WordBuffer, engine: TypingMethod, env: TypingEnvironment
+  ) -> Replacement {
+    replacement(counted: buffer.pop(engine: engine, usesNFC: usesNFC, env: env))
   }
 }

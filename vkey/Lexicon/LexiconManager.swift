@@ -143,7 +143,7 @@ final class LexiconManager {
       completion?()
     }
 
-    if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+    if RuntimeEnvironment.isRunningTests {
       performReload()
     } else {
       DispatchQueue.global(qos: .userInitiated).async {

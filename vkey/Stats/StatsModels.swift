@@ -103,8 +103,8 @@ public struct WeekBucket: Codable {
   }
 
   public init(
-    weekId: String = WeekBucket.currentWeekId(),
-    weekEnd: Date = WeekBucket.endOfCurrentWeek(),
+    weekId: String = WeekId.current(),
+    weekEnd: Date = WeekId.endOfWeek(),
     wordsTotal: Int = 0,
     wordsKeptVietnamese: Int = 0,
     wordsRestoredEnglish: Int = 0,
@@ -126,7 +126,7 @@ public struct WeekBucket: Codable {
     appLanguageEnCounts: [String: Int] = [:],
     appLanguageDays: [String: [Int]] = [:]
   ) {
-    self.weekId = weekId.isEmpty ? WeekBucket.currentWeekId() : weekId
+    self.weekId = weekId.isEmpty ? WeekId.current() : weekId
     self.weekEnd = weekEnd
     self.wordsTotal = wordsTotal
     self.wordsKeptVietnamese = wordsKeptVietnamese
@@ -171,8 +171,8 @@ public struct WeekBucket: Codable {
   public init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     let rawWeekId = try c.decodeIfPresent(String.self, forKey: .weekId) ?? ""
-    self.weekId = rawWeekId.isEmpty ? WeekBucket.currentWeekId() : rawWeekId
-    self.weekEnd = try c.decodeIfPresent(Date.self, forKey: .weekEnd) ?? WeekBucket.endOfCurrentWeek()
+    self.weekId = rawWeekId.isEmpty ? WeekId.current() : rawWeekId
+    self.weekEnd = try c.decodeIfPresent(Date.self, forKey: .weekEnd) ?? WeekId.endOfWeek()
     self.wordsTotal = try c.decodeIfPresent(Int.self, forKey: .wordsTotal) ?? 0
     self.wordsKeptVietnamese = try c.decodeIfPresent(Int.self, forKey: .wordsKeptVietnamese) ?? 0
     self.wordsRestoredEnglish = try c.decodeIfPresent(Int.self, forKey: .wordsRestoredEnglish) ?? 0
@@ -226,37 +226,6 @@ public struct WeekBucket: Codable {
       promotedToAllow: promotedAllow,
       promotedToKeep: promotedKeep
     )
-  }
-
-  /// `weekId` đúng dạng ISO ("2026-W21") — an toàn để làm tên file.
-  static func isValidWeekId(_ weekId: String) -> Bool {
-    weekId.range(of: #"^[0-9]{4}-W[0-9]{2}\z"#, options: .regularExpression) != nil
-  }
-
-  public static func currentWeekId() -> String {
-    let cal = Calendar(identifier: .iso8601)
-    let now = Date()
-    let year = cal.component(.yearForWeekOfYear, from: now)
-    let week = cal.component(.weekOfYear, from: now)
-    return String(format: "%04d-W%02d", year, week)
-  }
-
-  public static func endOfCurrentWeek() -> Date {
-    var cal = Calendar(identifier: .iso8601)
-    cal.firstWeekday = 2  // Monday — matches ISO
-    let now = Date()
-    let comps = cal.dateComponents(
-      [.yearForWeekOfYear, .weekOfYear, .weekday, .hour, .minute, .second],
-      from: now
-    )
-    var endComps = DateComponents()
-    endComps.yearForWeekOfYear = comps.yearForWeekOfYear
-    endComps.weekOfYear = comps.weekOfYear
-    endComps.weekday = 1  // Sunday in ISO is the last day of the week
-    endComps.hour = 23
-    endComps.minute = 59
-    endComps.second = 59
-    return cal.date(from: endComps) ?? now
   }
 }
 

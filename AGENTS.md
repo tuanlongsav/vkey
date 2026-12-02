@@ -82,11 +82,11 @@ Keyboard Event → EventHook (CGEvent tap) → InputProcessor
 - `AppCompatibilityRegistry.swift` - Single source of truth (callers use it directly, no forwarders) for per-app sending strategies, NFC/NFD classification, terminals, browsers, overlays, remote viewers, and `canonicalAppBundle`
 - `Focused.swift` / `AXHelpers.swift` / `FocusContextTracker.swift` - Accessibility API helpers, `FieldKind`, and coalesced focus tracking
 - `FloatingHUDPanel.swift` / `ToggleHUDWindow.swift` / `NoticeHUDWindow.swift` - Borderless floating HUDs · `AccessibilityPermissionPane.swift` · `InputSourceMonitor.swift`
+- `ModifierFormatting.swift` - Canonical macOS modifier glyph formatting (`⌃⌥⇧⌘`, AppKit — kept out of `KeyLayout/`)
 
 **KeyLayout/** - Keyboard mapping
 - `KeyboardUS.swift` - US keyboard layout key code to character mapping
 - `Keys.swift` - TaskKey enum for special keys (Enter, Tab, Space, arrows)
-- `ModifierFormatting.swift` - Canonical macOS modifier glyph formatting (`⌃⌥⇧⌘`)
 
 **Lexicon/** - Embedded word lists (`Resources/syllables.txt`) + GitHub `lexicon-update.json` fetch path; `AutocorrectDictionary.swift` reads the autocorrect-only data (`Resources/autocorrect-syllables.tsv`, `autocorrect-phrases.txt`, built by `Tools/build_autocorrect_dict.py`)
 **Stats/** - Local-only usage statistics (`UsageStatistics.swift`, `StatsModels.swift`, `StatsStore.swift`, `PhraseTracker.swift`, `PersonalDictMiner.swift`, `SmartSwitchLearner.swift`)

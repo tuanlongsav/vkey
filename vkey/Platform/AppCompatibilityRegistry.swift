@@ -11,7 +11,7 @@ import Defaults
 import Foundation
 
 /// Strategy for sending keyboard events to replace text.
-enum SendingStrategy {
+enum SendingStrategy: Equatable {
   /// Send all characters in a single batch event (fastest, may fail in some apps).
   case batch
   /// Send each character as individual key events (slowest, most compatible).

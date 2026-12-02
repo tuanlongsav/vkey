@@ -130,20 +130,17 @@ final class AccessibilityWatchdog {
     WindowCoordinator.presentFloatingModal(delay: 0.35) { [weak self] in
       guard let self else { return }
 
-      let alert = NSAlert()
-      alert.messageText = "vkey cần quyền \(AccessibilityPermissionPane.displayName)"
-      alert.informativeText = """
-      vkey cần được cấp quyền này để có thể chuyển ký tự bạn gõ thành tiếng \
-      Việt. Vui lòng mở:
+      let alert = Alerts.make(
+        title: "vkey cần quyền \(AccessibilityPermissionPane.displayName)",
+        message: """
+        vkey cần được cấp quyền này để có thể chuyển ký tự bạn gõ thành tiếng \
+        Việt. Vui lòng mở:
 
-      \(AccessibilityPermissionPane.settingsPath)
+        \(AccessibilityPermissionPane.settingsPath)
 
-      rồi bật toggle cho vkey. Sau đó nhấn "Thử lại" để vkey tiếp tục.
-      """
-      alert.addButton(withTitle: "Mở Cài đặt")
-      alert.addButton(withTitle: "Thử lại")
-      alert.addButton(withTitle: "Để sau")
-      alert.alertStyle = .warning
+        rồi bật toggle cho vkey. Sau đó nhấn "Thử lại" để vkey tiếp tục.
+        """,
+        buttons: ["Mở Cài đặt", "Thử lại", "Để sau"])
       alert.window.level = .floating
       alert.window.orderFrontRegardless()
 

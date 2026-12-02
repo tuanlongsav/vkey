@@ -3,7 +3,7 @@
 //  vkey
 //
 //  Cầu nối Defaults / LexiconManager → các kiểu thuần của `Input/`
-//  (`TypingEnvironment`, `SpellDecisionConfig`, nguồn macro).
+//  (`TypingEnvironment`, `SpellDecisionConfig`, `SpellLexicon`, nguồn macro).
 //
 
 import Defaults
@@ -33,7 +33,6 @@ extension SpellDecisionConfig {
       englishAutoRestoreEnabled: Defaults[.englishAutoRestoreEnabled],
       restorePolicy: Defaults[.restorePolicy],
       useEnVnReference: Defaults[.useEnVnReference],
-      suggestionEnabled: Defaults[.suggestionEnabled],
       allowsOutOfDictionarySyllables: Defaults[.freeMarkModeEnabled],
       autoTypoCorrection: Defaults[.autoTypoCorrection],
       autoApplyTypoCorrection: Defaults[.autoApplyHighConfidenceSuggestion]
@@ -53,7 +52,42 @@ extension TypoCorrector.Lookup {
   }
 }
 
+/// `SpellLexicon` thật: từ điển đang dùng + gợi ý chính tả + từ điển song ngữ.
+struct AppSpellLexicon: SpellLexicon {
+  let lexiconManager: LexiconManager
+  let suggestionService: SuggestionService
+  let enVnReference: EnVnReference
+
+  init(
+    lexiconManager: LexiconManager = .shared,
+    suggestionService: SuggestionService = .shared,
+    enVnReference: EnVnReference = .shared
+  ) {
+    self.lexiconManager = lexiconManager
+    self.suggestionService = suggestionService
+    self.enVnReference = enVnReference
+  }
+
+  func isVietnameseWord(_ word: String) -> Bool { lexiconManager.isVietnameseWord(word) }
+  func isEnglishWord(_ word: String) -> Bool { lexiconManager.isEnglishWord(word) }
+  func shouldKeepVietnamese(_ word: String) -> Bool { lexiconManager.shouldKeepVietnamese(word) }
+
+  func shouldApplyLegacyRestore(transformed: String, rawInput: String) -> Bool {
+    lexiconManager.shouldApplyLegacyRestore(transformed: transformed, rawInput: rawInput)
+  }
+
+  func hasEnglishReference(_ word: String) -> Bool {
+    enVnReference.lookupEnglish(word) != nil
+  }
+
+  func suggestions(for word: String, limit: Int) -> [SuggestionCandidate] {
+    suggestionService.suggest(word: word, limit: limit)
+  }
+}
+
 extension SpellDecisionEngine {
+  static let shared = SpellDecisionEngine(lexicon: AppSpellLexicon())
+
   /// `evaluate` với cấu hình đọc từ Defaults tại thời điểm gọi.
   func evaluate(rawInput: String, transformed: String, needsRecovery: Bool) -> SpellDecision {
     evaluate(

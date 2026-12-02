@@ -149,7 +149,7 @@ enum KeySpaceCorrector {
 
   /// Gõ `keys` vào một `WordBuffer` mới, trả `transformed` (NFC).
   static func typed(_ keys: [Character], method: TypingMethods, env: TypingEnvironment) -> String {
-    let engine: TypingMethod = method == .Telex ? Telex() : VNI()
+    let engine = method.makeEngine()
     var buffer = WordBuffer()
     buffer.newWord()
     for c in keys { buffer.push(char: c, engine: engine, env: env) }

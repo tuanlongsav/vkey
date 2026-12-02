@@ -271,10 +271,6 @@ enum UserDataMigration {
 
   // MARK: - Version handoff
 
-  static var isRunningUnderXCTest: Bool {
-    ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-  }
-
   @discardableResult
   static func handleVersionChange(
     previousVersion: String = Defaults[.currentVersion]
@@ -288,7 +284,7 @@ enum UserDataMigration {
       return persisted != running
     }
 
-    guard Defaults[.autoBackupOnUpgrade], !isRunningUnderXCTest else {
+    guard Defaults[.autoBackupOnUpgrade], !RuntimeEnvironment.isRunningTests else {
       Defaults[.currentVersion] = running
       return true
     }

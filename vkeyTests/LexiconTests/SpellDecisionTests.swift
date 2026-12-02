@@ -130,7 +130,7 @@ final class SpellDecisionEngineTests: SpellResetTestCase {
 
   func testSuggestionServiceRankingForVietnameseTypo() throws {
     let service = SuggestionService.shared
-    let suggestions = service.suggest(word: "thih", locale: "vi_VN", limit: 5)
+    let suggestions = service.suggest(word: "thih", limit: 5)
     XCTAssertFalse(suggestions.isEmpty)
     XCTAssertTrue(suggestions.first?.score ?? 0 > 0)
   }

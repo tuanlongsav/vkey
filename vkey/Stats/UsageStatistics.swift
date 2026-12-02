@@ -19,7 +19,10 @@ final class UsageStatistics {
   typealias StatCategory = UsageStatCategory
   typealias PromotionResult = PersonalDictMiner.PromotionResult
 
-  static let shared = UsageStatistics()
+  /// Khi chạy test: ghi vào thư mục tạm, không đụng thống kê thật của máy.
+  static let shared = UsageStatistics(
+    storageDir: RuntimeEnvironment.isRunningTests
+      ? RuntimeEnvironment.testScratchDirectory("stats") : nil)
 
   private var counters = WeekBucket()
   private var phraseTracker = PhraseTracker()
@@ -233,9 +236,9 @@ final class UsageStatistics {
   func restoreFromBackup(_ buckets: [WeekBucketExport]) -> Int {
     queue.sync {
       var restored = 0
-      let currentId = WeekBucket.currentWeekId()
+      let currentId = WeekId.current()
       for bucket in buckets {
-        guard WeekBucket.isValidWeekId(bucket.weekId) else {
+        guard WeekId.isValid(bucket.weekId) else {
           os_log("UsageStatistics.restoreFromBackup: bỏ qua weekId không hợp lệ %{public}@",
                  log: log, type: .error, bucket.weekId)
           continue
@@ -397,7 +400,7 @@ final class UsageStatistics {
   // MARK: - Internal Bookkeeping
 
   private func rotateIfNeeded() {
-    let current = WeekBucket.currentWeekId()
+    let current = WeekId.current()
     guard counters.weekId != current else { return }
     store.closeWeek(counters, nextWeekId: current)
     counters = WeekBucket()

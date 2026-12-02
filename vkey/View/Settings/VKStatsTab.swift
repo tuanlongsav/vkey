@@ -394,12 +394,10 @@ struct VKStatsTab: View {
   }
 
   private func clearStats() {
-    let alert = NSAlert()
-    alert.messageText = "Xoá toàn bộ thống kê?"
-    alert.informativeText = "Không thể hoàn tác. Các từ đã thêm vào từ điển cá nhân vẫn giữ nguyên."
-    alert.addButton(withTitle: "Xoá")
-    alert.addButton(withTitle: "Huỷ")
-    alert.alertStyle = .warning
+    let alert = Alerts.make(
+      title: "Xoá toàn bộ thống kê?",
+      message: "Không thể hoàn tác. Các từ đã thêm vào từ điển cá nhân vẫn giữ nguyên.",
+      buttons: ["Xoá", "Huỷ"])
     guard alert.runModal() == .alertFirstButtonReturn else { return }
     UsageStatistics.shared.clearAll()
     refresh()

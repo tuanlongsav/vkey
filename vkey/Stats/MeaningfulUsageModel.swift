@@ -29,7 +29,7 @@ struct MeaningfulUsageModel: Codable, Equatable {
   /// Ghi một âm tiết vừa xuống. `recent`: tối đa 2 âm tiết có nghĩa ngay trước nó (cũ → mới),
   /// được cập nhật tại chỗ. Âm tiết không có trong từ điển (`isMeaningful` sai) cắt chuỗi.
   mutating func record(_ token: String, recent: inout [String], isMeaningful: (String) -> Bool) {
-    let word = Self.normalize(token)
+    let word = token.nfcDictionaryToken
     guard !word.isEmpty, !word.contains(" "), isMeaningful(word) else {
       recent.removeAll()
       return
@@ -51,7 +51,7 @@ struct MeaningfulUsageModel: Codable, Equatable {
   mutating func decay(toWeek weekId: String) {
     defer { decayedWeekId = weekId }
     guard !decayedWeekId.isEmpty, decayedWeekId != weekId else { return }
-    let weeks = max(1, min(52, Self.weeksBetween(decayedWeekId, weekId) ?? 1))
+    let weeks = max(1, min(52, WeekId.weeksBetween(decayedWeekId, weekId) ?? 1))
     let factor = pow(Self.weeklyDecay, Double(weeks))
     words = words.compactMapValues { v in let n = v * factor; return n >= Self.minScore ? n : nil }
     phrases = phrases.compactMapValues { v in let n = v * factor; return n >= Self.minScore ? n : nil }
@@ -65,7 +65,7 @@ struct MeaningfulUsageModel: Codable, Equatable {
   }
 
   mutating func remove(_ entry: String) {
-    let key = entry.split(separator: " ").map { Self.normalize(String($0)) }.joined(separator: " ")
+    let key = entry.split(separator: " ").map { String($0).nfcDictionaryToken }.joined(separator: " ")
     if key.contains(" ") {
       phrases.removeValue(forKey: key)
     } else {
@@ -97,27 +97,5 @@ struct MeaningfulUsageModel: Codable, Equatable {
     }
     trim(&words, max: Self.maxWords)
     trim(&phrases, max: Self.maxPhrases)
-  }
-
-  static func normalize(_ s: String) -> String {
-    s.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-      .precomposedStringWithCanonicalMapping
-  }
-
-  /// Số tuần ISO giữa hai mã "YYYY-Www" (b sau a); `nil` nếu không đọc được.
-  static func weeksBetween(_ a: String, _ b: String) -> Int? {
-    func date(_ id: String) -> Date? {
-      let parts = id.split(separator: "-")
-      guard parts.count == 2, let year = Int(parts[0]),
-            parts[1].hasPrefix("W"), let week = Int(parts[1].dropFirst()) else { return nil }
-      var c = DateComponents()
-      c.yearForWeekOfYear = year
-      c.weekOfYear = week
-      c.weekday = 2
-      return Calendar(identifier: .iso8601).date(from: c)
-    }
-    guard let da = date(a), let db = date(b) else { return nil }
-    let days = Calendar(identifier: .iso8601).dateComponents([.day], from: da, to: db).day ?? 0
-    return days / 7
   }
 }

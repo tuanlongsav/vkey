@@ -115,12 +115,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject, UNUserNoti
   private func runWeeklyFeedbackIfDue() {
     guard Defaults[.autoPersonalDictFeedback] else { return }
 
-    let cal = Calendar(identifier: .iso8601)
-    let now = Date()
-    let weekId = String(
-      format: "%04d-W%02d",
-      cal.component(.yearForWeekOfYear, from: now),
-      cal.component(.weekOfYear, from: now))
+    let weekId = WeekId.current()
     guard Defaults[.lastFeedbackWeekId] != weekId else { return }
 
     DispatchQueue.global(qos: .utility).async {

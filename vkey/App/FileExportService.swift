@@ -73,18 +73,4 @@ enum FileExportService {
     var detected = String.Encoding.utf8
     return try? String(contentsOf: url, usedEncoding: &detected)
   }
-
-  /// Hiện NSAlert đơn giản dùng chung cho phản hồi nhập/xuất tệp.
-  @MainActor
-  static func showAlert(
-    title: String,
-    message: String,
-    style: NSAlert.Style = .warning
-  ) {
-    let alert = NSAlert()
-    alert.alertStyle = style
-    alert.messageText = title
-    alert.informativeText = message
-    alert.runModal()
-  }
 }

@@ -117,9 +117,8 @@ final class TypoCorrectorTests: SpellResetTestCase {
     withDefault(.autoTypoCorrection, false) {
       if case .replace = action("khoongg") { XCTFail("tắt tự sửa lỗi gõ thì không tự thay") }
     }
-    withDefault(.suggestionEnabled, false) {
-      if case .replace = action("khoongg") { XCTFail("tắt gợi ý thì không tự thay") }
-    }
+    // 6.0: `suggestionEnabled` không còn là cổng (5.3 đã gom về "Khi xuống từ"; khoá
+    // Defaults chỉ còn cho `StartupMigrations.foldSuggestionToggle` + sao lưu cũ).
   }
 
   // MARK: - Ngữ cảnh bên trái

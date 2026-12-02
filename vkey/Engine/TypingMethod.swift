@@ -12,7 +12,19 @@ import Foundation
 enum TypingMethods: String, CaseIterable {
   case Telex = "Telex"
   case VNI = "VNI"
+
+  /// Engine mới cho kiểu gõ này (mỗi lần gọi một instance riêng).
+  func makeEngine() -> TypingMethod {
+    switch self {
+    case .Telex: return makeTelexEngine()
+    case .VNI: return makeVNIEngine()
+    }
+  }
 }
+
+// Ở phạm vi tệp: trong `TypingMethods`, tên `Telex` / `VNI` chỉ case của enum, không phải lớp.
+private func makeTelexEngine() -> TypingMethod { Telex() }
+private func makeVNIEngine() -> TypingMethod { VNI() }
 
 /// TypingMethod - Protocol cho các phương thức gõ tiếng Việt
 protocol TypingMethod {

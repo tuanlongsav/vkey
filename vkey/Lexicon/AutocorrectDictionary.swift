@@ -28,8 +28,8 @@ final class AutocorrectDictionary {
 
   /// Nạp từ bundle app (mặc định).
   convenience init() {
-    self.init(syllableTSV: Self.bundleText("autocorrect-syllables", "tsv"),
-              phraseText: Self.bundleText("autocorrect-phrases", "txt"))
+    self.init(syllableTSV: Bundle.textResource("autocorrect-syllables", withExtension: "tsv") ?? "",
+              phraseText: Bundle.textResource("autocorrect-phrases", withExtension: "txt") ?? "")
   }
 
   /// Nạp từ nội dung tệp cho sẵn (test). Nội dung chỉ được phân tích ở lần tra đầu tiên.
@@ -39,11 +39,11 @@ final class AutocorrectDictionary {
       for line in syllableTSV().split(separator: "\n") {
         guard let tab = line.firstIndex(of: "\t"),
               let value = Int(line[line.index(after: tab)...]) else { continue }
-        let key = Self.normalize(String(line[..<tab]))
+        let key = String(line[..<tab]).nfcDictionaryToken
         if !key.isEmpty { t.frequency[key] = value }
       }
       for line in phraseText().split(separator: "\n") {
-        let key = Self.normalize(String(line))
+        let key = String(line).nfcDictionaryToken
         if !key.isEmpty { t.phrases.insert(key) }
       }
       return t
@@ -62,7 +62,7 @@ final class AutocorrectDictionary {
 
   /// Tần suất âm tiết (Zipf × 100, ~100…730); `0` khi không có trong từ điển tự sửa.
   func frequency(_ syllable: String) -> Int {
-    loaded().frequency[Self.normalize(syllable)] ?? 0
+    loaded().frequency[syllable.nfcDictionaryToken] ?? 0
   }
 
   func containsSyllable(_ syllable: String) -> Bool {
@@ -72,7 +72,7 @@ final class AutocorrectDictionary {
   /// `words` (2–3 âm tiết, theo thứ tự) là một từ ghép trong từ điển.
   func containsPhrase(_ words: [String]) -> Bool {
     guard words.count >= 2 else { return false }
-    return loaded().phrases.contains(words.map(Self.normalize).joined(separator: " "))
+    return loaded().phrases.contains(words.map(\.nfcDictionaryToken).joined(separator: " "))
   }
 
   /// Bảng để tra trên đường gõ phím: KHÔNG BAO GIỜ chờ phân tích tệp. Chưa nạp xong →
@@ -108,16 +108,5 @@ final class AutocorrectDictionary {
     tables = t
     lock.unlock()
     return t
-  }
-
-  static func normalize(_ s: String) -> String {
-    s.normalizedDictionaryToken.precomposedStringWithCanonicalMapping
-  }
-
-  private static func bundleText(_ name: String, _ ext: String) -> String {
-    let url = Bundle.main.url(forResource: name, withExtension: ext)
-      ?? Bundle.allBundles.compactMap { $0.url(forResource: name, withExtension: ext) }.first
-    guard let url, let raw = try? String(contentsOf: url, encoding: .utf8) else { return "" }
-    return raw
   }
 }

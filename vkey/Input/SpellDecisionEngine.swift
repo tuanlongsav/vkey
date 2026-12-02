@@ -52,13 +52,35 @@ struct UnknownSyllableContext {
   var suggestionsAreConfident: () -> Bool = { false }
 }
 
+/// Ưu tiên khi một từ vừa là tiếng Việt hợp lệ vừa là tiếng Anh đã biết.
+/// (`Defaults.Serializable` conformance nằm ở `App/Setting.swift`.)
+enum RestorePolicy: String, CaseIterable {
+  case vietnameseFirst
+  case balanced
+  case englishFirst
+}
+
+/// Dữ liệu từ điển `SpellDecisionEngine` cần. Bản thật (LexiconManager + SuggestionService +
+/// EnVnReference) nằm ở `App/InputSettingsBridge.swift` (`AppSpellLexicon`).
+protocol SpellLexicon {
+  func isVietnameseWord(_ word: String) -> Bool
+  func isEnglishWord(_ word: String) -> Bool
+  /// Danh sách "giữ tiếng Việt" (nhúng / gói cập nhật / cá nhân).
+  func shouldKeepVietnamese(_ word: String) -> Bool
+  /// Cặp khôi phục tiếng Anh cũ (`transformed` → `rawInput`) còn áp dụng.
+  func shouldApplyLegacyRestore(transformed: String, rawInput: String) -> Bool
+  /// Có mục tiếng Anh trong từ điển song ngữ (chỉ hỏi khi bật `useEnVnReference`).
+  func hasEnglishReference(_ word: String) -> Bool
+  /// Gợi ý chính tả tiếng Việt, xếp theo điểm giảm dần.
+  func suggestions(for word: String, limit: Int) -> [SuggestionCandidate]
+}
+
 /// Pure configuration snapshot for `SpellDecisionEngine.evaluate(...)`.
 struct SpellDecisionConfig: Equatable, Sendable {
   var spellCheckEnabled: Bool = true
   var englishAutoRestoreEnabled: Bool = true
   var restorePolicy: RestorePolicy = .balanced
   var useEnVnReference: Bool = true
-  var suggestionEnabled: Bool = true
   /// Công tắc "Cho phép âm tiết ngoài từ điển" (khoá lưu `freeMarkModeEnabled`): bật thì không có từ lạ.
   var allowsOutOfDictionarySyllables: Bool = false
   /// "Tự sửa lỗi gõ" (`autoTypoCorrection`): cổng của nhánh `.correctTypo`.
@@ -70,12 +92,9 @@ struct SpellDecisionConfig: Equatable, Sendable {
 
 // MARK: - Engine
 
+/// Bản dùng chung của app (`shared`) dựng ở `App/InputSettingsBridge.swift`.
 final class SpellDecisionEngine {
-  static let shared = SpellDecisionEngine()
-
-  private let lexiconManager: LexiconManager
-  private let suggestionService: SuggestionService
-  private let enVnReference: EnVnReference
+  private let lexicon: SpellLexicon
 
   private let extremelyCommonVietnameseWords: Set<String> = [
     "mẹ", "ăn", "đi", "cho", "tôi", "anh", "em", "gì", "là", "và", "có", "không", "ở", "này",
@@ -83,19 +102,6 @@ final class SpellDecisionEngine {
     "tại", "cũng", "ra", "năm", "nhiều", "từ", "việc", "đồng", "nhà", "làm", "đó", "hiện",
     "ông", "vào", "học", "bị", "trên", "thể", "theo", "trường",
   ]
-
-  private static let vnDiacriticChars: Set<Character> = Set(
-    "àáảãạăắằẳẵặâấầẩẫậ" +
-    "èéẻẽẹêếềểễệ" +
-    "ìíỉĩị" +
-    "òóỏõọôốồổỗộơớờởỡợ" +
-    "ùúủũụưứừửữự" +
-    "ỳýỷỹỵđ"
-  )
-
-  static func hasVietnameseDiacritic(_ word: String) -> Bool {
-    word.lowercased().contains { vnDiacriticChars.contains($0) }
-  }
 
   /// Detect Telex mũ cancellation pattern (3 identical vowels collapsed to 2, e.g. `foooter` → `footer`).
   static func isLikelyTelexCancellation(rawInput: String, transformed: String) -> Bool {
@@ -151,19 +157,13 @@ final class SpellDecisionEngine {
     return true
   }
 
-  init(
-    lexiconManager: LexiconManager = .shared,
-    suggestionService: SuggestionService = .shared,
-    enVnReference: EnVnReference = .shared
-  ) {
-    self.lexiconManager = lexiconManager
-    self.suggestionService = suggestionService
-    self.enVnReference = enVnReference
+  init(lexicon: SpellLexicon) {
+    self.lexicon = lexicon
   }
 
   private func isKnownEnglish(_ word: String, config: SpellDecisionConfig) -> Bool {
-    if lexiconManager.isEnglishWord(word) { return true }
-    return config.useEnVnReference && enVnReference.lookupEnglish(word) != nil
+    if lexicon.isEnglishWord(word) { return true }
+    return config.useEnVnReference && lexicon.hasEnglishReference(word)
   }
 
   func evaluate(
@@ -183,7 +183,7 @@ final class SpellDecisionEngine {
 
     // Short ALL-CAPS English acronym (ARM, USA, API); preserve valid ALL-CAPS VN words (TOÁN, HỌC).
     if cfg.englishAutoRestoreEnabled, Self.isLikelyEnglishAcronym(rawInput) {
-      if isKnownEnglish(rawInput, config: cfg) || !lexiconManager.isVietnameseWord(transformed) {
+      if isKnownEnglish(rawInput, config: cfg) || !lexicon.isVietnameseWord(transformed) {
         return .restoreRawEnglish(rawInput)
       }
     }
@@ -207,21 +207,21 @@ final class SpellDecisionEngine {
       return .keepRaw
     }
 
-    if lexiconManager.shouldApplyLegacyRestore(transformed: transformed, rawInput: rawInput),
+    if lexicon.shouldApplyLegacyRestore(transformed: transformed, rawInput: rawInput),
        cfg.englishAutoRestoreEnabled
     {
       return .restoreRawEnglish(rawInput)
     }
 
-    if lexiconManager.shouldKeepVietnamese(transformed) {
+    if lexicon.shouldKeepVietnamese(transformed) {
       return .keepVietnamese
     }
 
-    let isVietnameseWord = lexiconManager.isVietnameseWord(transformed)
+    let isVietnameseWord = lexicon.isVietnameseWord(transformed)
     let rawIsEnglish = isKnownEnglish(rawInput, config: cfg)
 
     if cfg.englishAutoRestoreEnabled {
-      if Self.hasVietnameseDiacritic(transformedToken),
+      if VietnameseText.hasDiacritic(transformedToken),
          !isVietnameseWord, !rawIsEnglish {
         // Hỏng do gõ thừa phím (cần recovery), hoặc chữ lạ sinh ra từ phím lặp (`cuaar` → "cuẩ"
         // → "của"): sửa trước khi áp chính sách "Từ lạ".
@@ -238,7 +238,7 @@ final class SpellDecisionEngine {
       }
 
       if !isVietnameseWord {
-        if lexiconManager.isEnglishWord(transformed) {
+        if lexicon.isEnglishWord(transformed) {
           return .keepRaw
         }
         if !rawIsEnglish,
@@ -259,7 +259,7 @@ final class SpellDecisionEngine {
         case .englishFirst:
           return .restoreRawEnglish(rawInput)
         case .balanced:
-          if Self.hasVietnameseDiacritic(transformedToken) {
+          if VietnameseText.hasDiacritic(transformedToken) {
             return .keepVietnamese
           }
           return extremelyCommonVietnameseWords.contains(transformedToken)
@@ -275,17 +275,16 @@ final class SpellDecisionEngine {
       if isVietnameseWord {
         return .keepVietnamese
       }
-      guard cfg.suggestionEnabled else { return .keepRaw }
       if !rawIsEnglish,
          let fixed = typoDecision(rawInput: rawInput, transformed: transformed, config: cfg, context: typo) {
         return fixed
       }
-      let suggestions = suggestionService.suggest(word: transformed, locale: "vi_VN", limit: 5)
+      let suggestions = lexicon.suggestions(for: transformed, limit: 5)
       return suggestions.isEmpty ? .keepRaw : .suggest(suggestions)
     }
 
     if !cfg.englishAutoRestoreEnabled, !isVietnameseWord, !cfg.allowsOutOfDictionarySyllables,
-       Self.hasVietnameseDiacritic(transformedToken),
+       VietnameseText.hasDiacritic(transformedToken),
        let fixed = typoDecision(
          rawInput: rawInput, transformed: transformed, config: cfg, context: typo,
          requireRepeatedKey: true)
@@ -293,7 +292,7 @@ final class SpellDecisionEngine {
       return fixed
     }
     if !cfg.englishAutoRestoreEnabled, !isVietnameseWord,
-       Self.hasVietnameseDiacritic(transformedToken),
+       VietnameseText.hasDiacritic(transformedToken),
        let unknown = unknownSyllableDecision(
          transformed: transformed, needsRecovery: needsRecovery, config: cfg,
          context: unknownSyllable)
@@ -332,13 +331,13 @@ final class SpellDecisionEngine {
     context: TypoContext?,
     requireRepeatedKey: Bool = false
   ) -> SpellDecision? {
-    guard let context, cfg.autoTypoCorrection, cfg.suggestionEnabled, cfg.autoApplyTypoCorrection
+    guard let context, cfg.autoTypoCorrection, cfg.autoApplyTypoCorrection
     else { return nil }
     guard !isKnownEnglish(rawInput, config: cfg), !isKnownEnglish(transformed, config: cfg)
     else { return nil }
     let result = context.correction()
     guard result.isConfident, !result.originalIsWord, let best = result.best,
-          best.word != transformed.lowercased().precomposedStringWithCanonicalMapping,
+          best.word != transformed.nfcLowercased,
           !requireRepeatedKey || best.edit.isRepeatedKey
     else { return nil }
     return .correctTypo(best.word)
@@ -365,7 +364,7 @@ final class SpellDecisionEngine {
       requireRepeatedKey: true),
       let best = typo?.correction().best, best.word == word
     else { return nil }
-    if Self.hasVietnameseDiacritic(word) { return .correctTypo(word) }
+    if VietnameseText.hasDiacritic(word) { return .correctTypo(word) }
     guard !firstLetterUserCapitalized,
           best.zipf >= Self.unmarkedRawTypoMinZipf,
           rawInput.count >= 4 || best.zipf >= Self.unmarkedShortRawMinZipf

@@ -109,7 +109,7 @@ struct StatsStore {
   }
 
   func historicalSummaries() -> [UsageSummary] {
-    let currentWeekFile = "\(WeekBucket.currentWeekId()).json"
+    let currentWeekFile = "\(WeekId.current()).json"
     let urls = (try? FileManager.default.contentsOfDirectory(
       at: storageDir, includingPropertiesForKeys: nil
     )) ?? []
@@ -128,7 +128,7 @@ struct StatsStore {
 
   func allWeekBucketsForExport(current: WeekBucket) -> [WeekBucket] {
     var out: [WeekBucket] = [current]
-    let currentWeekFile = "\(WeekBucket.currentWeekId()).json"
+    let currentWeekFile = "\(WeekId.current()).json"
     let urls = (try? FileManager.default.contentsOfDirectory(
       at: storageDir, includingPropertiesForKeys: nil
     )) ?? []
@@ -175,7 +175,7 @@ struct StatsStore {
     lines.append("counters.wordsTotal: \(current.wordsTotal)")
     lines.append("counters.vnWordCounts.count: \(current.vnWordCounts.count)")
     lines.append("counters.enWordCounts.count: \(current.enWordCounts.count)")
-    lines.append("currentWeekId(): \(WeekBucket.currentWeekId())")
+    lines.append("currentWeekId(): \(WeekId.current())")
     lines.append("--- files on disk ---")
     let urls = (try? FileManager.default.contentsOfDirectory(
       at: storageDir, includingPropertiesForKeys: [.fileSizeKey]

@@ -3,7 +3,8 @@
 //  vkey
 //
 //  Định dạng bitmask modifier thành chuỗi ký hiệu chuẩn macOS (⌃⌥⇧⌘).
-//  Đặt tại KeyLayout để Platform (HUD) không phụ thuộc ngược vào tầng View.
+//  Đặt tại Platform (dùng AppKit) để HUD không phụ thuộc ngược vào tầng View;
+//  `KeyLayout/` chỉ còn Foundation.
 //
 
 import AppKit

@@ -2,26 +2,13 @@
 //  SettingsModels.swift
 //  vkey
 //
-//  Domain models persisted via Defaults (macros, spell restore policy,
-//  personal dictionary suggestions, Smart Switch, and per-app sending mode).
+//  Domain models persisted via Defaults (personal dictionary suggestions, Smart
+//  Switch, and per-app sending mode). `Macro` / `RestorePolicy` live in `Input/`;
+//  their `Defaults.Serializable` conformances are in `App/Setting.swift`.
 //
 
 import Defaults
 import Foundation
-
-/// A text-expansion macro: when the user types `from` as a standalone word, vkey replaces
-/// it with `to` before the word-ending key reaches the OS.
-struct Macro: Codable, Hashable, Identifiable, Defaults.Serializable {
-  var from: String
-  var to: String
-  var id: UUID = UUID()
-}
-
-enum RestorePolicy: String, CaseIterable, Defaults.Serializable {
-  case vietnameseFirst
-  case balanced
-  case englishFirst
-}
 
 /// Đề xuất pending để bổ sung vào personal dictionary (1.6.0+).
 struct PendingDictSuggestion: Codable, Hashable, Identifiable, Defaults.Serializable {

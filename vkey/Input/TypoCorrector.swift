@@ -105,7 +105,7 @@ enum TypoCorrector {
     let typed = KeySpaceCorrector.typedVariants(keys: keys, method: method, env: env)
     var result = rank(typedVariants: typed, leftContext: leftContext, lookup: lookup)
     let original = KeySpaceCorrector.typed(Array(keys), method: method, env: env)
-    result.originalIsWord = lookup.frequency(normalize(original)) > floorFrequency
+    result.originalIsWord = lookup.frequency(original.nfcLowercased) > floorFrequency
     return result
   }
 
@@ -115,11 +115,11 @@ enum TypoCorrector {
     leftContext: [String],
     lookup: Lookup
   ) -> Result {
-    let context = Array(leftContext.suffix(2)).map(normalize)
+    let context = Array(leftContext.suffix(2)).map(\.nfcLowercased)
     var seen: Set<String> = []
     var scored: [Candidate] = []
     for (rawWord, edit) in typedVariants {
-      let word = normalize(rawWord)
+      let word = rawWord.nfcLowercased
       guard !word.isEmpty, seen.insert(word).inserted else { continue }
       let freq = lookup.frequency(word)
       guard freq > 0 else { continue }
@@ -170,9 +170,5 @@ enum TypoCorrector {
     }
     if top.edit.isRepeatedKey || top.context >= .bigram { return true }
     return top.zipf >= singleCandidateMinZipf
-  }
-
-  static func normalize(_ s: String) -> String {
-    s.lowercased().precomposedStringWithCanonicalMapping
   }
 }

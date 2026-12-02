@@ -39,6 +39,57 @@ class EventSimulator {
   /// Hộp thư một chiều từ tap thread cho PID đích; chụp đồng bộ lúc vào `sendReplacement`.
   nonisolated(unsafe) static var axTargetPID: pid_t = 0
 
+  // MARK: - Test recording
+
+  /// Một lần phát phím tổng hợp, ghi lại thay cho CGEvent khi chạy test.
+  enum RecordedOutput: Equatable, CustomStringConvertible {
+    /// `sendReplacement` (sau chuẩn hoá NFC/NFD của transport; `strategy` là chiến lược
+    /// bên gọi chọn — khi test, không dò overlay đang focus trên máy thật).
+    case replacement(backspaceCount: Int, text: String, strategy: SendingStrategy, normalizeToNFC: Bool)
+    case backspace(Int)
+    case optionBackspace
+    case string(String)
+
+    var description: String {
+      switch self {
+      case .replacement(let bs, let text, let strategy, let nfc):
+        return "replacement(bs=\(bs), \"\(text)\" [\(text.unicodeScalars.count) scalar], \(strategy), nfc=\(nfc))"
+      case .backspace(let n): return "backspace(\(n))"
+      case .optionBackspace: return "optionBackspace"
+      case .string(let s): return "string(\"\(s)\" [\(s.unicodeScalars.count) scalar])"
+      }
+    }
+  }
+
+  /// Bộ ghi thread-safe; chỉ tồn tại khi chạy test (`nil` trong app thật → post CGEvent).
+  final class OutputRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var entries: [RecordedOutput] = []
+
+    func append(_ entry: RecordedOutput) {
+      lock.lock()
+      entries.append(entry)
+      lock.unlock()
+    }
+
+    func drain() -> [RecordedOutput] {
+      lock.lock()
+      defer { lock.unlock() }
+      let out = entries
+      entries.removeAll()
+      return out
+    }
+  }
+
+  static let testRecorder: OutputRecorder? =
+    RuntimeEnvironment.isRunningTests ? OutputRecorder() : nil
+
+  /// Chờ `simulationQueue` chạy hết việc đã xếp rồi lấy (và xoá) mọi phím đã ghi.
+  static func drainRecordedOutputForTests() -> [RecordedOutput] {
+    simulationQueue.sync {}
+    return testRecorder?.drain() ?? []
+  }
+
   /// Hardcoded macOS virtual key codes used by the simulator.
   enum KeyCode {
     static let delete: CGKeyCode = 0x33         // Backspace / Delete-Left
@@ -92,6 +143,10 @@ class EventSimulator {
     delayMicroseconds: UInt32 = 0
   ) -> Bool {
     guard count > 0 else { return true }
+    if let testRecorder {
+      testRecorder.append(.backspace(count))
+      return true
+    }
 
     let eventSource = source ?? CGEventSource(stateID: .combinedSessionState)
 
@@ -119,6 +174,10 @@ class EventSimulator {
 
   @discardableResult
   static func sendOptionBackspace(source: CGEventSource? = nil) -> Bool {
+    if let testRecorder {
+      testRecorder.append(.optionBackspace)
+      return true
+    }
     let eventSource = source ?? CGEventSource(stateID: .combinedSessionState)
     guard let source = eventSource else { return false }
 
@@ -155,6 +214,10 @@ class EventSimulator {
   @discardableResult
   static func sendString(_ str: String, source: CGEventSource? = nil) -> Bool {
     guard !str.isEmpty else { return true }
+    if let testRecorder {
+      testRecorder.append(.string(str))
+      return true
+    }
 
     let uniChars = str.utf16.map { UniChar($0) }
     guard let source = source ?? CGEventSource(stateID: .combinedSessionState) else {
@@ -170,6 +233,10 @@ class EventSimulator {
     delayMicroseconds: UInt32 = 500
   ) -> Bool {
     guard !str.isEmpty else { return true }
+    if let testRecorder {
+      testRecorder.append(.string(str))
+      return true
+    }
 
     guard let source = source ?? CGEventSource(stateID: .combinedSessionState) else {
       return sendString(str)
@@ -233,6 +300,13 @@ class EventSimulator {
     // Chụp PID đích đồng bộ ngay trên tap thread trước khi async xuống `simulationQueue`.
     let targetPID = axTargetPID
     guard backspaceCount + diffChars.count > 0 else { return }
+
+    if let testRecorder {
+      testRecorder.append(.replacement(
+        backspaceCount: backspaceCount, text: String(diffChars),
+        strategy: strategy, normalizeToNFC: normalizeToNFC))
+      return
+    }
 
     var effectiveStrategy = strategy
     if case .axDirect = strategy {} else if AXDirectInjector.overlaySearchIsFocused() {
