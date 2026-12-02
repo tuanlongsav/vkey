@@ -6,6 +6,29 @@
     <description>Most recent changes for vkey.</description>
     <language>vi</language>
     <item>
+      <title>Version 5.3 — "Tự sửa an toàn"</title>
+      <sparkle:version>50300</sparkle:version>
+      <sparkle:shortVersionString>5.3</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <pubDate>Thu, 03 Dec 2026 00:32:01 +0700</pubDate>
+      <enclosure
+        url="https://github.com/tuanlongsav/vkey/releases/download/v5.3/vkey-5.3.dmg"
+        sparkle:edSignature="nVrQccTPrtBh6UF0P/dRpdvhK83wTb9S4OqC8KmeWtzh2QS0pF0wQrVHqaWH03mZNuA7oJlP/fLiTC2xUCS6Bw=="
+        length="6728631"
+        type="application/octet-stream"
+      />
+      <description><![CDATA[
+        <h2>v5.3 — Tự sửa an toàn</h2>
+        <ul>
+          <li><b>⌫ ngay sau khi tự sửa = hoàn tác</b> — trả lại đúng chữ đã gõ; chữ đó vào danh sách "Chữ không tự sửa" (tab Chính tả) nên không bị sửa lại. Tab Thống kê có nhật ký "Đã tự sửa tuần này" với nút "Không sửa nữa".</li>
+          <li><b>Học cụm từ có nghĩa bạn hay dùng</b> — đếm âm tiết và cụm 2–3 âm tiết có trong từ điển qua nhiều tuần, giúp tự sửa chọn đúng từ; chỉ lưu trên máy, không đụng từ điển cá nhân.</li>
+          <li><b>Cài đặt gọn hơn</b> — mọi công tắc tự sửa về mục "Tự sửa" ở tab Chính tả; bỏ "Gợi ý sửa lỗi" và nhóm "Nâng cao" một công tắc; công tắc thống kê lên đầu tab Thống kê. Lựa chọn cũ được giữ.</li>
+          <li>Vá: không còn chờ nạp từ điển khi vừa mở app; gợi ý cùng điểm không còn tự thay bừa.</li>
+        </ul>
+        <p>541 test pass · 0 cảnh báo biên dịch.</p>
+      ]]></description>
+    </item>
+    <item>
       <title>Version 5.2 — "Tự sửa gõ thừa"</title>
       <sparkle:version>50200</sparkle:version>
       <sparkle:shortVersionString>5.2</sparkle:shortVersionString>
