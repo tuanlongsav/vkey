@@ -6,6 +6,28 @@
     <description>Most recent changes for vkey.</description>
     <language>vi</language>
     <item>
+      <title>Version 5.2 — "Tự sửa gõ thừa"</title>
+      <sparkle:version>50200</sparkle:version>
+      <sparkle:shortVersionString>5.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <pubDate>Wed, 02 Dec 2026 23:55:58 +0700</pubDate>
+      <enclosure
+        url="https://github.com/tuanlongsav/vkey/releases/download/v5.2/vkey-5.2.dmg"
+        sparkle:edSignature="LY8gwBWhKPq2DIRTgE0lVPIy2usrllc35kD9RYStCNz2y6LjVU9XsRCwqwQrh5d3xv+95GYKM1vcYZyesiVKCg=="
+        length="6653773"
+        type="application/octet-stream"
+      />
+      <description><![CDATA[
+        <h2>v5.2 — Tự sửa gõ thừa</h2>
+        <ul>
+          <li><b>Gõ thừa phím không còn ra chữ lặp vô nghĩa</b> — <code>khoongg</code> → "không", <code>thhanhf</code> → "thành", <code>chuwaaa</code> → "chưa", <code>sinhh</code> → "sinh"; VNI <code>khong6g</code> → "không". Chỉ tự thay khi chắc chắn, giữ hoa/thường; từ tiếng Anh, tên riêng viết hoa, camelCase giữ nguyên.</li>
+          <li><b>Hiểu ngữ cảnh cụm 2–3 từ</b> — từ vừa gõ trước giúp chọn đúng giữa các ứng viên gần nhau (<code>nhà cuwwar</code> → "nhà cửa").</li>
+          <li><b>Từ điển tự sửa riêng</b> — tần suất ~8.900 âm tiết + ~57.900 từ ghép 2–3 âm tiết; tần suất từ bạn hay gõ chỉ giúp xếp hạng, không đụng từ điển cá nhân. Tắt bằng "Tự sửa lỗi gõ nhầm" hoặc "Tự sửa khi tin cậy cao".</li>
+        </ul>
+        <p>513 test pass · 0 cảnh báo biên dịch.</p>
+      ]]></description>
+    </item>
+    <item>
       <title>Version 5.1 — "Xoá lùi chuẩn"</title>
       <sparkle:version>50100</sparkle:version>
       <sparkle:shortVersionString>5.1</sparkle:shortVersionString>
