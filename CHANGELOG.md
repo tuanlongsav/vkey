@@ -2,7 +2,7 @@
 
 > **Lưu ý về Bản quyền và Đóng góp (Credits & Attribution)**: Kể từ phiên bản v1.3.9 đến v1.5.0, vkey đã học tập, cải tiến và tích hợp các ý tưởng thiết kế, giải pháp kỹ thuật xuất sắc từ các dự án mã nguồn mở **[Caffee](https://github.com/khanhicetea/Caffee)** của tác giả KhanhIceTea, **[XKey](https://github.com/xmannv/xkey)** của tác giả Xuan Manh Nguyen (@xmannv), **[GoNhanh.org](https://github.com/khaphanspace/gonhanh.org)** của tác giả Khaphan, và tích hợp bộ cơ sở dữ liệu từ điển 7.184 âm tiết tiếng Việt chuẩn từ dự án mã nguồn mở **[common-vietnamese-syllables](https://github.com/vietnameselanguage/syllable)** của tác giả Luông Hiếu Thi (@hieuthi). Từ **v1.5.0** ("Bilingual Reborn") còn tích hợp thêm nguồn dữ liệu Anh ↔ Việt từ **[English Wiktionary](https://en.wiktionary.org/)** qua [Wiktextract / Kaikki.org](https://kaikki.org) (CC BY-SA 4.0) và **[wordfreq](https://github.com/rspeer/wordfreq)** của Robyn Speer. Từ **v1.6.1** bổ sung **[undertheseanlp/dictionary](https://github.com/undertheseanlp/dictionary)** của tác giả Vũ Anh (GPL-3.0) — tổng hợp từ Hồ Ngọc Đức + tudientv + Wiktionary VN. Xem [`LICENSE-DATA.md`](LICENSE-DATA.md) để biết chi tiết license dữ liệu.
 
-## [Chưa phát hành]
+## [5.2] - 2026-12-02 — "Tự sửa gõ thừa"
 
 ### ✨ Tự sửa gõ thừa / lặp phím, có ngữ cảnh cụm 2–3 từ
 
@@ -21,10 +21,12 @@
   cá nhân.
 - **Không sửa**: từ tiếng Anh đã biết (`coool`, `boss`, `class`), chữ gõ ra đã là từ
   có tần suất thực, camelCase, chữ số (Telex), tên riêng viết hoa không dấu (`Ann`).
-  Công tắc: "Tự sửa lỗi gõ" + "Tự áp gợi ý độ tin cậy cao"; bật "Cho phép âm tiết
+  Công tắc: "Tự sửa lỗi gõ nhầm" (tab Chung) + "Gợi ý sửa lỗi" / "Tự sửa khi tin cậy cao"
+  (tab Chính tả); bật "Cho phép âm tiết
   ngoài từ điển" thì âm tiết sạch như "khôe" được giữ.
 - Đo trên 1.500 âm tiết phổ biến × mọi vị trí gõ lặp một phím: Telex sửa đúng ~93%,
   VNI ~98%, 0 ca thay sai (ngoài khác kiểu đặt dấu), 0 từ tiếng Anh bị sửa.
+- **513 test** (1 bỏ qua: bộ đo), 0 hỏng; ảnh chụp vàng không đổi.
 
 ## [5.1] - 2026-11-29 — "Xoá lùi chuẩn"
 

@@ -8,7 +8,13 @@ Bộ gõ tiếng Việt native cho macOS — app menu bar nhỏ gọn, Telex & V
 ![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)
 ![Data: CC BY-SA 4.0](https://img.shields.io/badge/Data-CC%20BY--SA%204.0-orange.svg)
 
-**Phiên bản hiện tại: [5.1](CHANGELOG.md)** — app & DMG đều Developer ID signed + notarized · 497 test pass · [Tải bản mới nhất](../../releases/latest)
+**Phiên bản hiện tại: [5.2](CHANGELOG.md)** — app & DMG đều Developer ID signed + notarized · 513 test pass · [Tải bản mới nhất](../../releases/latest)
+
+## Mới ở v5.2
+
+- **Gõ thừa phím không còn ra chữ lặp vô nghĩa** — `khoongg` → "không", `thhanhf` → "thành", `chuwaaa` → "chưa", `sinhh` → "sinh"; VNI `khong6g` → "không". Chỉ tự thay khi chắc chắn, giữ hoa/thường; từ tiếng Anh, tên riêng viết hoa, camelCase giữ nguyên.
+- **Hiểu ngữ cảnh cụm 2–3 từ** — từ vừa gõ trước giúp chọn đúng giữa các ứng viên gần nhau (`nhà cuwwar` → "nhà cửa").
+- **Từ điển tự sửa riêng** — tần suất ~8.900 âm tiết + ~57.900 từ ghép 2–3 âm tiết; tần suất từ bạn hay gõ chỉ giúp xếp hạng, không đụng từ điển cá nhân. Tắt bằng "Tự sửa lỗi gõ nhầm" hoặc "Tự sửa khi tin cậy cao".
 
 ## Mới ở v5.1
 
@@ -166,8 +172,8 @@ Lịch sử đầy đủ các phiên bản trước: [CHANGELOG.md](CHANGELOG.md
 | **Gõ** | Telex & VNI · kiểu đặt dấu mới/cũ (`oà` ↔ `òa`) · **đặt dấu ở vị trí bất kỳ** (mặc định, cả mũ sau phụ âm cuối: `benhe` → bênh) · cho phép âm tiết ngoài từ điển · tự động sửa lỗi gõ nhầm · viết hoa đầu câu · phụ âm vay mượn z/w/j/f · Unicode UTF-8 · keypad VNI & Caps Lock chuẩn macOS |
 | **Song ngữ** | Space Restore · Esc hoàn tác về phím thô · gõ tiếng Anh ổn định trong mode VN · nhớ VI/EN theo từng app |
 | **Smart Switch** | 3 trạng thái mỗi app: 🇻🇳 Tiếng Việt · 🇺🇸 Tiếng Anh · ⛔ Không sử dụng vkey · đề xuất từ Thống kê (bạn duyệt, vkey không tự ghi) · thêm nhanh từ danh sách app đang chạy · đổi V/E bằng phím tắt được giữ tới khi đổi app · chọn cách gửi phím theo từng app (Nhanh / Có nhịp nghỉ / Từng phím) |
-| **Chính tả** | Kiểm tra chính tả lúc kết từ, **chính sách khôi phục** chọn được (vd Cân bằng) · **Từ lạ**: chữ có dấu không phải âm tiết thật → trả phím thô / chặn khi gõ / tự sửa / chỉ báo HUD · tự động sửa khi tin cậy cao · từ điển tham chiếu Anh–Việt · từ điển cá nhân (giữ tiếng Việt / khôi phục tiếng Anh) · cập nhật từ điển từ GitHub |
-| **Từ điển** | Nhúng sẵn **7 184 âm tiết tiếng Việt**; sau khi nhận gói cập nhật từ GitHub (app tự tải im lặng lúc khởi động, tối đa 1 lần/24h): **8 928 âm tiết + 9 826 từ tiếng Anh + 3 039 cặp Anh–Việt** |
+| **Chính tả** | Kiểm tra chính tả lúc kết từ, **chính sách khôi phục** chọn được (vd Cân bằng) · **Từ lạ**: chữ có dấu không phải âm tiết thật → trả phím thô / chặn khi gõ / tự sửa / chỉ báo HUD · tự động sửa khi tin cậy cao · **tự sửa gõ thừa / lặp phím** (`khoongg` → "không") theo ngữ cảnh 1–2 từ trước · từ điển tham chiếu Anh–Việt · từ điển cá nhân (giữ tiếng Việt / khôi phục tiếng Anh) · cập nhật từ điển từ GitHub |
+| **Từ điển** | Nhúng sẵn **7 184 âm tiết tiếng Việt**; sau khi nhận gói cập nhật từ GitHub (app tự tải im lặng lúc khởi động, tối đa 1 lần/24h): **8 928 âm tiết + 9 826 từ tiếng Anh + 3 039 cặp Anh–Việt** · từ điển tự sửa nhúng: tần suất 8 934 âm tiết + 57 888 từ ghép 2–3 âm tiết |
 | **Macro** | Viết tắt → cụm dài, nhập/xuất JSON · gợi ý macro từ cụm hay gõ |
 | **Thống kê** | Top từ/cụm tuần · top cụm 2–3 từ tiếng Việt & ngoài tiếng Việt · top app dùng nhiều · các tuần đã đóng · sao lưu/khôi phục JSON · quản lý & xóa cụm |
 | **Giao diện** | Menu bar panel · Cài đặt sidebar 6 tab · 3 theme: **Mặc định** / **Liquid Glass** / **Neural AI** · màu nhấn · phông chữ · độ bo góc · mật độ dòng · Sáng / Tối / Hệ thống |
