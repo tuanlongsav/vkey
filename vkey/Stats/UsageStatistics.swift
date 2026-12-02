@@ -23,6 +23,11 @@ final class UsageStatistics {
 
   private var counters = WeekBucket()
   private var phraseTracker = PhraseTracker()
+  /// Từ / cụm có nghĩa qua nhiều tuần (xem `MeaningfulUsageModel`).
+  private var meaningful = MeaningfulUsageModel()
+  /// Tối đa 2 âm tiết có nghĩa vừa ghi (cho cụm 2–3 âm tiết).
+  private var meaningfulRecent: [String] = []
+  private static let meaningfulModelName = "meaningful-usage"
   private let store: StatsStore
   private let queue = DispatchQueue(label: "dev.longht.vkey.stats", qos: .utility)
   private let isSecureInput: () -> Bool
@@ -37,11 +42,14 @@ final class UsageStatistics {
   ) {
     self.store = StatsStore(storageDir: storageDir, maxWeeksRetained: 4)
     self.isSecureInput = isSecureInput
-    if let loaded = store.loadCurrentWeek() {
-      queue.sync {
+    let loadedModel = store.loadModel(MeaningfulUsageModel.self, name: Self.meaningfulModelName)
+    queue.sync {
+      if let loadedModel { meaningful = loadedModel }
+      if let loaded = store.loadCurrentWeek() {
         counters = loaded
-        rotateIfNeeded()
       }
+      rotateIfNeeded()
+      meaningful.decay(toWeek: counters.weekId)
     }
   }
 
@@ -57,6 +65,8 @@ final class UsageStatistics {
     guard normalized.count >= 2 else { return false }
     if LexiconManager.shared.personalDictionary().deny.contains(normalized) { return false }
     switch category {
+    case .meaningfulPhrase:
+      return true
     case .vietnamese, .vietnamesePhrase:
       return LexiconManager.shared.isVietnameseWord(normalized)
         || LexiconManager.shared.shouldKeepVietnamese(normalized)
@@ -75,7 +85,8 @@ final class UsageStatistics {
     transformed: String,
     appBundleId: String?,
     typoCorrectionApplied: Bool = false,
-    needsRecovery: Bool = false
+    needsRecovery: Bool = false,
+    correctedTo: String? = nil
   ) {
     guard Defaults[.statisticsEnabled] else { return }
     guard !isSecureInput() else { return }
@@ -86,8 +97,58 @@ final class UsageStatistics {
         transformed: transformed,
         appBundleId: appBundleId,
         typoCorrectionApplied: typoCorrectionApplied,
-        needsRecovery: needsRecovery
+        needsRecovery: needsRecovery,
+        correctedTo: correctedTo
       )
+    }
+  }
+
+  // MARK: - Nhật ký tự sửa
+
+  struct TypoLogEntry: Equatable, Identifiable {
+    let raw: String
+    let corrected: String
+    let count: Int
+    var id: String { "\(raw)\t\(corrected)" }
+  }
+
+  static func typoLogKey(raw: String, corrected: String) -> String {
+    "\(raw.lowercased())\t\(corrected.lowercased())"
+  }
+
+  /// ⌫ hoàn tác ngay sau một lần tự sửa: bớt một lần trong nhật ký và bộ đếm tuần.
+  func recordTypoUndo(raw: String, corrected: String) {
+    guard Defaults[.statisticsEnabled] else { return }
+    queue.async { [weak self] in
+      guard let self else { return }
+      self.rotateIfNeeded()
+      let key = Self.typoLogKey(raw: raw, corrected: corrected)
+      if let n = self.counters.typoCorrectionLog[key] {
+        self.counters.typoCorrectionLog[key] = n > 1 ? n - 1 : nil
+      }
+      self.counters.typoCorrectionsApplied = max(0, self.counters.typoCorrectionsApplied - 1)
+      self.scheduleFlush()
+    }
+  }
+
+  /// Nhật ký tự sửa tuần này, nhiều lần nhất trước.
+  func typoCorrectionLogThisWeek() -> [TypoLogEntry] {
+    queue.sync {
+      rotateIfNeeded()
+      return counters.typoCorrectionLog.compactMap { key, count in
+        let parts = key.split(separator: "\t", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { return nil }
+        return TypoLogEntry(raw: parts[0], corrected: parts[1], count: count)
+      }
+      .sorted { $0.count != $1.count ? $0.count > $1.count : $0.raw < $1.raw }
+    }
+  }
+
+  func removeTypoLogEntry(raw: String, corrected: String) {
+    queue.async { [weak self] in
+      guard let self else { return }
+      self.counters.typoCorrectionLog.removeValue(forKey: Self.typoLogKey(raw: raw, corrected: corrected))
+      self.scheduleFlush()
     }
   }
 
@@ -101,6 +162,7 @@ final class UsageStatistics {
         self.counters.appCounts[app, default: 0] += 1
       }
       self.phraseTracker.resetAll()
+      self.meaningfulRecent.removeAll()
       self.scheduleFlush()
     }
   }
@@ -126,10 +188,10 @@ final class UsageStatistics {
   /// Dựng lại ảnh chụp tối đa mỗi chừng này giây (đọc lịch sử từ đĩa).
   private let personalUsageRefreshInterval: TimeInterval = 120
 
-  /// Tần suất các từ / cụm có nghĩa người dùng hay gõ, cho `TypoCorrector` xếp hạng.
-  /// Chỉ gồm âm tiết / cụm mà MỌI âm tiết có trong từ điển tự sửa; không đọc từ điển
-  /// cá nhân. Trả ngay ảnh chụp đang có (có thể rỗng), dựng lại ở nền khi đã cũ —
-  /// an toàn gọi trên luồng event tap. Tắt thống kê → rỗng.
+  /// Tần suất các từ / cụm có nghĩa người dùng hay gõ (`MeaningfulUsageModel`, nhiều tuần),
+  /// cho `TypoCorrector` xếp hạng. Chỉ gồm âm tiết / cụm mà MỌI âm tiết có trong từ điển tự
+  /// sửa; không đọc từ điển cá nhân. Trả ngay ảnh chụp đang có (có thể rỗng), dựng lại ở
+  /// nền khi đã cũ — an toàn gọi trên luồng event tap. Tắt thống kê → rỗng.
   func personalUsage(now: Date = Date()) -> PersonalUsage {
     guard Defaults[.statisticsEnabled] else { return .empty }
     personalUsageLock.lock()
@@ -148,27 +210,9 @@ final class UsageStatistics {
     queue.sync { rebuildPersonalUsage() }
   }
 
-  /// Chạy trên `queue`.
+  /// Chạy trên `queue`. Đọc mô hình từ / cụm có nghĩa (nhiều tuần, đã suy giảm).
   private func rebuildPersonalUsage() {
-    let dictionary = AutocorrectDictionary.shared
-    func meaningful(_ text: String) -> String? {
-      let tokens = text.split(separator: " ").map { AutocorrectDictionary.normalize(String($0)) }
-      guard !tokens.isEmpty, tokens.allSatisfy({ dictionary.containsSyllable($0) }) else { return nil }
-      return tokens.joined(separator: " ")
-    }
-    var usage = PersonalUsage()
-    var wordSources: [(String, Int)] = counters.vnWordCounts.map { ($0.key, $0.value) }
-    for week in store.historicalSummaries() {
-      wordSources += week.topVietnameseWords.map { ($0.word, $0.count) }
-    }
-    for (word, count) in wordSources where !word.contains(" ") {
-      if let key = meaningful(word) { usage.words[key, default: 0] += count }
-    }
-    for table in [counters.vnPhraseCounts2, counters.vnPhraseCounts3] {
-      for (phrase, count) in table {
-        if let key = meaningful(phrase) { usage.phrases[key, default: 0] += count }
-      }
-    }
+    let usage = meaningful.personalUsage()
     personalUsageLock.lock()
     personalUsageSnapshot = usage
     personalUsageLock.unlock()
@@ -291,6 +335,9 @@ final class UsageStatistics {
         PhraseTracker.removePhrase(word, kind: .vietnamese, from: &self.counters)
       case .englishPhrase:
         PhraseTracker.removePhrase(word, kind: .english, from: &self.counters)
+      case .meaningfulPhrase:
+        self.meaningful.remove(word)
+        self.rebuildPersonalUsage()
       }
       self.scheduleFlush()
     }
@@ -307,6 +354,43 @@ final class UsageStatistics {
       store.clearAllFiles()
       counters = WeekBucket(weekId: counters.weekId, weekEnd: counters.weekEnd)
       phraseTracker.resetAll()
+      meaningful = MeaningfulUsageModel(decayedWeekId: counters.weekId)
+      meaningfulRecent.removeAll()
+    }
+    personalUsageLock.lock()
+    personalUsageSnapshot = .empty
+    personalUsageLock.unlock()
+  }
+
+  // MARK: - Từ / cụm có nghĩa
+
+  /// Cụm có nghĩa hay dùng (điểm ≥ `minScore`), giảm dần.
+  func meaningfulTopPhrases(minScore: Double = 2, limit: Int = 50) -> [WordCount] {
+    queue.sync {
+      meaningful.topPhrases(minScore: minScore, limit: limit)
+        .map { WordCount(word: $0.phrase, count: Int($0.score.rounded())) }
+    }
+  }
+
+  func removeMeaningfulEntry(_ entry: String) {
+    queue.async { [weak self] in
+      guard let self else { return }
+      self.meaningful.remove(entry)
+      self.rebuildPersonalUsage()
+      self.scheduleFlush()
+    }
+  }
+
+  func meaningfulUsageForExport() -> MeaningfulUsageModel {
+    queue.sync { meaningful }
+  }
+
+  /// Gộp mô hình từ bản sao lưu (lấy điểm lớn hơn từng mục).
+  func restoreMeaningfulUsage(_ model: MeaningfulUsageModel) {
+    queue.sync {
+      meaningful.merge(model)
+      rebuildPersonalUsage()
+      flushNow()
     }
   }
 
@@ -317,6 +401,7 @@ final class UsageStatistics {
     guard counters.weekId != current else { return }
     store.closeWeek(counters, nextWeekId: current)
     counters = WeekBucket()
+    meaningful.decay(toWeek: current)
   }
 
   private func applyCommit(
@@ -325,7 +410,8 @@ final class UsageStatistics {
     transformed: String,
     appBundleId: String?,
     typoCorrectionApplied: Bool,
-    needsRecovery: Bool
+    needsRecovery: Bool,
+    correctedTo: String? = nil
   ) {
     rotateIfNeeded()
     counters.wordsTotal += 1
@@ -333,6 +419,14 @@ final class UsageStatistics {
     let rawToken = rawInput.normalizedDictionaryToken
     let vnToken = transformed.normalizedDictionaryToken
     let trackPerToken = !needsRecovery
+
+    if case .keepVietnamese = decision, trackPerToken {
+      let dictionary = AutocorrectDictionary.shared
+      if !dictionary.isLoaded { dictionary.warmUp() }  // đang trên `queue`, không phải event tap
+      meaningful.record(vnToken, recent: &meaningfulRecent, isMeaningful: dictionary.containsSyllable)
+    } else {
+      meaningfulRecent.removeAll()
+    }
 
     switch decision {
     case .keepVietnamese:
@@ -382,6 +476,9 @@ final class UsageStatistics {
 
     if typoCorrectionApplied {
       counters.typoCorrectionsApplied += 1
+      if let correctedTo, !rawInput.isEmpty {
+        counters.typoCorrectionLog[Self.typoLogKey(raw: rawInput, corrected: correctedTo), default: 0] += 1
+      }
     }
     if let app = appBundleId, !app.isEmpty {
       counters.appCounts[app, default: 0] += 1
@@ -409,6 +506,7 @@ final class UsageStatistics {
     trimDict(&counters.vnPhraseCounts4, max: 200)
     trimDict(&counters.enPhraseCounts2, max: 300)
     trimDict(&counters.enPhraseCounts3, max: 300)
+    trimDict(&counters.typoCorrectionLog, max: 300)
 
     scheduleFlush()
   }
@@ -428,6 +526,7 @@ final class UsageStatistics {
 
   private func flushNow() {
     store.saveCurrentWeek(counters)
+    store.saveModel(meaningful, name: Self.meaningfulModelName)
   }
 
   private func appendToPendingSuggestions(_ new: [PendingDictSuggestion]) {

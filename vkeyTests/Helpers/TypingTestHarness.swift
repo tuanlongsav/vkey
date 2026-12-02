@@ -11,6 +11,8 @@ class SpellResetTestCase: XCTestCase {
 }
 
 func resetSpellDefaults() {
+  // Từ điển tự sửa nạp lười ở nền; test cần nó sẵn trước khi tra.
+  AutocorrectDictionary.shared.warmUp()
   Defaults.reset(.spellCheckEnabled)
   Defaults.reset(.englishAutoRestoreEnabled)
   Defaults.reset(.restorePolicy)

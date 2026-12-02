@@ -104,6 +104,11 @@ struct UserDataExport: Codable {
   var autoBackupOnUpgrade: Bool?
   var autoUpdateEnabled: Bool?
 
+  /// 5.3: chuỗi phím đã hoàn tác tự sửa.
+  var typoCorrectionExceptions: [String]?
+  /// 5.3: từ / cụm có nghĩa hay dùng (chỉ khi xuất kèm thống kê).
+  var meaningfulUsage: MeaningfulUsageModel?
+
   private var _statistics: StatisticsExportPayload?
   var statistics: [WeekBucketExport]? { _statistics?.buckets }
 
@@ -127,6 +132,7 @@ struct UserDataExport: Codable {
     case freeMarkModeEnabled
     case statisticsEnabled, autoBackupOnUpgrade
     case autoUpdateEnabled
+    case typoCorrectionExceptions, meaningfulUsage
     case _statistics = "statistics"
   }
 
@@ -171,6 +177,8 @@ struct UserDataExport: Codable {
     statisticsEnabled: Bool? = nil,
     autoBackupOnUpgrade: Bool? = nil,
     autoUpdateEnabled: Bool? = nil,
+    typoCorrectionExceptions: [String]? = nil,
+    meaningfulUsage: MeaningfulUsageModel? = nil,
     statistics: [WeekBucketExport]? = nil
   ) {
     self._schemaVersion = schemaVersion
@@ -213,6 +221,8 @@ struct UserDataExport: Codable {
     self.statisticsEnabled = statisticsEnabled
     self.autoBackupOnUpgrade = autoBackupOnUpgrade
     self.autoUpdateEnabled = autoUpdateEnabled
+    self.typoCorrectionExceptions = typoCorrectionExceptions
+    self.meaningfulUsage = meaningfulUsage
     self._statistics = statistics.map { StatisticsExportPayload($0) }
   }
 }

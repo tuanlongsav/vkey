@@ -59,6 +59,9 @@ enum UserDataMigration {
       statisticsEnabled: Defaults[.statisticsEnabled],
       autoBackupOnUpgrade: Defaults[.autoBackupOnUpgrade],
       autoUpdateEnabled: Defaults[.autoUpdateEnabled],
+      typoCorrectionExceptions: Defaults[.typoCorrectionExceptions],
+      meaningfulUsage: (includeStatistics && Defaults[.statisticsEnabled])
+        ? UsageStatistics.shared.meaningfulUsageForExport() : nil,
       statistics: (includeStatistics && Defaults[.statisticsEnabled])
         ? UsageStatistics.shared.allWeekBucketsForExport() : nil
     )
@@ -175,6 +178,9 @@ enum UserDataMigration {
     applyScalar(.autoApplyHighConfidenceSuggestion,
                 export.autoApplyHighConfidenceSuggestion,
                 label: "Tự sửa khi tin cậy cao")
+    StartupMigrations.foldSuggestionToggle()
+    mergeStringList(.typoCorrectionExceptions, export.typoCorrectionExceptions,
+                    replace: replaceLists, label: "Chữ không tự sửa", into: &changes)
     applyScalar(.useEnVnReference, export.useEnVnReference,
                 label: "Từ điển tham chiếu Anh-Việt")
 
@@ -252,6 +258,10 @@ enum UserDataMigration {
         let mode = replaceLists ? "(ghi đè)" : "(gộp)"
         changes.append("Thống kê: khôi phục \(restored) tuần \(mode)")
       }
+    }
+    if let model = export.meaningfulUsage, !(model.words.isEmpty && model.phrases.isEmpty) {
+      UsageStatistics.shared.restoreMeaningfulUsage(model)
+      changes.append("Cụm từ hay dùng: \(model.phrases.count) cụm, \(model.words.count) âm tiết")
     }
 
     os_log("UserDataMigration: applied import with %d changes",

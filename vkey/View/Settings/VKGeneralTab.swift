@@ -11,7 +11,6 @@ import SwiftUI
 struct VKGeneralTab: View {
   @EnvironmentObject var appState: AppState
   @Default(.allowedZWJF) private var allowedZWJF
-  @Default(.autoTypoCorrection) private var autoTypo
   @Default(.autoCapitalizeEnabled) private var autoCapitalize
   @Default(.nonLatinIMEAutoDisable) private var nonLatinAutoDisable
   @Default(.hudEnabled) private var hudEnabled
@@ -51,11 +50,6 @@ struct VKGeneralTab: View {
 
       VKSection("Khi gõ") {
         VKRowGroup {
-          VKToggleRow(
-            icon: "sparkles", iconColor: VK.Color.brand,
-            label: "Tự sửa lỗi gõ nhầm",
-            hint: "thfi → thì · veeitj → việt · phuowgn → phương",
-            isOn: $autoTypo)
           VKToggleRow(
             icon: "textformat", iconColor: VK.Color.info,
             label: "Viết hoa đầu câu",

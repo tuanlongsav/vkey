@@ -46,6 +46,7 @@ enum UsageStatCategory {
   case app              // Top app
   case vietnamesePhrase // Cụm 2–4 từ tiếng Việt
   case englishPhrase    // Cụm 2–3 từ ngoài tiếng Việt
+  case meaningfulPhrase // Cụm có nghĩa nhiều tuần (`MeaningfulUsageModel`)
 }
 
 // MARK: - Unified WeekBucket (in-memory + on-disk + lossless backup export)
@@ -81,6 +82,8 @@ public struct WeekBucket: Codable {
 
   public var enPhraseCounts2: [String: Int] = [:]
   public var enPhraseCounts3: [String: Int] = [:]
+  /// 5.3: nhật ký tự sửa trong tuần, khoá `"<phím thô>\t<chữ sửa>"` → số lần.
+  public var typoCorrectionLog: [String: Int] = [:]
 
   public var appLanguageVnCounts: [String: Int] = [:]
   public var appLanguageEnCounts: [String: Int] = [:]
@@ -95,6 +98,7 @@ public struct WeekBucket: Codable {
     case vnKeepStreak, enRestoreStreak
     case vnPhraseCounts2, vnPhraseCounts3, vnPhraseCounts4
     case enPhraseCounts2, enPhraseCounts3
+    case typoCorrectionLog
     case appLanguageVnCounts, appLanguageEnCounts, appLanguageDays
   }
 
@@ -186,6 +190,7 @@ public struct WeekBucket: Codable {
     self.vnPhraseCounts4 = try c.decodeIfPresent([String: Int].self, forKey: .vnPhraseCounts4) ?? [:]
     self.enPhraseCounts2 = try c.decodeIfPresent([String: Int].self, forKey: .enPhraseCounts2) ?? [:]
     self.enPhraseCounts3 = try c.decodeIfPresent([String: Int].self, forKey: .enPhraseCounts3) ?? [:]
+    self.typoCorrectionLog = try c.decodeIfPresent([String: Int].self, forKey: .typoCorrectionLog) ?? [:]
     self.appLanguageVnCounts = try c.decodeIfPresent([String: Int].self, forKey: .appLanguageVnCounts) ?? [:]
     self.appLanguageEnCounts = try c.decodeIfPresent([String: Int].self, forKey: .appLanguageEnCounts) ?? [:]
     self.appLanguageDays = try c.decodeIfPresent([String: [Int]].self, forKey: .appLanguageDays) ?? [:]

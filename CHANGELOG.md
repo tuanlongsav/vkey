@@ -2,6 +2,39 @@
 
 > **Lưu ý về Bản quyền và Đóng góp (Credits & Attribution)**: Kể từ phiên bản v1.3.9 đến v1.5.0, vkey đã học tập, cải tiến và tích hợp các ý tưởng thiết kế, giải pháp kỹ thuật xuất sắc từ các dự án mã nguồn mở **[Caffee](https://github.com/khanhicetea/Caffee)** của tác giả KhanhIceTea, **[XKey](https://github.com/xmannv/xkey)** của tác giả Xuan Manh Nguyen (@xmannv), **[GoNhanh.org](https://github.com/khaphanspace/gonhanh.org)** của tác giả Khaphan, và tích hợp bộ cơ sở dữ liệu từ điển 7.184 âm tiết tiếng Việt chuẩn từ dự án mã nguồn mở **[common-vietnamese-syllables](https://github.com/vietnameselanguage/syllable)** của tác giả Luông Hiếu Thi (@hieuthi). Từ **v1.5.0** ("Bilingual Reborn") còn tích hợp thêm nguồn dữ liệu Anh ↔ Việt từ **[English Wiktionary](https://en.wiktionary.org/)** qua [Wiktextract / Kaikki.org](https://kaikki.org) (CC BY-SA 4.0) và **[wordfreq](https://github.com/rspeer/wordfreq)** của Robyn Speer. Từ **v1.6.1** bổ sung **[undertheseanlp/dictionary](https://github.com/undertheseanlp/dictionary)** của tác giả Vũ Anh (GPL-3.0) — tổng hợp từ Hồ Ngọc Đức + tudientv + Wiktionary VN. Xem [`LICENSE-DATA.md`](LICENSE-DATA.md) để biết chi tiết license dữ liệu.
 
+## [Chưa phát hành]
+
+### ✨ Tự sửa an toàn hơn, học cụm từ có nghĩa
+
+- **⌫ ngay sau khi tự sửa = hoàn tác**: `khoongg ` → "không ", nhấn ⌫ trả lại đúng chữ đã
+  gõ; chuỗi phím đó vào danh sách **"Chữ không tự sửa"** (tab Chính tả, xem / bỏ từng chữ)
+  nên lần sau không bị sửa lại.
+- **Nhật ký tự sửa** (tab Thống kê, "Đã tự sửa tuần này"): `khoongg → không ×3`, nút
+  "Không sửa nữa".
+- **Cụm từ có nghĩa bạn hay dùng**: đếm âm tiết và cụm 2–3 âm tiết mà mọi âm tiết có trong
+  từ điển tự sửa, qua nhiều tuần (điểm giảm ×0.8 mỗi tuần), lưu cục bộ, có trong sao lưu.
+  Dùng để xếp hạng tự sửa; hiện ở tab Thống kê, ◆ = từ ghép trong từ điển. Tần suất từ
+  cá nhân chỉ đổi thứ tự ứng viên, không một mình bật tự sửa; không dùng từ điển cá nhân.
+
+### 🎛 Bố cục Cài đặt
+
+- **Tab Chính tả có mục "Tự sửa"** gom mọi công tắc tự sửa: "Khi đang gõ" (`thfi` → thì,
+  chuyển từ tab Chung) và "Khi xuống từ" (`khoongg` → không). Bỏ công tắc "Gợi ý sửa lỗi"
+  (không hiện gì cho người dùng); ai đã tắt nó thì "Khi xuống từ" được tắt theo.
+- Bỏ nhóm "Nâng cao" chỉ có một công tắc: "Từ điển tham chiếu Anh – Việt" nằm ngay dưới
+  "Tự khôi phục từ tiếng Anh" (chỉ có tác dụng khi bật mục đó).
+- Thẻ "Từ lạ" mờ đi và ghi rõ khi "Cho phép âm tiết ngoài từ điển" đang bật.
+- Công tắc **"Ghi nhận thống kê sử dụng"** lên đầu tab Thống kê; "Tính đề xuất từ thống
+  kê" chuyển về mục Từ điển cá nhân (tab Chính tả).
+
+### 🐞 Sửa lỗi
+
+- Luồng gõ phím không còn có thể chờ nạp từ điển tự sửa trong vài giây đầu sau khởi động
+  (chưa nạp xong thì tạm không tự sửa).
+- Từ không có phím lặp không còn chạy bước xếp hạng ở mỗi lần xuống từ.
+- Gợi ý chính tả không còn tự thay khi nhiều từ cùng điểm (`mẳ` → "ma" thay vì để nguyên).
+- **541 test** (1 bỏ qua: bộ đo), 0 hỏng; ảnh chụp vàng không đổi.
+
 ## [5.2] - 2026-12-02 — "Tự sửa gõ thừa"
 
 ### ✨ Tự sửa gõ thừa / lặp phím, có ngữ cảnh cụm 2–3 từ

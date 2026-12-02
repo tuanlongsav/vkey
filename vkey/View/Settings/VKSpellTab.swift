@@ -8,7 +8,7 @@ import SwiftUI
 
 struct VKSpellTab: View {
   @Default(.spellCheckEnabled) private var spellCheck
-  @Default(.suggestionEnabled) private var suggestion
+  @Default(.autoTypoCorrection) private var autoTypo
   @Default(.autoApplyHighConfidenceSuggestion) private var autoApply
   @Default(.personalDictionaryEnabled) private var personalDict
   @Default(.autoPersonalDictFeedback) private var weeklyFeedback
@@ -16,8 +16,15 @@ struct VKSpellTab: View {
   @Default(.restorePolicy) private var restorePolicy
   @Default(.useEnVnReference) private var useRefDict
   @Default(.unknownSyllablePolicy) private var unknownPolicy
+  @Default(.freeMarkModeEnabled) private var freeMark
+  @Default(.statisticsEnabled) private var statsEnabled
+  @Default(.pendingDictSuggestions) private var pendingSuggestions
+  @Default(.typoCorrectionExceptions) private var typoExceptions
 
   @State private var showingDictEditor = false
+  @State private var showingSuggestionSheet = false
+  @State private var showingTypoExceptions = false
+  @State private var feedbackStatus = ""
 
   var body: some View {
     VStack(alignment: .leading, spacing: VK.Space.s6) {
@@ -25,27 +32,56 @@ struct VKSpellTab: View {
         VKRowGroup {
           VKToggleRow(
             icon: "checkmark.seal.fill", iconColor: VK.Color.success,
-            label: "Kiểm tra chính tả khi gõ", isOn: $spellCheck)
-          if spellCheck {
-            VKToggleRow(label: "Gợi ý sửa lỗi", isOn: $suggestion)
-              .vkChildRow()
-            if suggestion {
-              VKToggleRow(label: "Tự sửa khi tin cậy cao", isOn: $autoApply)
-                .vkChildRow()
-            }
-          }
+            label: "Kiểm tra chính tả khi gõ",
+            hint: "Xét từng từ khi nhấn dấu cách hoặc dấu câu.",
+            isOn: $spellCheck)
         }
       }
+
+      autoCorrectSection
 
       if spellCheck {
         unknownWordSection
         restoreSection
         personalDictSection
-        advancedSection
       }
     }
     .sheet(isPresented: $showingDictEditor) {
       PersonalDictionaryEditorView()
+    }
+    .sheet(isPresented: $showingSuggestionSheet) {
+      PersonalDictSuggestionSheet()
+    }
+    .sheet(isPresented: $showingTypoExceptions) {
+      TypoExceptionsSheet()
+    }
+  }
+
+  // MARK: Tự sửa
+
+  private var autoCorrectSection: some View {
+    VKSection("Tự sửa") {
+      VKRowGroup {
+        VKToggleRow(
+          icon: "sparkles", iconColor: VK.Color.brand,
+          label: "Khi đang gõ",
+          hint: "thfi → thì · veeitj → việt · phuowgn → phương",
+          isOn: $autoTypo)
+        VKToggleRow(
+          icon: "wand.and.stars", iconColor: VK.Color.info,
+          label: "Khi xuống từ",
+          hint: spellCheck
+            ? "khoongg → không · nhà cuwwar → nhà cửa. Nhấn ⌫ ngay sau để hoàn tác."
+            : "Cần bật Kiểm tra chính tả.",
+          isOn: $autoApply)
+          .disabled(!spellCheck)
+        VKRow(label: "Chữ không tự sửa", hint: "Chữ bạn đã hoàn tác bằng ⌫ ngay sau khi tự sửa.") {
+          VKButton(title: "Xem (\(typoExceptions.count))…", variant: .secondary, size: .sm) {
+            showingTypoExceptions = true
+          }
+        }
+        .vkChildRow()
+      }
     }
   }
 
@@ -53,7 +89,9 @@ struct VKSpellTab: View {
 
   private var unknownWordSection: some View {
     VKSection("Từ lạ") {
-      VKGroupHint("Chữ có dấu nhưng không phải âm tiết tiếng Việt, ví dụ “thoàng”.")
+      VKGroupHint(freeMark
+        ? "Đang không áp dụng: “Cho phép âm tiết ngoài từ điển” (tab Chung) đang bật."
+        : "Chữ có dấu nhưng không phải âm tiết tiếng Việt, ví dụ “thoàng”. Chữ lạ do gõ lặp phím (“cuaar”) được tự sửa nếu bật Tự sửa khi xuống từ.")
       Grid(horizontalSpacing: VK.Space.s2, verticalSpacing: VK.Space.s2) {
         ForEach(0..<((UnknownSyllablePolicy.allCases.count + 1) / 2), id: \.self) { row in
           GridRow {
@@ -63,6 +101,8 @@ struct VKSpellTab: View {
           }
         }
       }
+      .disabled(freeMark)
+      .opacity(freeMark ? 0.5 : 1)
       .accessibilityElement(children: .contain)
       .accessibilityLabel("Cách xử lý từ lạ")
     }
@@ -130,6 +170,11 @@ struct VKSpellTab: View {
               ])
           }
           .vkChildRow()
+          VKToggleRow(
+            label: "Dùng từ điển tham chiếu Anh – Việt",
+            hint: "Nhận thêm ~3.000 từ tiếng Anh có nghĩa tiếng Việt.",
+            isOn: $useRefDict)
+            .vkChildRow()
         }
       }
     }
@@ -156,26 +201,32 @@ struct VKSpellTab: View {
         }
         VKToggleRow(label: "Đề xuất thêm từ mỗi tuần", isOn: $weeklyFeedback)
           .vkChildRow()
+        VKRow(
+          label: "Tính đề xuất từ thống kê",
+          hint: statsEnabled ? "Cần ≥ 5 lần gõ thống nhất cho mỗi từ." : "Cần bật thống kê (tab Thống kê)."
+        ) {
+          HStack(spacing: VK.Space.s2) {
+            VKButton(title: "Tính ngay", variant: .secondary, size: .sm, action: runCompute)
+              .disabled(!statsEnabled)
+            VKButton(title: "Xem (\(pendingSuggestions.count))", variant: .secondary, size: .sm) {
+              showingSuggestionSheet = true
+            }
+            .disabled(pendingSuggestions.isEmpty)
+          }
+        }
+        .vkChildRow()
       }
+      if !feedbackStatus.isEmpty { VKGroupHint(feedbackStatus) }
     }
   }
 
-  // MARK: Nâng cao
-
-  private var advancedSection: some View {
-    DisclosureGroup {
-      VKRowGroup {
-        VKToggleRow(
-          icon: "character.book.closed", iconColor: VK.Color.ink200,
-          label: "Dùng từ điển tham chiếu Anh – Việt",
-          hint: spaceRestore ? nil : "Chỉ có tác dụng khi bật tự khôi phục từ tiếng Anh.",
-          isOn: $useRefDict)
-      }
-      .padding(.top, VK.Space.s2)
-    } label: {
-      Text("Nâng cao")
-        .font(VK.Font.sans(13, .semibold))
-        .foregroundStyle(VK.Color.fg2)
+  private func runCompute() {
+    _ = UsageStatistics.shared.performWeeklyFeedback()
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+      let count = pendingSuggestions.count
+      feedbackStatus = count == 0
+        ? "Chưa có đề xuất — cần ≥ 5 lần gõ thống nhất cho mỗi từ."
+        : "Đã tính được \(count) đề xuất. Bấm “Xem” để chốt thêm."
     }
   }
 }

@@ -61,6 +61,27 @@ struct StatsStore {
     }
   }
 
+  /// Mô hình dài hạn (vd từ / cụm có nghĩa) nằm ở thư mục con `models/`, tách khỏi các tệp
+  /// tuần `*.json` mà `pruneOldWeeks` / `historicalSummaries` duyệt.
+  private func modelURL(_ name: String) -> URL {
+    storageDir.appendingPathComponent("models", isDirectory: true)
+      .appendingPathComponent("\(name).json")
+  }
+
+  func loadModel<T: Decodable>(_ type: T.Type, name: String) -> T? {
+    guard let data = try? Data(contentsOf: modelURL(name)) else { return nil }
+    return try? JSONDecoder.statsConfigured.decode(T.self, from: data)
+  }
+
+  func saveModel<T: Encodable>(_ value: T, name: String) {
+    let url = modelURL(name)
+    try? FileManager.default.createDirectory(
+      at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    if let data = try? JSONEncoder.statsIndented.encode(value) {
+      try? data.write(to: url, options: .atomic)
+    }
+  }
+
   /// Close `bucket` as `<weekId>.json`, remove `current.json`, and prune old weeks.
   func closeWeek(_ bucket: WeekBucket, nextWeekId: String) {
     let closedURL = storageDir.appendingPathComponent("\(bucket.weekId).json")

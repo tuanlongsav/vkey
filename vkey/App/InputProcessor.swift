@@ -58,6 +58,54 @@ class InputProcessor {
   /// ranh giới từ, phím tắt, click chuột / đổi app (mọi `newWord()` không giữ ngữ cảnh).
   private(set) var leftContext: [String] = []
 
+  // MARK: - ⌫ hoàn tác tự sửa
+
+  /// Lần tự thay vừa xảy ra ở phím Space: ⌫ ngay phím kế tiếp sẽ trả lại chữ cũ.
+  struct AutoCorrectUndo: Equatable {
+    /// Chữ trên màn hình trước khi sửa (không gồm dấu cách).
+    let shownBefore: String
+    /// Chuỗi phím thô của từ đó.
+    let rawKeys: String
+    /// Chữ đã sửa (chữ thường) — cho nhật ký.
+    let corrected: String
+    /// Chữ đang trên màn hình sau khi sửa (gồm dấu cách đã nuốt).
+    let shownAfter: String
+  }
+
+  private(set) var pendingUndo: AutoCorrectUndo?
+  /// Từ đang gõ là từ vừa hoàn tác: không tự sửa lại nó.
+  private(set) var typoCorrectionSuppressed = false
+
+  /// Danh sách chữ đã hoàn tác (Set, dựng lại khi Defaults đổi).
+  private static let typoExceptionsCache = DefaultsDerivedCache<Set<String>>(.typoCorrectionExceptions) {
+    Set(Defaults[.typoCorrectionExceptions].map { $0.lowercased() })
+  }
+
+  static let maxTypoCorrectionExceptions = 500
+
+  /// Thêm `raw` vào danh sách chữ không tự sửa (giữ ≤ 500, mới nhất cuối).
+  static func rememberTypoCorrectionException(_ raw: String) {
+    let key = raw.lowercased()
+    guard !key.isEmpty else { return }
+    var list = Defaults[.typoCorrectionExceptions].filter { $0.lowercased() != key }
+    list.append(key)
+    if list.count > maxTypoCorrectionExceptions {
+      list.removeFirst(list.count - maxTypoCorrectionExceptions)
+    }
+    Defaults[.typoCorrectionExceptions] = list
+  }
+
+  /// ⌫ ngay sau khi tự sửa: thay chữ đã sửa (kèm dấu cách) bằng đúng chữ cũ, dựng lại từ
+  /// đang gõ từ phím thô và không tự sửa lại từ đó; nhớ chuỗi phím để lần sau khỏi sửa.
+  private func performAutoCorrectUndo(_ undo: AutoCorrectUndo) {
+    sendTypedReplacement(emitPlan().replacement(from: undo.shownAfter, to: undo.shownBefore))
+    newWord()
+    for c in undo.rawKeys { push(char: c) }
+    typoCorrectionSuppressed = true
+    Self.rememberTypoCorrectionException(undo.rawKeys)
+    UsageStatistics.shared.recordTypoUndo(raw: undo.rawKeys, corrected: undo.corrected)
+  }
+
   private func pushLeftContext(_ word: String?) {
     guard let word else {
       leftContext.removeAll()
@@ -137,7 +185,11 @@ class InputProcessor {
   // MARK: - Word & EmitPlan Operations
 
   public func newWord(storePrevious: Bool = false, keepContext: Bool = false) {
-    if !keepContext { leftContext.removeAll() }
+    if !keepContext {
+      leftContext.removeAll()
+      pendingUndo = nil
+    }
+    typoCorrectionSuppressed = false
     wordBuffer.newWord(storePrevious: storePrevious)
   }
 
@@ -181,6 +233,16 @@ class InputProcessor {
   public func handleEvent(event: CGEvent) -> Unmanaged<CGEvent>? {
     let flags = event.flags
     let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+    // Trạng thái chờ hoàn tác chỉ sống đúng một phím.
+    let undo = pendingUndo
+    pendingUndo = nil
+    if let undo, wordBuffer.keys.isEmpty,
+       !flags.contains(.maskCommand), !flags.contains(.maskControl), !flags.contains(.maskAlternate),
+       keyLayout.mapTask(keyCode: keyCode) == .Delete
+    {
+      performAutoCorrectUndo(undo)
+      return nil
+    }
     let eventShift = flags.contains(.maskShift)
     let isShift = hardwareShiftDown.map { eventShift && $0 } ?? eventShift
     let isCapsLock = keyLayout.isLetterKey(keyCode: keyCode) && flags.contains(.maskAlphaShift)
@@ -410,11 +472,17 @@ class InputProcessor {
     }
     let env = TypingEnvironment.current
     let ranking = typoRanking(rawInput: rawInput, env: env)
-    let typo = Self.isTypoCorrectionShape(rawInput, method: typingMethod)
-      ? TypoContext(correction: ranking.value) : nil
+    let typoAllowed = !typoCorrectionSuppressed
+      && Self.isTypoCorrectionShape(rawInput, method: typingMethod)
+      && !Self.typoExceptionsCache.value.contains(rawInput.lowercased())
+    let typo = typoAllowed ? TypoContext(correction: ranking.value) : nil
 
     if current == rawInput {
-      // Màn hình đã là phím thô; chỉ còn xét gõ lặp phím (`thhanhf` → "thành").
+      // Màn hình đã là phím thô; chỉ còn xét gõ lặp phím (`thhanhf` → "thành"). Không có
+      // phím lặp thì khỏi xếp hạng (mọi từ tiếng Anh / mã lạ đều qua đây).
+      guard typo != nil, KeySpaceCorrector.hasRepeatedKey(
+        Array(rawInput), markKeys: KeySpaceCorrector.markKeys(for: typingMethod))
+      else { return nil }
       let userCapitalized = (rawInput.first?.isUppercase ?? false)
         && !wordBuffer.firstLetterAutoCapitalized
         && !rawInput.allSatisfy { !$0.isLowercase }
@@ -434,16 +502,21 @@ class InputProcessor {
       transformed: current,
       needsRecovery: needsRecovery,
       config: .currentFromDefaults,
-      unknownSyllable: unknownSyllableContext(env: env, ranking: ranking),
+      unknownSyllable: unknownSyllableContext(env: env, ranking: ranking, allowAutoCorrect: typoAllowed),
       typo: typo
     )
-    let action = commitAction(
+    var action = commitAction(
       for: decision, rawInput: rawInput, current: current, policy: env.unknownSyllablePolicy)
+    // Từ vừa ⌫ hoàn tác: người gõ đã chọn giữ đúng chữ này — chính sách "Từ lạ" không
+    // được đổi nó sang phím thô.
+    if typoCorrectionSuppressed, case .unknownVietnamese = decision, case .restoreRaw = action {
+      action = .none
+    }
     return (decision, action, needsRecovery)
   }
 
   private func unknownSyllableContext(
-    env: TypingEnvironment, ranking: LazyBox<TypoCorrector.Result>
+    env: TypingEnvironment, ranking: LazyBox<TypoCorrector.Result>, allowAutoCorrect: Bool
   ) -> UnknownSyllableContext {
     UnknownSyllableContext(
       isRealSyllable: env.isRealSyllable,
@@ -452,6 +525,7 @@ class InputProcessor {
       // Chính sách "Tự sửa" của từ lạ: một ứng viên duy nhất (luật cũ), hoặc lỗi gõ lặp
       // phím đã xếp hạng chắc chắn. Bỏ / đảo phím khác khi có nhiều ứng viên thì không đoán.
       suggestionsAreConfident: {
+        guard allowAutoCorrect else { return false }
         let r = ranking.value()
         return r.candidates.count == 1 || (r.isConfident && r.best?.edit.isRepeatedKey == true)
       }
@@ -469,6 +543,19 @@ class InputProcessor {
       return TypoCorrector.rank(
         keys: rawInput, method: method, env: replayEnv, leftContext: context, lookup: .current)
     }
+  }
+
+  private static func replacedWord(_ action: CommitAction) -> String? {
+    if case .replace(let word) = action { return word }
+    return nil
+  }
+
+  /// Gợi ý Levenshtein đủ chắc để tự thay: điểm ≥ 0.88 VÀ hơn hạng 2 rõ ràng. Nhiều từ cùng
+  /// dạng bỏ dấu (`mẳ` → ma/mà/má/mã/mạ cùng 1.0) thì không đoán.
+  static func uniqueConfidentSuggestion(_ suggestions: [SuggestionCandidate]) -> SuggestionCandidate? {
+    guard let top = suggestions.first, top.score >= 0.88 else { return nil }
+    if suggestions.count >= 2, top.score - suggestions[1].score < 0.05 { return nil }
+    return top
   }
 
   /// Hình dạng phím thô được phép tự sửa: ≥ 3 phím; Telex chỉ chữ cái, VNI chữ cái + số;
@@ -505,10 +592,8 @@ class InputProcessor {
       return current == restoredWord ? .none : .restoreRaw(restoredWord)
 
     case .suggest(let suggestions):
-      guard
-        Defaults[.autoApplyHighConfidenceSuggestion],
-        let top = suggestions.first,
-        top.score >= 0.88
+      guard Defaults[.autoApplyHighConfidenceSuggestion],
+            let top = Self.uniqueConfidentSuggestion(suggestions)
       else {
         return .none
       }
@@ -561,7 +646,8 @@ class InputProcessor {
       transformed: current,
       appBundleId: activeApp.isEmpty ? nil : activeApp,
       typoCorrectionApplied: typoCorrectionApplied,
-      needsRecovery: needsRecovery
+      needsRecovery: needsRecovery,
+      correctedTo: typoCorrectionApplied ? Self.replacedWord(action)?.lowercased() : nil
     )
 
     switch action {
@@ -601,6 +687,11 @@ class InputProcessor {
         includeEndingChar: swallowEndingChar
       )
       sendTypedReplacement(emitPlan().replacement(from: current, to: target))
+      if typoCorrectionApplied, endingChar == " ", swallowEndingChar {
+        // `newWord(keepContext: true)` của đường Space giữ trạng thái này tới phím kế tiếp.
+        pendingUndo = AutoCorrectUndo(
+          shownBefore: current, rawKeys: rawInput, corrected: word.lowercased(), shownAfter: target)
+      }
       return .some(word)
     }
   }

@@ -18,8 +18,12 @@ final class AutocorrectDictionary {
     var phrases: Set<String> = []
   }
 
+  /// Bảo vệ `tables` / `loadStarted` (giữ rất ngắn — luồng event tap đọc qua đây).
   private let lock = NSLock()
+  /// Tuần tự hoá việc phân tích tệp (chậm), tách khỏi `lock`.
+  private let parseLock = NSLock()
   private var tables: Tables?
+  private var loadStarted = false
   private let loader: () -> Tables
 
   /// Nạp từ bundle app (mặc định).
@@ -46,8 +50,15 @@ final class AutocorrectDictionary {
     }
   }
 
-  /// Phân tích hai tệp ngay (gọi ở nền lúc khởi động để lần sửa đầu không phải chờ).
-  func warmUp() { _ = loaded() }
+  /// Phân tích hai tệp ngay, đồng bộ (gọi ở nền lúc khởi động; test gọi trước khi tra).
+  func warmUp() { _ = loadSynchronously() }
+
+  /// Đã nạp xong chưa.
+  var isLoaded: Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return tables != nil
+  }
 
   /// Tần suất âm tiết (Zipf × 100, ~100…730); `0` khi không có trong từ điển tự sửa.
   func frequency(_ syllable: String) -> Int {
@@ -64,12 +75,38 @@ final class AutocorrectDictionary {
     return loaded().phrases.contains(words.map(Self.normalize).joined(separator: " "))
   }
 
+  /// Bảng để tra trên đường gõ phím: KHÔNG BAO GIỜ chờ phân tích tệp. Chưa nạp xong →
+  /// khởi động nạp ở nền (một lần) và trả bảng rỗng (bộ sửa coi như không có dữ liệu,
+  /// giữ hành vi cũ).
   private func loaded() -> Tables {
     lock.lock()
-    defer { lock.unlock() }
-    if let tables { return tables }
+    if let tables {
+      lock.unlock()
+      return tables
+    }
+    let shouldStart = !loadStarted
+    loadStarted = true
+    lock.unlock()
+    if shouldStart {
+      DispatchQueue.global(qos: .userInitiated).async { [self] in _ = loadSynchronously() }
+    }
+    return Tables()
+  }
+
+  private func loadSynchronously() -> Tables {
+    parseLock.lock()
+    defer { parseLock.unlock() }
+    lock.lock()
+    if let tables {
+      lock.unlock()
+      return tables
+    }
+    loadStarted = true
+    lock.unlock()
     let t = loader()
+    lock.lock()
     tables = t
+    lock.unlock()
     return t
   }
 

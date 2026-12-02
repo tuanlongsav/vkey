@@ -5,9 +5,20 @@ import XCTest
 
 /// Tự sửa gõ thừa / lặp phím + ngữ cảnh 2–3 từ (`TypoCorrector`, nhánh `.correctTypo`).
 final class TypoCorrectorTests: SpellResetTestCase {
+  private var statsSnapshot: DefaultsSnapshot?
+
   override func setUp() {
     super.setUp()
     Defaults.reset(.autoTypoCorrection)
+    // Tín hiệu cá nhân lấy từ thống kê thật của máy: tắt để test tất định.
+    statsSnapshot = DefaultsSnapshot(.statisticsEnabled, .typoCorrectionExceptions)
+    Defaults[.statisticsEnabled] = false
+    Defaults[.typoCorrectionExceptions] = []
+  }
+
+  override func tearDown() {
+    statsSnapshot?.restore()
+    super.tearDown()
   }
 
   // MARK: - Helpers
@@ -114,15 +125,38 @@ final class TypoCorrectorTests: SpellResetTestCase {
   // MARK: - Ngữ cảnh bên trái
 
   func testContextPicksCompoundWord() {
-    // Không ngữ cảnh: "cuwwar" mơ hồ giữa "của" / "cửa" → không tự thay.
-    if case .replace(let w) = action("cuwwar") { XCTFail("không ngữ cảnh mà vẫn thay thành '\(w)'") }
+    // Không ngữ cảnh: "quaaan" (thừa một `a`) mơ hồ giữa "quân" / "quan" → không tự thay.
+    let alone = TypoCorrector.rank(
+      keys: "quaaan", method: .Telex, env: .current, leftContext: [], lookup: .current)
+    XCTAssertEqual(Set(alone.words.prefix(2)), ["quân", "quan"])
+    XCTAssertFalse(alone.isConfident)
+    if case .replace(let w) = action("quaaan") { XCTFail("không ngữ cảnh mà vẫn thay thành '\(w)'") }
 
     let p = InputProcessor(method: .Telex)
     p.newWord()
-    commitWords(["nhaf"], p)
-    XCTAssertEqual(p.leftContext, ["nhà"])
-    _ = typed("cuwwar", into: p)
-    XCTAssertEqual(p.pendingCommitAction()?.action, .replace("cửa"))
+    commitWords(["khoong"], p)
+    XCTAssertEqual(p.leftContext, ["không"])
+    _ = typed("quaaan", into: p)
+    XCTAssertEqual(p.pendingCommitAction()?.action, .replace("quân"), "không quân")
+
+    // "hải quân" và "hải quan" đều là từ ghép → ngữ cảnh không phân định được → không đoán.
+    let both = InputProcessor(method: .Telex)
+    both.newWord()
+    commitWords(["hari"], both)
+    _ = typed("quaaan", into: both)
+    if case .replace(let w) = both.pendingCommitAction()?.action { XCTFail("hải + quaaan bị đoán thành '\(w)'") }
+
+    // "cơ quan" → quan.
+    let co = InputProcessor(method: .Telex)
+    co.newWord()
+    commitWords(["cow"], co)
+    _ = typed("quaaan", into: co)
+    XCTAssertEqual(co.pendingCommitAction()?.action, .replace("quan"), "cơ quan")
+  }
+
+  func testOneExtraKeyBeatsSwapWithoutContext() {
+    // `cuwwar`: thừa một `w` → "cửa"; "của" cần đảo phím nên xếp sau.
+    XCTAssertEqual(action("cuwwar"), .replace("cửa"))
   }
 
   func testContextKeepsLastTwoAndResetsAtBoundaries() {
@@ -194,6 +228,13 @@ final class TypoCorrectorTests: SpellResetTestCase {
       typedVariants: variants, leftContext: [], lookup: lookup(freq: ["x": 500, "y": 500], personal: heavy))
     XCTAssertEqual(r.best?.word, "y", "tần suất cá nhân đổi thứ tự khi hoà")
     XCTAssertFalse(r.isConfident, "nhưng một mình không đủ để tự thay")
+
+    // Gần hoà (cách 0,9 < ngưỡng 1): tần suất cá nhân cộng thêm cũng không làm thành chắc chắn.
+    let near = TypoCorrector.rank(
+      typedVariants: variants, leftContext: [],
+      lookup: lookup(freq: ["x": 500, "y": 650], personal: PersonalUsage(words: ["y": 10_000])))
+    XCTAssertEqual(near.best?.word, "y")
+    XCTAssertFalse(near.isConfident)
   }
 
   func testUnknownWordsAreDropped() {

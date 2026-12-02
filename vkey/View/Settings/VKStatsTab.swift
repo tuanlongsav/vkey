@@ -10,16 +10,15 @@ import SwiftUI
 struct VKStatsTab: View {
   @Default(.autoBackupOnUpgrade) private var autoBackup
   @Default(.statisticsEnabled) private var statsEnabled
-  @Default(.pendingDictSuggestions) private var pendingSuggestions
 
   @State private var summary: UsageSummary?
   @State private var historical: [UsageSummary] = []
   @State private var topVNPhrases: [WordCount] = []
+  @State private var meaningfulPhrases: [WordCount] = []
+  @State private var typoLog: [UsageStatistics.TypoLogEntry] = []
   @State private var topENPhrases: [WordCount] = []
   @State private var backupStatus = ""
-  @State private var feedbackStatus = ""
   @State private var diagnosticStatus = ""
-  @State private var showingSuggestionSheet = false
   @State private var detailCategory: TopWordsDetailCategory?
   @State private var section: StatsSection = .stats
 
@@ -63,6 +62,14 @@ struct VKStatsTab: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: VK.Space.s6) {
+      VKRowGroup {
+        VKToggleRow(
+          icon: "chart.bar.fill", iconColor: VK.Color.brand,
+          label: "Ghi nhận thống kê sử dụng",
+          hint: "Chỉ lưu trên máy này. Dùng cho số liệu tuần, gợi ý và xếp hạng tự sửa.",
+          isOn: $statsEnabled)
+      }
+
       VKSegmented(
         selection: $section,
         options: [(.stats, "Thống kê"), (.backup, "Sao lưu & riêng tư")])
@@ -72,14 +79,10 @@ struct VKStatsTab: View {
         statsContent
       case .backup:
         backupSection
-        syncSection
         privacySection
       }
     }
     .onAppear(perform: refresh)
-    .sheet(isPresented: $showingSuggestionSheet, onDismiss: refresh) {
-      PersonalDictSuggestionSheet()
-    }
     .sheet(item: $detailCategory) { category in
       TopWordsDetailSheet(
         category: category,
@@ -101,21 +104,22 @@ struct VKStatsTab: View {
       VKEmptyState(
         systemImage: "chart.bar",
         title: "Thống kê đang tắt",
-        message: "Bật “Ghi nhận thống kê sử dụng” ở thẻ Sao lưu & riêng tư để xem số liệu tuần này.",
-        actionTitle: "Mở thẻ Sao lưu & riêng tư",
-        action: { section = .backup })
+        message: "Bật “Ghi nhận thống kê sử dụng” ở trên để xem số liệu tuần này.")
     } else if let s = summary, s.wordsTotal > 0 {
       weekAggregateSection(s)
 
       wordListSection("Từ tiếng Việt dùng nhiều", words: topVN, detail: .vietnamese)
-      wordListSection("Cụm 2–3 từ tiếng Việt dùng nhiều", words: topVNPhrases,
-                      detail: .vietnamesePhrases)
+      wordListSection("Cụm từ bạn hay dùng", words: meaningfulPhrases,
+                      detail: .meaningfulPhrases,
+                      hint: "Cụm 2–3 âm tiết có nghĩa, tính qua nhiều tuần; giúp tự sửa chọn đúng từ. ◆ = từ ghép trong từ điển.",
+                      badge: { AutocorrectDictionary.shared.containsPhrase($0.split(separator: " ").map(String.init)) ? "◆" : nil })
       wordListSection("Từ ngoài tiếng Việt dùng nhiều", words: topEN, detail: .english)
       wordListSection("Cụm từ ngoài tiếng Việt dùng nhiều", words: topENPhrases,
                       detail: .englishPhrases)
+      typoLogSection
       topAppsSection
       historicalSection
-      VKGroupHint("Sao lưu, đồng bộ từ điển, chẩn đoán và xoá dữ liệu nằm ở thẻ “Sao lưu & riêng tư”. Mọi số liệu chỉ lưu trên máy này.")
+      VKGroupHint("Sao lưu, chẩn đoán và xoá dữ liệu nằm ở thẻ “Sao lưu & riêng tư”; đề xuất từ điển cá nhân ở tab Chính tả. Mọi số liệu chỉ lưu trên máy này.")
     } else {
       VKEmptyState(
         systemImage: "chart.bar",
@@ -174,7 +178,9 @@ struct VKStatsTab: View {
   private func wordListSection(
     _ title: String,
     words: [WordCount],
-    detail: TopWordsDetailCategory
+    detail: TopWordsDetailCategory,
+    hint: String? = nil,
+    badge: @escaping (String) -> String? = { _ in nil }
   ) -> some View {
     if !words.isEmpty {
       let actionTitle = words.count > 10 ? "Xem tất cả" : "Quản lý"
@@ -196,6 +202,12 @@ struct VKStatsTab: View {
         VKFlowLayout(spacing: 6) {
           ForEach(words.prefix(10), id: \.word) { wc in
             HStack(spacing: 6) {
+              if let mark = badge(wc.word) {
+                Text(mark)
+                  .font(VK.Font.sans(9))
+                  .foregroundStyle(VK.Color.brandText)
+                  .accessibilityLabel("từ ghép")
+              }
               Text(wc.word)
                 .font(VK.Font.sans(13))
                 .foregroundStyle(VK.Color.fg1)
@@ -214,6 +226,7 @@ struct VKStatsTab: View {
         .padding(.horizontal, 14).padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(VKCardBackground())
+        if let hint { VKGroupHint(hint) }
       }
     }
   }
@@ -252,6 +265,36 @@ struct VKStatsTab: View {
             .padding(.horizontal, 14).padding(.vertical, 9)
           }
         }
+      }
+    }
+  }
+
+  @ViewBuilder
+  private var typoLogSection: some View {
+    if !typoLog.isEmpty {
+      VKSection("Đã tự sửa tuần này") {
+        VKRowGroup {
+          ForEach(typoLog.prefix(15)) { entry in
+            HStack(spacing: VK.Space.s3) {
+              Text(entry.raw)
+                .font(.system(size: 12.5, design: .monospaced))
+                .foregroundStyle(VK.Color.fgMuted)
+              Image(systemName: "arrow.right").font(.vk(.micro)).foregroundStyle(VK.Color.fg3)
+              Text(entry.corrected).font(VK.Font.sans(13, .medium)).foregroundStyle(VK.Color.fg1)
+              Spacer(minLength: 8)
+              Text("×\(entry.count)")
+                .font(VK.Font.sans(12)).foregroundStyle(VK.Color.fg2).monospacedDigit()
+              VKButton(title: "Không sửa nữa", variant: .secondary, size: .sm) {
+                InputProcessor.rememberTypoCorrectionException(entry.raw)
+                UsageStatistics.shared.removeTypoLogEntry(raw: entry.raw, corrected: entry.corrected)
+                typoLog.removeAll { $0.id == entry.id }
+              }
+              .help("Thêm “\(entry.raw)” vào danh sách chữ không tự sửa (tab Chính tả).")
+            }
+            .padding(.horizontal, 14).padding(.vertical, 7)
+          }
+        }
+        VKGroupHint("Sửa sai? Nhấn ⌫ ngay sau khi vkey tự sửa để trả lại chữ cũ, hoặc bấm “Không sửa nữa”.")
       }
     }
   }
@@ -299,34 +342,6 @@ struct VKStatsTab: View {
     }
   }
 
-  private var syncSection: some View {
-    VKSection("Đồng bộ & đề xuất từ điển") {
-      VKRowGroup {
-        VKRow(
-          icon: "arrow.triangle.2.circlepath", iconColor: VK.Color.info,
-          label: "Đồng bộ hành vi vào từ điển cá nhân",
-          hint: "Cần ≥ 5 lần gõ thống nhất cho mỗi từ."
-        ) {
-          VKButton(title: "Chạy tính toán", icon: "wand.and.stars", variant: .secondary, size: .sm, action: runCompute)
-        }
-        VKRow(
-          icon: "lightbulb.fill", iconColor: VK.Color.gold,
-          label: "Đề xuất bổ sung từ điển",
-          hint: pendingSuggestions.isEmpty ? "Chưa có đề xuất." : nil
-        ) {
-          VKButton(title: "Xem đề xuất (\(pendingSuggestions.count))", variant: .secondary, size: .sm) {
-            showingSuggestionSheet = true
-          }
-          .disabled(pendingSuggestions.isEmpty)
-        }
-        VKToggleRow(
-          icon: "chart.bar.fill", iconColor: VK.Color.brand,
-          label: "Ghi nhận thống kê sử dụng", isOn: $statsEnabled)
-      }
-      if !feedbackStatus.isEmpty { VKGroupHint(feedbackStatus) }
-    }
-  }
-
   private var privacySection: some View {
     VKSection("Quyền riêng tư & chẩn đoán") {
       VKGroupHint("Dữ liệu chỉ lưu cục bộ tại ~/Library/Application Support/vkey/stats/. Không có yêu cầu mạng nào.")
@@ -346,6 +361,8 @@ struct VKStatsTab: View {
   private func refresh() {
     summary = UsageStatistics.shared.currentWeekSummary()
     historical = UsageStatistics.shared.historicalSummaries()
+    meaningfulPhrases = UsageStatistics.shared.meaningfulTopPhrases(minScore: 2, limit: 100)
+    typoLog = UsageStatistics.shared.typoCorrectionLogThisWeek()
     topVNPhrases = UsageStatistics.shared.aggregatedTopVietnamesePhrases(
       minWords: 2, maxWords: 3, threshold: 3)
     topENPhrases = UsageStatistics.shared.aggregatedTopEnglishPhrases(
@@ -357,22 +374,12 @@ struct VKStatsTab: View {
     case .vietnamese:        return topVN
     case .english:           return topEN
     case .vietnamesePhrases: return topVNPhrases
+    case .meaningfulPhrases: return meaningfulPhrases
     case .englishPhrases:    return topENPhrases
     }
   }
 
   // MARK: - Actions
-
-  private func runCompute() {
-    _ = UsageStatistics.shared.performWeeklyFeedback()
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-      let count = pendingSuggestions.count
-      feedbackStatus = count == 0
-        ? "Chưa có đề xuất — cần ≥ 5 lần gõ thống nhất cho mỗi từ."
-        : "Đã tính được \(count) đề xuất. Bấm \"Xem đề xuất\" để chốt thêm."
-      refresh()
-    }
-  }
 
   private func exportDiagnostic() {
     let report = UsageStatistics.shared.diagnosticReport()
@@ -395,7 +402,6 @@ struct VKStatsTab: View {
     alert.alertStyle = .warning
     guard alert.runModal() == .alertFirstButtonReturn else { return }
     UsageStatistics.shared.clearAll()
-    feedbackStatus = ""
     refresh()
   }
 

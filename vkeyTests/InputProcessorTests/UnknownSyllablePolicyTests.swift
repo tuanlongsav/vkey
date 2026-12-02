@@ -20,6 +20,7 @@ final class UnknownSyllablePolicyTests: XCTestCase {
 
   override func setUpWithError() throws {
     try super.setUpWithError()
+    AutocorrectDictionary.shared.warmUp()
     snapshot = DefaultsSnapshot(
       .autoTypoCorrection, .newStyleTonePlacement, .freeMarkModeEnabled, .allowedZWJF,
       .spellCheckEnabled, .englishAutoRestoreEnabled, .restorePolicy, .useEnVnReference,

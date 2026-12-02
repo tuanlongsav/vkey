@@ -43,7 +43,11 @@ enum TypoCorrector {
     let context: ContextMatch
     /// Tần suất âm tiết (Zipf) trong từ điển tự sửa.
     let zipf: Double
+    /// Điểm xếp hạng (gồm cả tần suất từ cá nhân).
     let score: Double
+    /// Điểm KHÔNG gồm tần suất từ cá nhân — dùng để quyết định có chắc chắn hay không,
+    /// nên thói quen cá nhân chỉ đổi thứ tự, không một mình bật tự sửa.
+    var confidenceScore: Double? = nil
   }
 
   struct Result: Equatable {
@@ -140,10 +144,13 @@ enum TypoCorrector {
           if match == .none { match = .personalPhrase }
         }
       }
+      let confidenceScore = score
       if let count = lookup.personal.words[word], count > 0 {
         score += min(personalWordCap, 0.2 * log2(1 + Double(count)))
       }
-      scored.append(Candidate(word: word, edit: edit, context: match, zipf: zipf, score: score))
+      scored.append(Candidate(
+        word: word, edit: edit, context: match, zipf: zipf, score: score,
+        confidenceScore: confidenceScore))
     }
 
     scored.sort {
@@ -157,7 +164,9 @@ enum TypoCorrector {
   private static func isConfident(_ ranked: [Candidate]) -> Bool {
     guard let top = ranked.first else { return false }
     if ranked.count >= 2 {
-      return top.score - ranked[1].score >= confidenceMargin
+      let topBase = top.confidenceScore ?? top.score
+      let bestOther = ranked.dropFirst().map { $0.confidenceScore ?? $0.score }.max() ?? -.infinity
+      return topBase - bestOther >= confidenceMargin
     }
     if top.edit.isRepeatedKey || top.context >= .bigram { return true }
     return top.zipf >= singleCandidateMinZipf

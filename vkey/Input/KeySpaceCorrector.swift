@@ -39,6 +39,20 @@ enum KeySpaceCorrector {
     method == .VNI ? Set("0123456789") : Set("sfrxjw")
   }
 
+  /// `chars` có phím lặp kiểu `dropDuplicate` (trùng phím kề, hoặc trùng qua đúng một phím
+  /// dấu) — điều kiện cần để có sửa "gõ lặp phím". Rẻ, dùng làm tiền kiểm.
+  static func hasRepeatedKey(_ chars: [Character], markKeys: Set<Character>) -> Bool {
+    let lowered = chars.map { Character($0.lowercased()) }
+    for i in lowered.indices.dropFirst() {
+      if lowered[i - 1] == lowered[i] { return true }
+      if i > 1, lowered[i - 2] == lowered[i], markKeys.contains(lowered[i - 1]),
+         !markKeys.contains(lowered[i]) {
+        return true
+      }
+    }
+    return false
+  }
+
   /// Mọi biến thể một bước của `chars`, khử trùng theo chuỗi phím (giữ loại sửa rẻ nhất).
   /// Thứ tự: bỏ phím trái → phải, đảo cặp kề trái → phải, rồi gộp chuỗi phím trùng.
   static func variants(of chars: [Character], markKeys: Set<Character> = []) -> [Variant] {

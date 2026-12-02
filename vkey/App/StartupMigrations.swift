@@ -38,7 +38,17 @@ enum StartupMigrations {
     migrateSpotlightKeepMode()
     migrateLaunchersKeepMode()
     migrateLegacySmartSwitchApps()
+    foldSuggestionToggle()
     removeObsoleteStoredValues()
+  }
+
+  /// 5.3: bỏ công tắc "Gợi ý sửa lỗi" (không hiện gì cho người dùng, chỉ là cổng phụ của tự
+  /// sửa). Ai đã tắt nó thì tắt "Tự sửa khi xuống từ" để giữ hành vi, rồi bật lại cổng cũ.
+  /// Idempotent; gọi cả sau khi nhập bản sao lưu cũ.
+  static func foldSuggestionToggle() {
+    guard !Defaults[.suggestionEnabled] else { return }
+    Defaults[.autoApplyHighConfidenceSuggestion] = false
+    Defaults[.suggestionEnabled] = true
   }
 
   /// Xoá giá trị đã lưu của `obsoleteDefaultsKeys` và kho n-gram của tính năng

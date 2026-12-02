@@ -10,7 +10,7 @@ import Foundation
 enum UnknownSyllablePolicy: String, CaseIterable, Sendable {
   case restoreRaw        // Trả phím thô khi xuống từ (mặc định)
   case blockWhileTyping  // Chặn ngay khi gõ: khoá phím thô khi không còn đường tới âm tiết thật
-  case autoCorrect       // Tự sửa khi có đúng một ứng viên rõ ràng, không thì trả phím thô
+  case autoCorrect       // Tự sửa khi có một ứng viên / lỗi lặp phím chắc chắn, không thì trả phím thô
   case notifyOnly        // Giữ nguyên, hiện HUD gợi ý (kể cả khi HUD đang tắt)
 
   var title: String {
@@ -29,7 +29,7 @@ enum UnknownSyllablePolicy: String, CaseIterable, Sendable {
     case .blockWhileTyping:
       return "Ngay khi gõ, nếu không còn đường tới âm tiết tiếng Việt thì giữ phím thô."
     case .autoCorrect:
-      return "Tự sửa khi chỉ có một ứng viên rõ ràng; không thì trả lại phím thô."
+      return "Tự sửa khi chỉ có một ứng viên hoặc lỗi gõ lặp phím rõ ràng; không thì trả lại phím thô."
     case .notifyOnly:
       return "Giữ nguyên chữ đã gõ và hiện gợi ý sửa (kể cả khi HUD đang tắt)."
     }

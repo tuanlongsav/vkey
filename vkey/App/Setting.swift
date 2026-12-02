@@ -96,6 +96,9 @@ extension Defaults.Keys {
   static let unknownSyllablePolicy = Key<UnknownSyllablePolicy>(
     "unknown-syllable-policy", default: .restoreRaw)
   static let suggestionEnabled = Key<Bool>("suggestion-enabled", default: true)
+  /// Chuỗi phím thô người dùng đã hoàn tác tự sửa (⌫ ngay sau): không tự sửa lại. ≤ 500,
+  /// chữ thường. Danh sách riêng của bộ tự sửa, không thuộc từ điển cá nhân.
+  static let typoCorrectionExceptions = Key<[String]>("typo-correction-exceptions", default: [])
   static let autoApplyHighConfidenceSuggestion = Key<Bool>(
     "auto-apply-high-confidence-suggestion",
     default: true
