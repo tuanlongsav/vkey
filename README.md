@@ -8,7 +8,14 @@ Bộ gõ tiếng Việt native cho macOS — app menu bar nhỏ gọn, Telex & V
 ![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)
 ![Data: CC BY-SA 4.0](https://img.shields.io/badge/Data-CC%20BY--SA%204.0-orange.svg)
 
-**Phiên bản hiện tại: [5.2](CHANGELOG.md)** — app & DMG đều Developer ID signed + notarized · 513 test pass · [Tải bản mới nhất](../../releases/latest)
+**Phiên bản hiện tại: [5.3](CHANGELOG.md)** — app & DMG đều Developer ID signed + notarized · 541 test pass · [Tải bản mới nhất](../../releases/latest)
+
+## Mới ở v5.3
+
+- **⌫ ngay sau khi tự sửa = hoàn tác** — trả lại đúng chữ đã gõ; chữ đó vào danh sách "Chữ không tự sửa" (tab Chính tả) nên không bị sửa lại. Tab Thống kê có nhật ký "Đã tự sửa tuần này" với nút "Không sửa nữa".
+- **Học cụm từ có nghĩa bạn hay dùng** — đếm âm tiết và cụm 2–3 âm tiết có trong từ điển qua nhiều tuần, giúp tự sửa chọn đúng từ (◆ = từ ghép); chỉ lưu trên máy, không đụng từ điển cá nhân.
+- **Cài đặt gọn hơn** — mọi công tắc tự sửa về mục "Tự sửa" ở tab Chính tả; bỏ "Gợi ý sửa lỗi" và nhóm "Nâng cao" một công tắc; công tắc thống kê lên đầu tab Thống kê. Lựa chọn cũ được giữ.
+- Vá: không còn chờ nạp từ điển khi vừa mở app; gợi ý cùng điểm không còn tự thay bừa.
 
 ## Mới ở v5.2
 
