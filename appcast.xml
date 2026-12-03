@@ -6,6 +6,30 @@
     <description>Most recent changes for vkey.</description>
     <language>vi</language>
     <item>
+      <title>Version 6.0 — Gõ nhanh và Phím tắt</title>
+      <sparkle:version>60000</sparkle:version>
+      <sparkle:shortVersionString>6.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <pubDate>Thu, 03 Dec 2026 11:45:29 +0700</pubDate>
+      <enclosure
+        url="https://github.com/tuanlongsav/vkey/releases/download/v6.0/vkey-6.0.dmg"
+        sparkle:edSignature="5JBEwzblVEP/FoAJ1rvYbf/8aIgFDO9YagJW4XtUyUrjwJkufXS/nP0FI8uoP7ahYleHRt8aG40nup4Wshs3DQ=="
+        length="6904258"
+        type="application/octet-stream"
+      />
+      <description><![CDATA[
+        <h2>v6.0 — Gõ nhanh và Phím tắt</h2>
+        <ul>
+          <li><b>Gõ tắt kiểu UniKey cho Telex</b> — bật trong tab Chung để gõ nhanh phụ âm đầu và cuối.</li>
+          <li><b>Chạm ⌃ hoặc ⌥ để giữ nguyên từ</b> — chọn phím trong tab Chung, rồi chạm và thả giữa từ đang gõ.</li>
+          <li><b>Macro UniKey và OpenKey</b> — nhập và xuất tệp <code>.txt</code> ở tab Macro.</li>
+          <li><b>Phím tắt của macOS</b> — đổi Việt/Anh, đặt Telex/VNI và mở Cài đặt. Lệnh qua <code>vkey://</code> cần bật riêng.</li>
+          <li>Cải thiện cách gửi phím trong Raycast, Alfred, JetBrains và Android Studio. Sửa phân loại từ VNI khi xuống từ.</li>
+        </ul>
+        <p>599 test đạt, 1 bỏ qua. Yêu cầu macOS 14 trở lên.</p>
+      ]]></description>
+    </item>
+    <item>
       <title>Version 5.3 — "Tự sửa an toàn"</title>
       <sparkle:version>50300</sparkle:version>
       <sparkle:shortVersionString>5.3</sparkle:shortVersionString>
