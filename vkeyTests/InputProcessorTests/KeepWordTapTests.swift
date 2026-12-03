@@ -77,6 +77,25 @@ final class KeepWordTapTests: SpellResetTestCase {
     XCTAssertFalse(flags(hook, 0, keep: option, toggle: option))
   }
 
+  func testDisablingKeepWordCancelsAnArmedTap() {
+    let hook = EventHook(inputProcessor: InputProcessor(method: .Telex))
+    let toggle = shift | option
+    XCTAssertFalse(flags(hook, control, keep: control, toggle: toggle))
+    XCTAssertFalse(flags(hook, 0, keep: 0, toggle: toggle))
+    // Caps Lock cũng gửi flagsChanged nhưng nằm ngoài tập modifier được theo dõi.
+    XCTAssertFalse(flags(hook, 0, keep: control, toggle: toggle))
+    XCTAssertFalse(flags(hook, control, keep: control, toggle: toggle))
+    XCTAssertTrue(flags(hook, 0, keep: control, toggle: toggle))
+  }
+
+  func testTapRecoveryCancelsAnArmedTap() {
+    let hook = EventHook(inputProcessor: InputProcessor(method: .Telex))
+    let toggle = shift | option
+    XCTAssertFalse(flags(hook, control, keep: control, toggle: toggle))
+    hook.resyncAfterTapGap()
+    XCTAssertFalse(flags(hook, 0, keep: control, toggle: toggle))
+  }
+
   // MARK: - Bộ xử lý
 
   private func typed(_ keys: String) -> InputProcessor {

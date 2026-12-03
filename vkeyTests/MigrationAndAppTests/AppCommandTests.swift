@@ -64,6 +64,28 @@ final class AppCommandTests: XCTestCase {
     XCTAssertEqual(appState.typingMethod, .VNI)
   }
 
+  @MainActor
+  func testToggleIntentKeepsManualModeForFocusedApp() async throws {
+    let previousState = AppCommandCenter.appState
+    defer { AppCommandCenter.appState = previousState }
+    let appState = AppState()
+    AppCommandCenter.appState = appState
+    appState.inputProcessor.changeActiveApp("com.apple.TextEdit")
+    let wasEnabled = appState.enabled
+
+    _ = try await ToggleVietnameseIntent().perform()
+
+    XCTAssertEqual(appState.enabled, !wasEnabled)
+    XCTAssertEqual(appState.manualModeBundleId, "com.apple.TextEdit")
+  }
+
+  @MainActor
+  func testOpenSettingsIntentNotifiesTheSettingsUI() async throws {
+    let requested = expectation(forNotification: .vkeyOpenSettingsRequested, object: nil)
+    _ = try await OpenSettingsIntent().perform()
+    await fulfillment(of: [requested], timeout: 1)
+  }
+
   func testInfoPlistDeclaresScheme() throws {
     let url = vkeyRepoRootURL().appendingPathComponent("vkey/Info.plist")
     let plist = try XCTUnwrap(NSDictionary(contentsOf: url))

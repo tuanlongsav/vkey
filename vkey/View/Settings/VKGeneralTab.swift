@@ -92,7 +92,8 @@ struct VKGeneralTab: View {
             VKToggleRow(
               icon: "hare.fill", iconColor: VK.Color.success,
               label: "Phụ âm đầu, cuối nhanh",
-              hint: "Đầu từ f→ph, j→gi, w→qu; sau nguyên âm g→ng, h→nh, k→ch.",
+              hint: "Đầu từ f→ph, j→gi. Sau nguyên âm g→ng, h→nh, k→ch. "
+                + "Để gõ w→qu, bật thêm Phụ âm z, w, j, f.",
               isOn: $quickConsonants)
           }
         }
@@ -154,7 +155,7 @@ struct VKGeneralTab: View {
           VKToggleRow(
             icon: "link", iconColor: VK.Color.info,
             label: "Cho phép lệnh vkey://",
-            hint: "Link vkey://toggle, telex, vni, settings. Trang web cũng mở được link; Phím tắt (Shortcuts) luôn chạy.",
+            hint: "Trang web cũng có thể mở liên kết vkey://. Công tắc này chỉ áp dụng cho liên kết.",
             isOn: $urlSchemeEnabled)
         }
       }

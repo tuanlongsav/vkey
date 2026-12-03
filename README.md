@@ -15,7 +15,7 @@ Bộ gõ tiếng Việt native cho macOS — app menu bar nhỏ gọn, Telex & V
 - **Gõ tắt kiểu UniKey cho Telex** (tắt mặc định) — `cc→ch`, `kk→kh`, `nn→ng`…; đầu từ `f→ph`, `j→gi`, `w→qu`; cuối từ `g→ng`, `h→nh`, `k→ch`.
 - **Chạm ⌃ hoặc ⌥ giữa từ để giữ nguyên từ** (tắt mặc định) — xuống từ không kiểm chính tả, tự sửa, bung macro.
 - **Macro dạng UniKey / OpenKey (.txt)** — nhập và xuất được.
-- **Phím tắt (Shortcuts) + `vkey://`** — đổi Việt/Anh, đặt Telex/VNI, mở Cài đặt; link `vkey://` cần bật riêng.
+- **Phím tắt (Shortcuts) + `vkey://`** — đổi Việt/Anh, đặt Telex/VNI, mở Cài đặt. Xem [cách thêm tác vụ trên macOS](#dùng-vkey-trong-phím-tắt).
 
 ## Mới ở v5.3
 
@@ -262,6 +262,12 @@ Nút **Sáng / Tối / Hệ thống** nằm trên thanh tiêu đề cửa sổ C
 | **Esc** | Hoàn tác về phím thô, reset buffer |
 | **⌃ / ⌥ (chạm rồi thả)** | Nếu đã chọn trong tab Chung: giữ nguyên từ đang gõ khi xuống từ |
 | **ss/ff/rr/xx/jj** | Giữ phím đúp cho từ tiếng Anh (`staff`, `off`…) |
+
+### Dùng vkey trong Phím tắt
+
+Trên macOS, tạo một phím tắt mới rồi tìm **vkey** trong thư viện tác vụ của trình soạn. Chọn **Đổi gõ tiếng Việt / tiếng Anh**, **Đặt kiểu gõ** hoặc **Mở Cài đặt vkey**. [Hướng dẫn thư viện tác vụ của Apple](https://support.apple.com/guide/shortcuts-mac/apdc33e4f4da/mac).
+
+Nếu dùng tác vụ **Mở URL**, nhập `vkey://toggle`, `vkey://telex`, `vkey://vni` hoặc `vkey://settings` và bật **Cho phép lệnh vkey://** ở Cài đặt vkey › Chung › Hệ thống. Công tắc này chỉ kiểm soát liên kết `vkey://`.
 
 ## FAQ
 

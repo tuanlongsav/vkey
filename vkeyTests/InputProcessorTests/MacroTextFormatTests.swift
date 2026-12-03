@@ -39,14 +39,23 @@ final class MacroTextFormatTests: XCTestCase {
   }
 
   func testCommentsBlankLinesInvalidAndDuplicates() {
-    let text = "vn:Việt Nam\n\n; chú thích:không phải macro\n   \nkhongcohaicham\n:rỗng\nvn:trùng\n sp : số phận"
+    let text = "vn:Việt Nam\n\n; chú thích:không phải macro\n   \nkhongcohaicham\n:rỗng\nVN:trùng\n sp : số phận"
     let r = MacroTextFormat.parse(text: text)
     XCTAssertEqual(pairs(r), [["vn", "Việt Nam"], ["sp", " số phận"]])
     XCTAssertEqual(r.skippedLines, 3, "không có `:`, phần tắt rỗng, trùng")
+    XCTAssertEqual(r.invalidLines, 2)
+    XCTAssertEqual(r.duplicateLines, 1)
   }
 
   func testNoHeaderStillParses() {
     XCTAssertEqual(pairs(MacroTextFormat.parse(text: "a:b")), [["a", "b"]])
+  }
+
+  func testVersionMarkerInFirstMacroValueIsNotAHeader() {
+    let text = "template:Example *** version=2 ***\nvn:Việt Nam"
+    let parsed = MacroTextFormat.parse(text: text)
+    XCTAssertFalse(parsed.isLegacyVIQR)
+    XCTAssertEqual(pairs(parsed), [["template", "Example *** version=2 ***"], ["vn", "Việt Nam"]])
   }
 
   func testLegacyVIQRHeaderFlagged() {
@@ -79,6 +88,8 @@ final class MacroTextFormatTests: XCTestCase {
     let imported = [Macro(from: "vn", to: "mới"), Macro(from: "hn", to: "Hà Nội"), Macro(from: "", to: "x")]
     let merged = MacroTextFormat.mergeSkippingDuplicates(existing: existing, imported: imported)
     XCTAssertEqual(merged.added, 1)
+    XCTAssertEqual(merged.duplicates, 1)
+    XCTAssertEqual(merged.invalid, 1)
     XCTAssertEqual(merged.macros.map { [$0.from, $0.to] }, [["VN", "cũ"], ["hn", "Hà Nội"]])
   }
 }

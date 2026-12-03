@@ -182,14 +182,10 @@ extension WordBuffer {
       return
     }
 
-    var wasOnlyEnglishRestored = false
-    let keysStr = String(keys).lowercased()
-    let hasDoubledTone = Telex.doubledToneSuffixes.contains(where: { keysStr.contains($0) })
-    if stopProcessing && stoppedByEnglishWord {
-      if !hasDoubledTone {
-        wasOnlyEnglishRestored = true
-      }
-    }
+    let rawKeys = String(keys)
+    let keysStr = rawKeys.lowercased()
+    let wasOnlyEnglishRestored = stopProcessing && stoppedByEnglishWord
+      && !Telex.doubledToneSuffixes.contains { keysStr.contains($0) }
 
     if stopProcessing && !wasOnlyEnglishRestored {
       if applyRecoveryDDToggle(char: char, options: options) {
@@ -217,7 +213,7 @@ extension WordBuffer {
         transformed = wordState.transformed(options: options)
         lastValidSnapshot = nil
         stopOnEngineCancel(
-          keyStr: String(keys), char: char, previousTransformed: lastTransformed,
+          keyStr: rawKeys, char: char, previousTransformed: lastTransformed,
           engine: engine, options: options)
         let lastKeyIsToneKey = keys.last.map { TiengViet.TelexToneKeyChars.contains($0) } ?? false
         if env.isInstantRestoreEnglish(keysStr),
@@ -225,10 +221,10 @@ extension WordBuffer {
              && transformed.count >= 2
              && env.isVietnameseWord(transformed)) {
           // Cố ý không đặt `stoppedByEnglishWord` (giữ hành vi cũ).
-          lockToRaw(String(keys), englishWord: false, pushing: nil, rollback: rollback, options: options)
+          lockToRaw(rawKeys, englishWord: false, pushing: nil, rollback: rollback, options: options)
         }
       } else {
-        lockToRaw(String(keys), englishWord: false, pushing: nil, rollback: nil, options: options)
+        lockToRaw(rawKeys, englishWord: false, pushing: nil, rollback: nil, options: options)
         wordState = Self.rawState(for: keys, options: options)
       }
       return
@@ -236,22 +232,15 @@ extension WordBuffer {
 
     let isPossibleToneCancel = wordState.dauThanh != .bang && TiengViet.TelexToneKeyChars.contains(char)
 
-    if hasDoubledTone,
-       env.isInstantRestoreEnglish(keysStr),
-       !isPossibleToneCancel {
-      lockToRaw(String(keys), englishWord: true, pushing: char, rollback: rollback, options: options)
-      return
-    }
-
-    if env.isInstantRestoreEnglish(keysStr),
-       !isPossibleToneCancel,
-       !Self.toneKeyCompletesVietnameseWord(char: char, state: wordState, engine: engine, env: env) {
-      lockToRaw(String(keys), englishWord: true, pushing: char, rollback: rollback, options: options)
+    if !isPossibleToneCancel, env.isInstantRestoreEnglish(keysStr),
+       (Telex.doubledToneSuffixes.contains { keysStr.contains($0) }
+        || !Self.toneKeyCompletesVietnameseWord(char: char, state: wordState, engine: engine, env: env)) {
+      lockToRaw(rawKeys, englishWord: true, pushing: char, rollback: rollback, options: options)
       return
     }
 
     if isImpossibleCluster(keys, engine: engine, options: options) {
-      lockToRaw(String(keys), englishWord: false, pushing: char, rollback: rollback, options: options)
+      lockToRaw(rawKeys, englishWord: false, pushing: char, rollback: rollback, options: options)
       return
     }
 
@@ -265,19 +254,19 @@ extension WordBuffer {
     }
 
     if wordState.needsRecovery(options: options) {
-      lockToRaw(String(keys), englishWord: false, pushing: nil, rollback: rollback, options: options)
+      lockToRaw(rawKeys, englishWord: false, pushing: nil, rollback: rollback, options: options)
     } else {
       transformed = wordState.transformed(options: options)
       lastValidSnapshot = nil
-      if shouldBlockUnreachable(keyStr: String(keys), engine: engine, env: env) {
-        lockToRaw(String(keys), englishWord: false, pushing: nil, rollback: rollback, options: options)
+      if shouldBlockUnreachable(keyStr: rawKeys, engine: engine, env: env) {
+        lockToRaw(rawKeys, englishWord: false, pushing: nil, rollback: rollback, options: options)
         wordState = Self.rawState(for: keys, options: options)
         return
       }
     }
 
     stopOnEngineCancel(
-      keyStr: String(keys), char: char, previousTransformed: lastTransformed,
+      keyStr: rawKeys, char: char, previousTransformed: lastTransformed,
       engine: engine, options: options)
   }
 

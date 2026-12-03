@@ -34,19 +34,17 @@ public enum MacroTextFormat {
 
   public struct ParseResult: Equatable {
     public var macros: [Macro]
-    /// Dòng có nội dung nhưng không dùng được (không có `:`, phần tắt rỗng, trùng trong tệp).
-    public var skippedLines: Int
+    /// Dòng có nội dung nhưng không đúng dạng `tắt:đầy đủ`.
+    public var invalidLines: Int
+    /// Dòng có cùng phần tắt với một dòng đã đọc, không phân biệt hoa/thường.
+    public var duplicateLines: Int
+    public var skippedLines: Int { invalidLines + duplicateLines }
     /// Tiêu đề UniKey có `version` khác 1: nội dung là VIQR cũ, vkey không chuyển mã.
     public var isLegacyVIQR: Bool
 
-    public init(macros: [Macro], skippedLines: Int, isLegacyVIQR: Bool) {
-      self.macros = macros
-      self.skippedLines = skippedLines
-      self.isLegacyVIQR = isLegacyVIQR
-    }
-
     public static func == (lhs: ParseResult, rhs: ParseResult) -> Bool {
-      lhs.skippedLines == rhs.skippedLines && lhs.isLegacyVIQR == rhs.isLegacyVIQR
+      lhs.invalidLines == rhs.invalidLines && lhs.duplicateLines == rhs.duplicateLines
+        && lhs.isLegacyVIQR == rhs.isLegacyVIQR
         && lhs.macros.map { [$0.from, $0.to] } == rhs.macros.map { [$0.from, $0.to] }
     }
   }
@@ -84,7 +82,8 @@ public enum MacroTextFormat {
   public static func parse(text: String) -> ParseResult {
     var macros: [Macro] = []
     var seen = Set<String>()
-    var skipped = 0
+    var invalidLines = 0
+    var duplicateLines = 0
     var legacy = false
     // LF, CRLF (với Swift `"\r\n"` là MỘT `Character`) hoặc CR đều là xuống dòng.
     let lines = text.split(
@@ -97,23 +96,29 @@ public enum MacroTextFormat {
       }
       if line.trimmingCharacters(in: .whitespaces).isEmpty || line.hasPrefix(";") { continue }
       guard let colon = line.firstIndex(of: ":") else {
-        skipped += 1
+        invalidLines += 1
         continue
       }
       let from = line[..<colon].trimmingCharacters(in: .whitespaces)
-      let to = String(line[line.index(after: colon)...])
-      guard !from.isEmpty, seen.insert(from).inserted else {
-        skipped += 1
+      guard !from.isEmpty else {
+        invalidLines += 1
         continue
       }
+      guard seen.insert(from.lowercased()).inserted else {
+        duplicateLines += 1
+        continue
+      }
+      let to = String(line[line.index(after: colon)...])
       macros.append(Macro(from: from, to: to))
     }
-    return ParseResult(macros: macros, skippedLines: skipped, isLegacyVIQR: legacy)
+    return ParseResult(
+      macros: macros, invalidLines: invalidLines, duplicateLines: duplicateLines, isLegacyVIQR: legacy)
   }
 
   /// `version=N` của dòng tiêu đề UniKey/OpenKey (`…***` rồi `version=N`), `nil` nếu không phải.
   static func headerVersion(_ line: Substring) -> Int? {
-    guard let stars = line.range(of: "***") else { return nil }
+    guard let stars = line.range(of: "***"),
+          !line[..<stars.lowerBound].contains(":") else { return nil }
     let rest = line[stars.upperBound...].drop(while: { $0 == " " })
     guard rest.hasPrefix("version=") else { return nil }
     let digits = rest.dropFirst("version=".count).prefix(while: { $0.isASCII && $0.isNumber })
@@ -149,17 +154,25 @@ public enum MacroTextFormat {
   // MARK: - Gộp
 
   /// Gộp như nhập JSON ở tab Macro: thêm macro mới vào cuối, bỏ qua phần tắt đã có
-  /// (so không phân biệt hoa/thường) và phần tắt rỗng. Trả bảng mới + số macro đã thêm.
+  /// (so không phân biệt hoa/thường) và phần tắt rỗng. Trả bảng mới và số lượng theo kết quả.
   public static func mergeSkippingDuplicates(
     existing: [Macro], imported: [Macro]
-  ) -> (macros: [Macro], added: Int) {
+  ) -> (macros: [Macro], added: Int, duplicates: Int, invalid: Int) {
     var result = existing
     var keys = Set(existing.map { $0.from.lowercased() })
-    var added = 0
-    for m in imported where !m.from.isEmpty && keys.insert(m.from.lowercased()).inserted {
+    var duplicates = 0
+    var invalid = 0
+    for m in imported {
+      guard !m.from.isEmpty else {
+        invalid += 1
+        continue
+      }
+      guard keys.insert(m.from.lowercased()).inserted else {
+        duplicates += 1
+        continue
+      }
       result.append(m)
-      added += 1
     }
-    return (result, added)
+    return (result, result.count - existing.count, duplicates, invalid)
   }
 }

@@ -90,6 +90,7 @@ class EventHook {
   func resyncAfterTapGap() {
     inputProcessor.newWord()
     inputProcessor.resetSentenceCapitalizeState()
+    resetModifierGestures(currentMods: CGEventSource.flagsState(.hidSystemState).rawValue)
     syncHardwareShiftFromSystem()
   }
 
@@ -97,7 +98,10 @@ class EventHook {
     // v4.22: chỉ reset khi trạng thái THẬT SỰ đổi.
     let changed = self.processing != value
     self.processing = value
-    if changed { self.inputProcessor.newWord() }
+    if changed {
+      inputProcessor.newWord()
+      keepWordTracker.reset()
+    }
   }
 
   func isTrusted(prompt: Bool = true) -> Bool {
@@ -167,6 +171,7 @@ class EventHook {
   }
 
   func unregisterEventTap(_ eventTap: CFMachPort) {
+    resetModifierGestures()
     if let source = self.runLoopSource {
       CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source, .commonModes)
     }
@@ -185,7 +190,7 @@ class EventHook {
     lastStandsAsideForRemoteDesktop = standsAside
     inputProcessor.newWord()
     inputProcessor.resetSentenceCapitalizeState()
-    modifierHotkeyTracker.reset()
+    resetModifierGestures()
     if let appState {
       DispatchQueue.main.async { appState.remoteDesktopStandAside = standsAside }
     }
@@ -194,6 +199,12 @@ class EventHook {
 
   func isUserInput(_ event: CGEvent) -> Bool {
     remoteInputPolicy.isUserInput(event)
+  }
+
+  fileprivate func resetModifierGestures(currentMods: UInt64? = nil) {
+    let trackedMods = currentMods.map { $0 & ModifierHotkeyTracker.trackedModifierMask }
+    modifierHotkeyTracker.reset(currentMods: trackedMods)
+    keepWordTracker.reset(currentMods: trackedMods)
   }
 
   @discardableResult
@@ -292,25 +303,25 @@ private func handleTapEvent(
   }
 
   if isSecureInput {
+    eventHook.resetModifierGestures(currentMods: event.flags.rawValue)
     return Unmanaged.passUnretained(event)
   }
 
   // ── Remote Desktop Stand-Aside ────────────────────────────────────────────
   if eventHook.updateRemoteDesktopStandAside(frontmostBundle: frontmostBundle) {
+    eventHook.resetModifierGestures(currentMods: event.flags.rawValue)
     return Unmanaged.passUnretained(event)
   }
 
   // ── Modifier-only Hotkey ──────────────────────────────────────────────────
   let toggleTarget = UInt64(Defaults[.modifierOnlyToggleHotkey])
-  if toggleTarget != 0 {
-    let currentMods = event.flags.rawValue & ModifierHotkeyTracker.trackedModifierMask
-    if eventHook.handleModifierOnlyHotkey(
-      type: type, currentMods: currentMods, modifierTarget: toggleTarget),
-      let appState = eventHook.appState
-    {
-      DispatchQueue.main.async {
-        appState.setEnabledByUser(!appState.enabled)
-      }
+  let currentMods = event.flags.rawValue & ModifierHotkeyTracker.trackedModifierMask
+  if eventHook.handleModifierOnlyHotkey(
+    type: type, currentMods: currentMods, modifierTarget: toggleTarget),
+    let appState = eventHook.appState
+  {
+    DispatchQueue.main.async {
+      appState.setEnabledByUser(!appState.enabled)
     }
   }
 
@@ -321,7 +332,7 @@ private func handleTapEvent(
   let keepTarget = KeepWordModifier.isValid(keepMask) ? UInt64(keepMask) : 0
   if eventHook.handleKeepWordTap(
     type: type,
-    currentMods: event.flags.rawValue & ModifierHotkeyTracker.trackedModifierMask,
+    currentMods: currentMods,
     keepTarget: keepTarget, toggleTarget: toggleTarget),
     eventHook.processing
   {

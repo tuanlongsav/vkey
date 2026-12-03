@@ -143,19 +143,28 @@ struct VKMacroTab: View {
     do {
       let data = try Data(contentsOf: url)
       let imported: [Macro]
-      var notes: [String] = []
+      var invalidLines = 0
+      var duplicateLines = 0
       if url.pathExtension.lowercased() == "json" {
         imported = try JSONDecoder().decode([Macro].self, from: data)
       } else {
         let parsed = try MacroTextFormat.parse(data)
+        guard !parsed.isLegacyVIQR else {
+          importStatus = "Tệp dùng mã VIQR. Hãy xuất lại macro ở dạng Unicode UTF-8 rồi nhập lại."
+          return
+        }
         imported = parsed.macros
-        if parsed.skippedLines > 0 { notes.append("bỏ \(parsed.skippedLines) dòng không hợp lệ") }
-        if parsed.isLegacyVIQR { notes.append("tệp UniKey cũ mã VIQR, chữ có thể sai dấu") }
+        invalidLines = parsed.invalidLines
+        duplicateLines = parsed.duplicateLines
       }
       let merged = MacroTextFormat.mergeSkippingDuplicates(existing: macros, imported: imported)
       if merged.added > 0 { macros = merged.macros }
-      importStatus = "Đã nhập \(merged.added) macro mới (bỏ qua trùng)"
-        + (notes.isEmpty ? "." : "; " + notes.joined(separator: "; ") + ".")
+      let duplicates = duplicateLines + merged.duplicates
+      let invalid = invalidLines + merged.invalid
+      var results = ["Đã thêm \(merged.added) macro"]
+      if duplicates > 0 { results.append("bỏ qua \(duplicates) mục trùng") }
+      if invalid > 0 { results.append("bỏ qua \(invalid) mục không hợp lệ") }
+      importStatus = results.joined(separator: ", ") + "."
     } catch MacroTextFormat.ParseError.unreadableEncoding {
       importStatus = "Lỗi nhập: tệp không phải UTF-8 hoặc UTF-16."
     } catch {

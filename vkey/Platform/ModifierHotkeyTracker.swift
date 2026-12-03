@@ -22,9 +22,10 @@ struct ModifierHotkeyTracker {
   /// Modifier đang giữ ở lần gọi trước (cho `armsOnlyFromRest`).
   private var previousMods: UInt64 = 0
 
-  mutating func reset() {
+  mutating func reset(currentMods: UInt64? = nil) {
     armedMask = 0
     keyUsedDuringArm = false
+    if let currentMods { previousMods = currentMods }
   }
 
   /// Armed khi `currentMods == modifierTarget`, huỷ nếu có phím/click xen giữa
@@ -42,6 +43,9 @@ struct ModifierHotkeyTracker {
   ) -> Bool {
     let cameFromRest = previousMods == 0
     previousMods = currentMods
+    if armedMask != 0 && armedMask != modifierTarget {
+      reset()
+    }
     guard modifierTarget != 0 else { return false }
 
     if type == .flagsChanged {
