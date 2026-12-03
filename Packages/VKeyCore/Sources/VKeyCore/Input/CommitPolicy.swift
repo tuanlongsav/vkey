@@ -27,7 +27,8 @@ public enum CommitPolicy {
   /// màn hình đã là phím thô mà không có lỗi gõ lặp phím để sửa). Không có hiệu ứng phụ.
   /// Bên gọi tự kiểm công tắc "Kiểm tra chính tả" trước. Cài đặt đọc lười qua closure:
   /// `config` chỉ khi cần quyết định, `exceptions` chỉ khi đúng hình dạng tự sửa, `lookup`
-  /// chỉ khi thật sự xếp hạng ứng viên.
+  /// chỉ khi thật sự xếp hạng ứng viên. Kiểu gõ trong cấu hình luôn lấy theo `method`
+  /// (kiểu gõ của bộ xử lý đang gõ ra phím thô này).
   public static func evaluate(
     word: WordBuffer,
     method: TypingMethods,
@@ -35,7 +36,7 @@ public enum CommitPolicy {
     leftContext: [String],
     typoSuppressed: Bool,
     engine: SpellDecisionEngine,
-    config: @autoclosure () -> SpellDecisionConfig,
+    config configSnapshot: @autoclosure () -> SpellDecisionConfig,
     exceptions: @autoclosure () -> Set<String>,
     lookup: @escaping () -> TypoCorrector.Lookup,
     autoApplySuggestion: () -> Bool,
@@ -45,6 +46,11 @@ public enum CommitPolicy {
     let current = word.transformed
     guard !rawInput.isEmpty, !current.isEmpty else {
       return nil
+    }
+    func config() -> SpellDecisionConfig {
+      var cfg = configSnapshot()
+      cfg.typingMethod = method
+      return cfg
     }
     let ranking = typoRanking(
       rawInput: rawInput, method: method, env: env, leftContext: leftContext, lookup: lookup)

@@ -9,7 +9,7 @@ import Foundation
 
 /// TypingMethods - Các kiểu gõ tiếng Việt được hỗ trợ.
 /// (`Defaults.Serializable` conformance nằm ở `App/Setting.swift` để `Engine/` thuần Foundation.)
-public enum TypingMethods: String, CaseIterable {
+public enum TypingMethods: String, CaseIterable, Sendable {
   case Telex = "Telex"
   case VNI = "VNI"
 

@@ -92,8 +92,12 @@ public protocol SpellLexicon {
   func shouldApplyLegacyRestore(transformed: String, rawInput: String) -> Bool
   /// Có mục tiếng Anh trong từ điển song ngữ (chỉ hỏi khi bật `useEnVnReference`).
   func hasEnglishReference(_ word: String) -> Bool
-  /// Gợi ý chính tả tiếng Việt, xếp theo điểm giảm dần.
-  func suggestions(for word: String, limit: Int) -> [SuggestionCandidate]
+  /// Từ duy nhất trong từ điển có cùng dạng gập dấu với `word` (`nil` nếu không có hoặc
+  /// có từ hai từ trở lên). Đúng bằng trường hợp duy nhất mà bảng xếp hạng Levenshtein cũ
+  /// qua được `CommitPolicy.uniqueConfidentSuggestion` (điểm ≥ 0.88 chỉ đạt khi khoảng
+  /// cách bằng 0; hai từ cùng khoảng cách 0 thì hoà điểm) — tra bảng băm thay cho quét
+  /// cả từ điển ở mỗi lần xuống từ hỏng.
+  func confidentSuggestion(for word: String) -> String?
 }
 
 /// Pure configuration snapshot for `SpellDecisionEngine.evaluate(...)`.
@@ -106,8 +110,12 @@ public struct SpellDecisionConfig: Equatable, Sendable {
   public var allowsOutOfDictionarySyllables: Bool = false
   /// "Tự sửa lỗi gõ" (`autoTypoCorrection`): cổng của nhánh `.correctTypo`.
   public var autoTypoCorrection: Bool = true
-  /// "Tự áp gợi ý độ tin cậy cao" (`autoApplyHighConfidenceSuggestion`): tắt thì không tự thay.
+  /// "Tự áp gợi ý độ tin cậy cao" (`autoApplyHighConfidenceSuggestion`): tắt thì không tự thay
+  /// (nhánh `.correctTypo`), và nhánh `.suggest` khỏi tra từ khớp.
   public var autoApplyTypoCorrection: Bool = true
+  /// Kiểu gõ của phím thô `rawInput`. Các luật đọc phím thô theo nghĩa Telex (dấu thanh
+  /// gõ đúp, phần dư huỷ dấu, 3 nguyên âm gập thành 2) chỉ áp khi là `.Telex`.
+  public var typingMethod: TypingMethods = .Telex
 
   public init(
     spellCheckEnabled: Bool = true,
@@ -116,7 +124,8 @@ public struct SpellDecisionConfig: Equatable, Sendable {
     useEnVnReference: Bool = true,
     allowsOutOfDictionarySyllables: Bool = false,
     autoTypoCorrection: Bool = true,
-    autoApplyTypoCorrection: Bool = true
+    autoApplyTypoCorrection: Bool = true,
+    typingMethod: TypingMethods = .Telex
   ) {
     self.spellCheckEnabled = spellCheckEnabled
     self.englishAutoRestoreEnabled = englishAutoRestoreEnabled
@@ -125,6 +134,7 @@ public struct SpellDecisionConfig: Equatable, Sendable {
     self.allowsOutOfDictionarySyllables = allowsOutOfDictionarySyllables
     self.autoTypoCorrection = autoTypoCorrection
     self.autoApplyTypoCorrection = autoApplyTypoCorrection
+    self.typingMethod = typingMethod
   }
   // Bản đọc từ cài đặt người dùng nằm ở `App/InputSettingsBridge.swift`.
 }
@@ -227,9 +237,13 @@ public final class SpellDecisionEngine {
       }
     }
 
+    // Ba luật dưới đọc phím thô theo nghĩa Telex; phím thô VNI (`trroi72` → "trời") không
+    // mang nghĩa đó.
+    let telexRawRules = cfg.typingMethod == .Telex
+
     // Consecutive doubled tone marks (ss/ff/rr/xx/jj) → keep raw (trừ khi bỏ phím lặp ra
     // một âm tiết thật chắc chắn: `vieetjj` → "việt").
-    if Telex.doubledToneSuffixes.contains(where: { rawToken.contains($0) }) {
+    if telexRawRules, Telex.doubledToneSuffixes.contains(where: { rawToken.contains($0) }) {
       if let fixed = typoDecision(rawInput: rawInput, transformed: transformed, config: cfg, context: typo) {
         return fixed
       }
@@ -238,7 +252,7 @@ public final class SpellDecisionEngine {
 
     // Cancel residue from doubled repeat-mark keys (aa/oo/ee/ww/ddd), unless raw is a known EN word.
     // Gõ thừa phím huỷ dấu (`khooong` → "khoong") → sửa về âm tiết thật nếu chắc chắn.
-    if Self.isTelexCancelResidue(rawInput: rawInput, transformed: transformed),
+    if telexRawRules, Self.isTelexCancelResidue(rawInput: rawInput, transformed: transformed),
        !isKnownEnglish(rawInput, config: cfg) {
       if let fixed = typoDecision(rawInput: rawInput, transformed: transformed, config: cfg, context: typo) {
         return fixed
@@ -284,7 +298,7 @@ public final class SpellDecisionEngine {
            let fixed = typoDecision(rawInput: rawInput, transformed: transformed, config: cfg, context: typo) {
           return fixed
         }
-        if Self.isLikelyTelexCancellation(rawInput: rawInput, transformed: transformed) {
+        if telexRawRules, Self.isLikelyTelexCancellation(rawInput: rawInput, transformed: transformed) {
           return .keepRaw
         }
         if rawToken.isASCIIAlphabeticWord, rawToken != transformedToken {
@@ -318,8 +332,12 @@ public final class SpellDecisionEngine {
          let fixed = typoDecision(rawInput: rawInput, transformed: transformed, config: cfg, context: typo) {
         return fixed
       }
-      let suggestions = lexicon.suggestions(for: transformed, limit: 5)
-      return suggestions.isEmpty ? .keepRaw : .suggest(suggestions)
+      // `.suggest` chỉ còn dùng để tự áp khi có đúng một từ khớp (không còn chỗ nào hiện
+      // danh sách gợi ý): chỉ tra khi bật tự áp.
+      guard cfg.autoApplyTypoCorrection,
+            let word = lexicon.confidentSuggestion(for: transformed)
+      else { return .suggest([]) }
+      return .suggest([SuggestionCandidate(word: word, score: 1.0)])
     }
 
     if !cfg.englishAutoRestoreEnabled, !isVietnameseWord, !cfg.allowsOutOfDictionarySyllables,

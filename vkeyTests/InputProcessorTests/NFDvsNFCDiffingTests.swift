@@ -64,6 +64,20 @@ final class NFDvsNFCDiffingTests: XCTestCase {
     XCTAssertTrue(AppCompatibilityRegistry.usesNFCGraphemeStorage(bundleId: "com.macromates.TextMate"))
     XCTAssertTrue(AppCompatibilityRegistry.usesNFCGraphemeStorage(bundleId: "org.vim.MacVim"))
     XCTAssertTrue(AppCompatibilityRegistry.usesNFCGraphemeStorage(bundleId: "net.nemetschek.vectorworks.2024"))
+    // 6.0 GĐ2.3: launcher + JetBrains là ô native — không bị coi là thanh địa chỉ (axDirect).
+    for bundle in ["com.raycast.macos", "com.runningwithcrayons.Alfred", "com.jetbrains.intellij",
+                   "com.jetbrains.pycharm.ce", "com.google.android.studio"] {
+      XCTAssertTrue(AppCompatibilityRegistry.usesNFCGraphemeStorage(bundleId: bundle), bundle)
+      let plan = FocusedFieldClassifier.emitPlan(fieldKind: .windowField, bundleId: bundle)
+      XCTAssertFalse(plan.fieldIsBrowserChrome, bundle)
+      XCTAssertFalse(ReplacementSender.sendsViaAXDirect(plan, activeApp: bundle), bundle)
+      XCTAssertTrue(FocusedFieldClassifier.usesNFC(fieldKind: .unknown, bundleId: bundle), bundle)
+      XCTAssertFalse(AppCompatibilityRegistry.isOverlayBundle(bundle), bundle)
+    }
+    // VS Code giữ nhóm web (NFD theo scalar trong editor, hybrid mặc định).
+    XCTAssertFalse(AppCompatibilityRegistry.usesNFCGraphemeStorage(bundleId: "com.microsoft.VSCode"))
+    XCTAssertEqual(
+      AppCompatibilityRegistry.builtInStrategy(for: "com.microsoft.VSCode"), .hybrid(backspaceDelayMicroseconds: 800))
     XCTAssertFalse(AppCompatibilityRegistry.usesNFCGraphemeStorage(bundleId: "com.google.Chrome"))
   }
 

@@ -144,9 +144,12 @@ final class SpellDecisionEngineTests: SpellResetTestCase {
     Defaults[.suggestionEnabled] = true
 
     let engine = SpellDecisionEngine.shared
-    let decision = engine.evaluate(rawInput: "thih", transformed: "thih", needsRecovery: true)
-    if case .suggest(let candidates) = decision {
-      XCTAssertFalse(candidates.isEmpty)
+    // 6.0: `.suggest` chỉ mang từ khớp duy nhất để tự áp (không còn danh sách xếp hạng).
+    XCTAssertEqual(
+      engine.evaluate(rawInput: "thih", transformed: "thih", needsRecovery: true), .suggest([]))
+    if case .suggest(let candidates) = engine.evaluate(
+      rawInput: "nguoiw", transformed: "nguoiw", needsRecovery: true) {
+      XCTAssertTrue(candidates.count <= 1)
     } else {
       XCTFail("Expected suggestion decision for invalid non-English token")
     }

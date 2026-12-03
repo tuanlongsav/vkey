@@ -89,6 +89,11 @@ enum AppCompatibilityRegistry {
     AppSendingConfig(bundlePrefix: "com.viber.osx", strategy: .stepByStep, name: "Viber"),
     AppSendingConfig(bundlePrefix: "ru.keepcoder.Telegram", strategy: .stepByStep, name: "Telegram"),
     AppSendingConfig(bundlePrefix: "com.apple.dock", strategy: .stepByStep, name: "Launchpad/Dock"),
+    // VS Code / Cursor / Windsurf (Electron, editor Monaco dựa trên <textarea>) cố ý giữ
+    // mặc định hybrid 800µs như trình duyệt: ô web nên đi NFD theo scalar (`.webContent`),
+    // còn `.stepByStep` là dành cho editor rich-text xử lý input bất đồng bộ (Slate,
+    // Lexical… của Slack/Discord/Claude). Chưa có ca lỗi tái hiện được; người dùng đặt
+    // "Từng phím"/"Chậm" theo app trong Cài đặt nếu gặp.
 
     // AX-direct (inline autocomplete nuốt/đảo synthetic backspace)
     AppSendingConfig(bundlePrefix: "com.apple.Spotlight", strategy: .axDirect, name: "Spotlight"),
@@ -149,6 +154,7 @@ enum AppCompatibilityRegistry {
   }
 
   /// Overlay luôn-chạy mà `eventTargetUnixProcessID` có thể trả PID app nền trên macOS 26.
+  /// Raycast / Alfred cố ý không có ở đây (xem `nfcNativeEditorBundlePrefixes`).
   static let overlayBundleIds: [String] = [
     "com.apple.Spotlight",
     "com.apple.systemuiserver",
@@ -207,6 +213,20 @@ enum AppCompatibilityRegistry {
     "pro.writer.mac",
     "net.nemetschek.vectorworks",
     "net.vectorworks.",
+    // 6.0 GĐ2.3 — app native bên thứ ba mà KHÔNG có ở đây thì ô trong cửa sổ chính bị
+    // `FocusedFieldClassifier.isBrowserChrome` coi như thanh địa chỉ Chromium → gửi bằng
+    // `.axDirect` (ghi đè CẢ AXValue), và một lần đọc AX hụt (`.unknown`) lật sang NFD.
+    // Launcher: ô tìm kiếm AppKit, không có inline autocomplete nên phím tổng hợp (hybrid
+    // mặc định) là đường an toàn; ghi AXValue có thể không phát sự kiện đổi chữ để app lọc
+    // lại kết quả. KHÔNG đưa vào `overlayBundleIds`: hai app này tự kích hoạt nên AX focus
+    // đã ra đúng bundle; danh sách overlay sẽ ép `.axDirect` (`overlaySearchIsFocused`).
+    "com.raycast.macos",
+    "com.runningwithcrayons.Alfred",
+    // JetBrains (Java/JBR): AXValue của editor là CẢ tệp — `.axDirect` đọc rồi ghi đè cả
+    // tài liệu mỗi lần thay chữ. Ô văn bản Java lưu ký tự dựng sẵn (NFC). Nhịp gửi giữ
+    // hybrid mặc định (chưa có bằng chứng cần chậm hơn; người dùng tự chọn được theo app).
+    "com.jetbrains.",
+    "com.google.android.studio",
   ]
 
   /// Microsoft Office native (KHÔNG gồm Edge Chromium).

@@ -36,7 +36,9 @@ extension SpellDecisionConfig {
       useEnVnReference: Defaults[.useEnVnReference],
       allowsOutOfDictionarySyllables: Defaults[.freeMarkModeEnabled],
       autoTypoCorrection: Defaults[.autoTypoCorrection],
-      autoApplyTypoCorrection: Defaults[.autoApplyHighConfidenceSuggestion]
+      autoApplyTypoCorrection: Defaults[.autoApplyHighConfidenceSuggestion],
+      // Đường gõ (`CommitPolicy.evaluate`) ghi đè bằng kiểu gõ của bộ xử lý.
+      typingMethod: Defaults[.typingMethod]
     )
   }
 }
@@ -81,21 +83,26 @@ struct AppSpellLexicon: SpellLexicon {
     enVnReference.lookupEnglish(word) != nil
   }
 
-  func suggestions(for word: String, limit: Int) -> [SuggestionCandidate] {
-    suggestionService.suggest(word: word, limit: limit)
+  func confidentSuggestion(for word: String) -> String? {
+    suggestionService.uniqueFoldedMatch(for: word)
   }
 }
 
 extension SpellDecisionEngine {
   static let shared = SpellDecisionEngine(lexicon: AppSpellLexicon())
 
-  /// `evaluate` với cấu hình đọc từ Defaults tại thời điểm gọi.
-  func evaluate(rawInput: String, transformed: String, needsRecovery: Bool) -> SpellDecision {
-    evaluate(
+  /// `evaluate` với cấu hình đọc từ Defaults tại thời điểm gọi; kiểu gõ của phím thô
+  /// truyền tường minh (như `CommitPolicy.evaluate`), không theo kiểu gõ đã lưu.
+  func evaluate(
+    rawInput: String, transformed: String, needsRecovery: Bool, method: TypingMethods = .Telex
+  ) -> SpellDecision {
+    var config = SpellDecisionConfig.currentFromDefaults
+    config.typingMethod = method
+    return evaluate(
       rawInput: rawInput,
       transformed: transformed,
       needsRecovery: needsRecovery,
-      config: .currentFromDefaults
+      config: config
     )
   }
 }
