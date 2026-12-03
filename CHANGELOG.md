@@ -2,10 +2,9 @@
 
 > **Lưu ý về Bản quyền và Đóng góp (Credits & Attribution)**: Kể từ phiên bản v1.3.9 đến v1.5.0, vkey đã học tập, cải tiến và tích hợp các ý tưởng thiết kế, giải pháp kỹ thuật xuất sắc từ các dự án mã nguồn mở **[Caffee](https://github.com/khanhicetea/Caffee)** của tác giả KhanhIceTea, **[XKey](https://github.com/xmannv/xkey)** của tác giả Xuan Manh Nguyen (@xmannv), **[GoNhanh.org](https://github.com/khaphanspace/gonhanh.org)** của tác giả Khaphan, và tích hợp bộ cơ sở dữ liệu từ điển 7.184 âm tiết tiếng Việt chuẩn từ dự án mã nguồn mở **[common-vietnamese-syllables](https://github.com/vietnameselanguage/syllable)** của tác giả Luông Hiếu Thi (@hieuthi). Từ **v1.5.0** ("Bilingual Reborn") còn tích hợp thêm nguồn dữ liệu Anh ↔ Việt từ **[English Wiktionary](https://en.wiktionary.org/)** qua [Wiktextract / Kaikki.org](https://kaikki.org) (CC BY-SA 4.0) và **[wordfreq](https://github.com/rspeer/wordfreq)** của Robyn Speer. Từ **v1.6.1** bổ sung **[undertheseanlp/dictionary](https://github.com/undertheseanlp/dictionary)** của tác giả Vũ Anh (GPL-3.0) — tổng hợp từ Hồ Ngọc Đức + tudientv + Wiktionary VN. Xem [`LICENSE-DATA.md`](LICENSE-DATA.md) để biết chi tiết license dữ liệu.
 
-## [Chưa phát hành]
+## [6.0] - 2026-12-03 — "Gõ nhanh và Phím tắt"
 
-> Đợt 6.0 (chưa phát hành). GĐ1–2 (gói `VKeyCore`, sửa lỗi) không đổi chữ trên màn hình;
-> GĐ3 thêm 4 tính năng dưới đây, **đều tắt mặc định** (trừ lệnh Phím tắt — chỉ chạy khi bạn gọi).
+Các tuỳ chọn gõ mới và lệnh qua `vkey://` tắt mặc định. Các lệnh trong ứng dụng Phím tắt chạy khi bạn gọi.
 
 ### ✨ Tính năng mới
 
@@ -39,7 +38,7 @@
 
 - Lõi gõ thành gói Swift `Packages/VKeyCore` (chỉ Foundation); `InputProcessor` chỉ điều phối;
   test không còn phát phím vào máy thật. Tuỳ chọn engine đọc qua cache (không đọc lại cài đặt
-  ở mỗi phím): gõ cả từ nhanh hơn 5.3 khoảng 14–16 % trong benchmark. **600 test** (1 bỏ qua: bộ đo); ảnh chụp vàng không đổi.
+  ở mỗi phím): gõ cả từ nhanh hơn 5.3 khoảng 14–16 % trong benchmark. **599 test đạt**, 1 bỏ qua. Bộ mẫu gõ khớp v5.3.
 
 ## [5.3] - 2026-12-03 — "Tự sửa an toàn"
 

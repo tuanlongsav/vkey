@@ -8,9 +8,9 @@ Bộ gõ tiếng Việt native cho macOS — app menu bar nhỏ gọn, Telex & V
 ![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)
 ![Data: CC BY-SA 4.0](https://img.shields.io/badge/Data-CC%20BY--SA%204.0-orange.svg)
 
-**Phiên bản hiện tại: [5.3](CHANGELOG.md)** — app & DMG đều Developer ID signed + notarized · 541 test pass · [Tải bản mới nhất](../../releases/latest)
+**Phiên bản hiện tại: [6.0](CHANGELOG.md)** — app và DMG đã ký Developer ID và được Apple xác thực (notarized) · 599 test đạt, 1 bỏ qua · [Tải bản mới nhất](../../releases/latest)
 
-## Chưa phát hành (6.0)
+## Mới ở v6.0
 
 - **Gõ tắt kiểu UniKey cho Telex** (tắt mặc định) — `cc→ch`, `kk→kh`, `nn→ng`…; đầu từ `f→ph`, `j→gi`, `w→qu`; cuối từ `g→ng`, `h→nh`, `k→ch`.
 - **Chạm ⌃ hoặc ⌥ giữa từ để giữ nguyên từ** (tắt mặc định) — xuống từ không kiểm chính tả, tự sửa, bung macro.
@@ -164,18 +164,18 @@ Lịch sử đầy đủ các phiên bản trước: [CHANGELOG.md](CHANGELOG.md
 ## Hình ảnh
 
 <p align="center">
-  <img src="images/menubar-menu.png?v=50000" width="200" alt="Menu bar">
+  <img src="images/menubar-menu.png?v=60000" width="200" alt="Menu bar">
   <img src="images/hud-toggle-vi.png?v=50000" width="300" alt="HUD VI/EN">
   <img src="images/hud-notice.png?v=50000" width="300" alt="HUD Từ lạ">
 </p>
 
 <p align="center">
-  <img src="images/general-settings.png?v=50000" width="200" alt="Tab Chung">
-  <img src="images/general-settings-light.png?v=50000" width="200" alt="Tab Chung (sáng)">
+  <img src="images/general-settings.png?v=60000" width="200" alt="Tab Chung">
+  <img src="images/general-settings-light.png?v=60000" width="200" alt="Tab Chung (sáng)">
   <img src="images/smart-switch-settings.png?v=50000" width="200" alt="Tab Smart Switch">
-  <img src="images/macro-settings.png?v=50000" width="200" alt="Tab Macro">
-  <img src="images/spellcheck-settings.png?v=50000" width="200" alt="Tab Chính tả">
-  <img src="images/statistics-settings.png?v=50000" width="200" alt="Tab Thống kê">
+  <img src="images/macro-settings.png?v=60000" width="200" alt="Tab Macro">
+  <img src="images/spellcheck-settings.png?v=60000" width="200" alt="Tab Chính tả">
+  <img src="images/statistics-settings.png?v=60000" width="200" alt="Tab Thống kê">
   <img src="images/theme-settings.png?v=50000" width="200" alt="Tab Giao diện">
 </p>
 
@@ -183,16 +183,16 @@ Lịch sử đầy đủ các phiên bản trước: [CHANGELOG.md](CHANGELOG.md
 
 | Nhóm | Điểm nổi bật |
 |------|----------------|
-| **Gõ** | Telex & VNI · kiểu đặt dấu mới/cũ (`oà` ↔ `òa`) · **đặt dấu ở vị trí bất kỳ** (mặc định, cả mũ sau phụ âm cuối: `benhe` → bênh) · cho phép âm tiết ngoài từ điển · tự động sửa lỗi gõ nhầm · viết hoa đầu câu · phụ âm vay mượn z/w/j/f · Unicode UTF-8 · keypad VNI & Caps Lock chuẩn macOS |
+| **Gõ** | Telex & VNI · gõ tắt kiểu UniKey cho Telex · kiểu đặt dấu mới/cũ (`oà` ↔ `òa`) · **đặt dấu ở vị trí bất kỳ** (mặc định, cả mũ sau phụ âm cuối: `benhe` → bênh) · cho phép âm tiết ngoài từ điển · tự động sửa lỗi gõ nhầm · viết hoa đầu câu · phụ âm vay mượn z/w/j/f · Unicode UTF-8 · keypad VNI & Caps Lock chuẩn macOS |
 | **Song ngữ** | Space Restore · Esc hoàn tác về phím thô · gõ tiếng Anh ổn định trong mode VN · nhớ VI/EN theo từng app |
 | **Smart Switch** | 3 trạng thái mỗi app: 🇻🇳 Tiếng Việt · 🇺🇸 Tiếng Anh · ⛔ Không sử dụng vkey · đề xuất từ Thống kê (bạn duyệt, vkey không tự ghi) · thêm nhanh từ danh sách app đang chạy · đổi V/E bằng phím tắt được giữ tới khi đổi app · chọn cách gửi phím theo từng app (Nhanh / Có nhịp nghỉ / Từng phím) |
 | **Chính tả** | Kiểm tra chính tả lúc kết từ, **chính sách khôi phục** chọn được (vd Cân bằng) · **Từ lạ**: chữ có dấu không phải âm tiết thật → trả phím thô / chặn khi gõ / tự sửa / chỉ báo HUD · **tự sửa gõ thừa / lặp phím** (`khoongg` → "không") theo ngữ cảnh 1–2 từ trước, **⌫ ngay sau để hoàn tác** (chữ đã hoàn tác không bị sửa lại) · từ điển tham chiếu Anh–Việt · từ điển cá nhân (giữ tiếng Việt / khôi phục tiếng Anh) · cập nhật từ điển từ GitHub |
-| **Từ điển** | Nhúng sẵn **7 184 âm tiết tiếng Việt**; sau khi nhận gói cập nhật từ GitHub (app tự tải im lặng lúc khởi động, tối đa 1 lần/24h): **8 928 âm tiết + 9 826 từ tiếng Anh + 3 039 cặp Anh–Việt** · từ điển tự sửa nhúng: tần suất 8 934 âm tiết + 57 888 từ ghép 2–3 âm tiết |
+| **Từ điển** | Nhúng sẵn **7 184 âm tiết tiếng Việt**; sau khi nhận gói cập nhật từ GitHub (app tự tải im lặng lúc khởi động, tối đa 1 lần/24h): **8 928 âm tiết + 9 826 từ tiếng Anh + 3 029 cặp Anh–Việt** · từ điển tự sửa nhúng: tần suất 8 934 âm tiết + 57 888 từ ghép 2–3 âm tiết |
 | **Macro** | Viết tắt → cụm dài, nhập/xuất JSON và `.txt` UniKey/OpenKey · gợi ý macro từ cụm hay gõ |
 | **Thống kê** | Top từ/cụm tuần · **cụm từ có nghĩa bạn hay dùng** (nhiều tuần, đánh dấu từ ghép — giúp tự sửa chọn đúng từ) · **nhật ký tự sửa** tuần này · top cụm ngoài tiếng Việt · top app dùng nhiều · các tuần đã đóng · sao lưu/khôi phục JSON · quản lý & xóa cụm |
 | **Giao diện** | Menu bar panel · Cài đặt sidebar 6 tab · 3 theme: **Mặc định** / **Liquid Glass** / **Neural AI** · màu nhấn · phông chữ · độ bo góc · mật độ dòng · Sáng / Tối / Hệ thống |
 | **HUD** | Capsule VI/EN giữa màn hình, chỉnh được độ đậm |
-| **Tiện ích** | Tự động cập nhật im lặng qua Sparkle, dialog tiếng Việt · tự khởi động cùng hệ thống · tự tắt khi đổi sang bộ gõ khác · VietQR donate |
+| **Tiện ích** | Lệnh trong Phím tắt của macOS và qua `vkey://` · tự động cập nhật im lặng qua Sparkle, dialog tiếng Việt · tự khởi động cùng hệ thống · tự tắt khi đổi sang bộ gõ khác · VietQR donate |
 | **Tương thích** | Chrome omnibox (axDirect) · Electron/Office/terminal · QWERTZ/AZERTY/Dvorak · bypass ô password (secure input), báo tên app nền đang giữ secure input · gõ được qua Screen Sharing · tự đứng ngoài trong app điều khiển máy từ xa (Screen Sharing, AnyDesk, RustDesk, TeamViewer, Windows App…) |
 
 Dữ liệu thống kê & từ điển cá nhân **chỉ lưu cục bộ** — không telemetry.
