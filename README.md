@@ -8,7 +8,13 @@ Bộ gõ tiếng Việt native cho macOS — app menu bar nhỏ gọn, Telex & V
 ![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)
 ![Data: CC BY-SA 4.0](https://img.shields.io/badge/Data-CC%20BY--SA%204.0-orange.svg)
 
-**Phiên bản hiện tại: [6.0](CHANGELOG.md)** — app và DMG đã ký Developer ID và được Apple xác thực (notarized) · 599 test đạt, 1 bỏ qua · [Tải bản mới nhất](../../releases/latest)
+**Phiên bản hiện tại: [6.1](CHANGELOG.md)** — app và DMG đã ký Developer ID và được Apple xác thực (notarized) · 604 test đạt, 1 bỏ qua · [Tải bản mới nhất](../../releases/latest)
+
+## Mới ở v6.1
+
+- **Giữ từ ổn định hơn** — vkey huỷ thao tác chạm phím còn dở khi ngừng nhận phím hoặc tắt tính năng.
+- **Nhập macro rõ ràng hơn** — giữ nguyên dòng đầu có `*** version=` trong cụm dài và báo số mục mới, trùng hoặc lỗi. Hãy xuất lại tệp VIQR ở dạng UTF-8 trước khi nhập.
+- **Đường gõ Telex và VNI gọn hơn** — giảm xử lý lặp. Bộ mẫu gõ vẫn khớp v6.0.
 
 ## Mới ở v6.0
 
@@ -170,8 +176,8 @@ Lịch sử đầy đủ các phiên bản trước: [CHANGELOG.md](CHANGELOG.md
 </p>
 
 <p align="center">
-  <img src="images/general-settings.png?v=60000" width="200" alt="Tab Chung">
-  <img src="images/general-settings-light.png?v=60000" width="200" alt="Tab Chung (sáng)">
+  <img src="images/general-settings.png?v=60100" width="200" alt="Tab Chung">
+  <img src="images/general-settings-light.png?v=60100" width="200" alt="Tab Chung (sáng)">
   <img src="images/smart-switch-settings.png?v=50000" width="200" alt="Tab Smart Switch">
   <img src="images/macro-settings.png?v=60000" width="200" alt="Tab Macro">
   <img src="images/spellcheck-settings.png?v=60000" width="200" alt="Tab Chính tả">

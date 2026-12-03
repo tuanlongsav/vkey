@@ -2,12 +2,13 @@
 
 > **Lưu ý về Bản quyền và Đóng góp (Credits & Attribution)**: Kể từ phiên bản v1.3.9 đến v1.5.0, vkey đã học tập, cải tiến và tích hợp các ý tưởng thiết kế, giải pháp kỹ thuật xuất sắc từ các dự án mã nguồn mở **[Caffee](https://github.com/khanhicetea/Caffee)** của tác giả KhanhIceTea, **[XKey](https://github.com/xmannv/xkey)** của tác giả Xuan Manh Nguyen (@xmannv), **[GoNhanh.org](https://github.com/khaphanspace/gonhanh.org)** của tác giả Khaphan, và tích hợp bộ cơ sở dữ liệu từ điển 7.184 âm tiết tiếng Việt chuẩn từ dự án mã nguồn mở **[common-vietnamese-syllables](https://github.com/vietnameselanguage/syllable)** của tác giả Luông Hiếu Thi (@hieuthi). Từ **v1.5.0** ("Bilingual Reborn") còn tích hợp thêm nguồn dữ liệu Anh ↔ Việt từ **[English Wiktionary](https://en.wiktionary.org/)** qua [Wiktextract / Kaikki.org](https://kaikki.org) (CC BY-SA 4.0) và **[wordfreq](https://github.com/rspeer/wordfreq)** của Robyn Speer. Từ **v1.6.1** bổ sung **[undertheseanlp/dictionary](https://github.com/undertheseanlp/dictionary)** của tác giả Vũ Anh (GPL-3.0) — tổng hợp từ Hồ Ngọc Đức + tudientv + Wiktionary VN. Xem [`LICENSE-DATA.md`](LICENSE-DATA.md) để biết chi tiết license dữ liệu.
 
-## [Chưa phát hành] — 6.1
+## [6.1] - 2026-12-03 — "Giữ từ và nhập macro"
 
 - Huỷ thao tác chạm giữ từ còn dở khi tắt tính năng, khi bộ gõ ngừng nhận phím hoặc khi chuyển sang Secure Input hay điều khiển máy từ xa.
 - Nhập macro giữ đúng dòng đầu nếu cụm dài chứa `*** version=`. Kết quả nhập cho biết số mục mới, mục trùng và mục lỗi. Với tệp VIQR, xuất lại ở dạng UTF-8 trước khi nhập.
 - Cài đặt giải thích điều kiện dùng `w→qu`. README hướng dẫn thêm tác vụ vkey vào Phím tắt và dùng liên kết `vkey://`.
 - Giảm xử lý lặp trong lúc gõ Telex/VNI. Bộ mẫu gõ khớp v6.0.
+- Trình soạn Phím tắt trên máy thử chưa tìm thấy tác vụ vkey. Có thể dùng tác vụ **Mở URL** với liên kết `vkey://` sau khi bật tuỳ chọn tương ứng trong Cài đặt.
 
 ## [6.0] - 2026-12-03 — "Gõ nhanh và Phím tắt"
 
