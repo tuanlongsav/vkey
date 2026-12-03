@@ -6,6 +6,29 @@
     <description>Most recent changes for vkey.</description>
     <language>vi</language>
     <item>
+      <title>Version 6.1 — Giữ từ và nhập macro</title>
+      <sparkle:version>60100</sparkle:version>
+      <sparkle:shortVersionString>6.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <pubDate>Thu, 03 Dec 2026 19:02:30 +0700</pubDate>
+      <enclosure
+        url="https://github.com/tuanlongsav/vkey/releases/download/v6.1/vkey-6.1.dmg"
+        sparkle:edSignature="p9+LQujaO+JPJAYn5aiPO1aESzjVsy5MG0bouZnneVSpluPOwb/WjsWu38WXgK1Vsom9DvnrrEZKcixy6/iuCg=="
+        length="6904901"
+        type="application/octet-stream"
+      />
+      <description><![CDATA[
+        <h2>v6.1 — Giữ từ và nhập macro</h2>
+        <ul>
+          <li>Huỷ thao tác chạm giữ từ còn dở khi tắt tính năng hoặc khi vkey ngừng nhận phím.</li>
+          <li>Nhập macro phân biệt mục mới, mục trùng và lỗi. Giữ đúng dòng đầu có <code>*** version=</code> trong cụm dài.</li>
+          <li>Giảm xử lý lặp khi gõ Telex/VNI. Cài đặt giải thích điều kiện dùng <code>w→qu</code>.</li>
+        </ul>
+        <p>Trên máy thử, trình soạn Phím tắt chưa hiện tác vụ vkey. Có thể dùng tác vụ Mở URL với <code>vkey://</code> sau khi bật tuỳ chọn tương ứng.</p>
+        <p>604 test đạt, 1 bỏ qua. Đã thử cập nhật Sparkle từ v6.0.</p>
+      ]]></description>
+    </item>
+    <item>
       <title>Version 6.0 — Gõ nhanh và Phím tắt</title>
       <sparkle:version>60000</sparkle:version>
       <sparkle:shortVersionString>6.0</sparkle:shortVersionString>
