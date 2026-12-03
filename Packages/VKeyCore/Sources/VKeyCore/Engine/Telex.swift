@@ -42,6 +42,15 @@ public class Telex: TypingMethod {
     state: TiengVietState,
     options: EngineOptions
   ) -> (state: TiengVietState, appliedMark: Bool) {
+    var state = state
+    // Gõ tắt kiểu UniKey (tắt mặc định) — trước mọi nhánh khác: "f"/"j" đứng đầu có thể đang
+    // nằm ở `conLai` (công tắc z/w/j/f tắt) và `tryCommonPushPrefix` sẽ đẩy thô ngay.
+    switch QuickTelex.apply(char: char, state: state, options: options) {
+    case .replace(let replaced): return (replaced, true)
+    case .rewrite(let rewritten): state = rewritten
+    case nil: break
+    }
+
     if let common = tryCommonPushPrefix(
       char: char, state: state, dTriggerChars: Self.dTriggerChars, options: options
     ) {

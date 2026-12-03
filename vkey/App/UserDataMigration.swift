@@ -63,6 +63,10 @@ enum UserDataMigration {
       typoCorrectionExceptions: Defaults[.typoCorrectionExceptions],
       meaningfulUsage: (includeStatistics && Defaults[.statisticsEnabled])
         ? UsageStatistics.shared.meaningfulUsageForExport() : nil,
+      quickInitialDoubles: Defaults[.quickInitialDoubles],
+      quickConsonants: Defaults[.quickConsonants],
+      keepWordModifier: Defaults[.keepWordModifier],
+      urlSchemeEnabled: Defaults[.urlSchemeEnabled],
       statistics: (includeStatistics && Defaults[.statisticsEnabled])
         ? UsageStatistics.shared.allWeekBucketsForExport() : nil
     )
@@ -232,6 +236,12 @@ enum UserDataMigration {
     applyScalar(.nonLatinIMEAutoDisable, export.nonLatinIMEAutoDisable,
                 label: "Tự tắt khi dùng IME không Latin")
     applyScalar(.freeMarkModeEnabled, export.freeMarkModeEnabled, label: "Đặt dấu tự do")
+    applyScalar(.quickInitialDoubles, export.quickInitialDoubles, label: "Gõ tắt phụ âm đầu")
+    applyScalar(.quickConsonants, export.quickConsonants, label: "Phụ âm đầu, cuối nhanh")
+    if let mask = export.keepWordModifier, KeepWordModifier.isValid(mask) {
+      applyScalar(.keepWordModifier, mask, label: "Chạm để giữ nguyên từ")
+    }
+    applyScalar(.urlSchemeEnabled, export.urlSchemeEnabled, label: "Cho phép lệnh vkey://")
     applyScalar(.statisticsEnabled, export.statisticsEnabled, label: "Bật thống kê")
     applyScalar(.autoBackupOnUpgrade, export.autoBackupOnUpgrade, label: "Tự sao lưu khi cập nhật")
     applyScalar(.autoUpdateEnabled, export.autoUpdateEnabled,

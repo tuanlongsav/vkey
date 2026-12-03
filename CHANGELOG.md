@@ -2,6 +2,45 @@
 
 > **Lưu ý về Bản quyền và Đóng góp (Credits & Attribution)**: Kể từ phiên bản v1.3.9 đến v1.5.0, vkey đã học tập, cải tiến và tích hợp các ý tưởng thiết kế, giải pháp kỹ thuật xuất sắc từ các dự án mã nguồn mở **[Caffee](https://github.com/khanhicetea/Caffee)** của tác giả KhanhIceTea, **[XKey](https://github.com/xmannv/xkey)** của tác giả Xuan Manh Nguyen (@xmannv), **[GoNhanh.org](https://github.com/khaphanspace/gonhanh.org)** của tác giả Khaphan, và tích hợp bộ cơ sở dữ liệu từ điển 7.184 âm tiết tiếng Việt chuẩn từ dự án mã nguồn mở **[common-vietnamese-syllables](https://github.com/vietnameselanguage/syllable)** của tác giả Luông Hiếu Thi (@hieuthi). Từ **v1.5.0** ("Bilingual Reborn") còn tích hợp thêm nguồn dữ liệu Anh ↔ Việt từ **[English Wiktionary](https://en.wiktionary.org/)** qua [Wiktextract / Kaikki.org](https://kaikki.org) (CC BY-SA 4.0) và **[wordfreq](https://github.com/rspeer/wordfreq)** của Robyn Speer. Từ **v1.6.1** bổ sung **[undertheseanlp/dictionary](https://github.com/undertheseanlp/dictionary)** của tác giả Vũ Anh (GPL-3.0) — tổng hợp từ Hồ Ngọc Đức + tudientv + Wiktionary VN. Xem [`LICENSE-DATA.md`](LICENSE-DATA.md) để biết chi tiết license dữ liệu.
 
+## [Chưa phát hành]
+
+> Đợt 6.0 (chưa phát hành). GĐ1–2 (gói `VKeyCore`, sửa lỗi) không đổi chữ trên màn hình;
+> GĐ3 thêm 4 tính năng dưới đây, **đều tắt mặc định** (trừ lệnh Phím tắt — chỉ chạy khi bạn gọi).
+
+### ✨ Tính năng mới
+
+- **Gõ tắt kiểu UniKey (Telex)** — tab Chung › Khi gõ, hai công tắc:
+  - "Gõ tắt phụ âm đầu": `cc→ch gg→gi kk→kh nn→ng qq→qu pp→ph tt→th` ở đầu từ (`ccaf` → "chà",
+    `kkoong` → "không");
+  - "Phụ âm đầu, cuối nhanh": đầu từ `f→ph j→gi w→qu` khi nguyên âm theo sau (`fai` → "phai",
+    `jf` → "gì", `woocs` → "quốc"), sau nguyên âm `g→ng h→nh k→ch` (`cagf` → "càng", `tihf` → "tình",
+    `caks` → "cách").
+  Khôi phục tiếng Anh / trả phím thô vẫn ra đúng phím đã gõ (`file` → "file"); tắt "Phụ âm z, w, j, f"
+  thì `w` vẫn là ư (không đổi thành qu). Không áp cho VNI.
+- **Chạm để giữ nguyên từ** — chọn ⌃ hoặc ⌥ (tab Chung › Khi gõ): chạm rồi thả phím đó giữa từ,
+  khi xuống từ vkey không kiểm chính tả, không áp "Từ lạ", không tự sửa, không bung macro. Esc vẫn
+  là trả phím thô. Không đụng phím tắt ⇧⌥ và tổ hợp có phím chữ (⌃A, ⌥E…); trùng phím tắt chuyển
+  Việt/Anh thì nhường phím tắt.
+- **Macro dạng UniKey / OpenKey (.txt)** — tab Macro: "Nhập" nhận cả JSON của vkey lẫn tệp `.txt`
+  `tắt:đầy đủ` (UTF-8 / UTF-16 có BOM, dòng `;` là chú thích, tách ở dấu `:` đầu tiên, gộp bỏ qua
+  trùng như nhập JSON); "Xuất UniKey" ghi tệp mà cả UniKey lẫn OpenKey đọc được.
+- **Phím tắt (Shortcuts) + `vkey://`** — lệnh "Đổi gõ tiếng Việt / tiếng Anh", "Đặt kiểu gõ"
+  (Telex/VNI), "Mở Cài đặt vkey" trong ứng dụng Phím tắt. Link `vkey://toggle`, `vkey://telex`,
+  `vkey://vni`, `vkey://settings` cần bật "Cho phép lệnh vkey://" (tab Chung › Hệ thống) vì trang
+  web nào cũng mở được link. Không có lệnh đọc dữ liệu.
+
+### 🐞 Sửa lỗi (GĐ2)
+
+- VNI: từ có phím trùng luật Telex (`trroi72` → "trời") không còn bị thống kê tính là từ tiếng Anh.
+- Xuống từ hỏng không còn quét gợi ý cả từ điển (48 → 0,02 ms).
+- Raycast, Alfred, JetBrains, Android Studio gửi phím kiểu thường (không ghi đè cả ô qua Trợ năng).
+
+### 🧰 Nội bộ (GĐ1)
+
+- Lõi gõ thành gói Swift `Packages/VKeyCore` (chỉ Foundation); `InputProcessor` chỉ điều phối;
+  test không còn phát phím vào máy thật. Tuỳ chọn engine đọc qua cache (không đọc lại cài đặt
+  ở mỗi phím): gõ cả từ nhanh hơn 5.3 khoảng 14–16 % trong benchmark. **600 test** (1 bỏ qua: bộ đo); ảnh chụp vàng không đổi.
+
 ## [5.3] - 2026-12-03 — "Tự sửa an toàn"
 
 ### ✨ Tự sửa an toàn hơn, học cụm từ có nghĩa

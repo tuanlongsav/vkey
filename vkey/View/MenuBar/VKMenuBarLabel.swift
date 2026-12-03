@@ -26,7 +26,19 @@ struct VKMenuBarLabel: View {
   static let secureInputWarningSymbol = "exclamationmark.triangle"
   static let remoteDesktopSymbol = "display"
 
+  @Environment(\.openSettings) private var openSettings
+
   var body: some View {
+    icon
+      .onReceive(NotificationCenter.default.publisher(for: .vkeyOpenSettingsRequested)) { _ in
+        NSApp.setActivationPolicy(.regular)
+        openSettings()
+        NSApp.activate(ignoringOtherApps: true)
+      }
+  }
+
+  @ViewBuilder
+  private var icon: some View {
     if !appDelegate.isTrusted {
       Image(systemName: "gear.badge.questionmark")
         .symbolRenderingMode(.hierarchical)

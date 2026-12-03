@@ -108,6 +108,13 @@ class InputProcessor {
     wordBuffer.newWord(storePrevious: storePrevious)
   }
 
+  /// 6.0: chạm-thả phím bổ trợ "giữ nguyên từ" (EventHook gọi trên luồng event tap).
+  /// Chỉ có tác dụng giữa từ: từ rỗng thì bỏ qua.
+  public func keepCurrentWordAsTyped() {
+    guard !wordBuffer.keys.isEmpty else { return }
+    wordBuffer.keepsAsTyped = true
+  }
+
   /// Kế hoạch phát cho MỘT lần gửi. Đo lại mỗi lần gọi, trừ khi `nfdEmitPlan`
   /// đã kích hoạt (F1 — chốt NFD sau lần gửi đầu có `backspaceCount > 0`).
   func emitPlan() -> EmitPlan {

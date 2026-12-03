@@ -10,6 +10,13 @@ Bộ gõ tiếng Việt native cho macOS — app menu bar nhỏ gọn, Telex & V
 
 **Phiên bản hiện tại: [5.3](CHANGELOG.md)** — app & DMG đều Developer ID signed + notarized · 541 test pass · [Tải bản mới nhất](../../releases/latest)
 
+## Chưa phát hành (6.0)
+
+- **Gõ tắt kiểu UniKey cho Telex** (tắt mặc định) — `cc→ch`, `kk→kh`, `nn→ng`…; đầu từ `f→ph`, `j→gi`, `w→qu`; cuối từ `g→ng`, `h→nh`, `k→ch`.
+- **Chạm ⌃ hoặc ⌥ giữa từ để giữ nguyên từ** (tắt mặc định) — xuống từ không kiểm chính tả, tự sửa, bung macro.
+- **Macro dạng UniKey / OpenKey (.txt)** — nhập và xuất được.
+- **Phím tắt (Shortcuts) + `vkey://`** — đổi Việt/Anh, đặt Telex/VNI, mở Cài đặt; link `vkey://` cần bật riêng.
+
 ## Mới ở v5.3
 
 - **⌫ ngay sau khi tự sửa = hoàn tác** — trả lại đúng chữ đã gõ; chữ đó vào danh sách "Chữ không tự sửa" (tab Chính tả) nên không bị sửa lại. Tab Thống kê có nhật ký "Đã tự sửa tuần này" với nút "Không sửa nữa".
@@ -181,7 +188,7 @@ Lịch sử đầy đủ các phiên bản trước: [CHANGELOG.md](CHANGELOG.md
 | **Smart Switch** | 3 trạng thái mỗi app: 🇻🇳 Tiếng Việt · 🇺🇸 Tiếng Anh · ⛔ Không sử dụng vkey · đề xuất từ Thống kê (bạn duyệt, vkey không tự ghi) · thêm nhanh từ danh sách app đang chạy · đổi V/E bằng phím tắt được giữ tới khi đổi app · chọn cách gửi phím theo từng app (Nhanh / Có nhịp nghỉ / Từng phím) |
 | **Chính tả** | Kiểm tra chính tả lúc kết từ, **chính sách khôi phục** chọn được (vd Cân bằng) · **Từ lạ**: chữ có dấu không phải âm tiết thật → trả phím thô / chặn khi gõ / tự sửa / chỉ báo HUD · **tự sửa gõ thừa / lặp phím** (`khoongg` → "không") theo ngữ cảnh 1–2 từ trước, **⌫ ngay sau để hoàn tác** (chữ đã hoàn tác không bị sửa lại) · từ điển tham chiếu Anh–Việt · từ điển cá nhân (giữ tiếng Việt / khôi phục tiếng Anh) · cập nhật từ điển từ GitHub |
 | **Từ điển** | Nhúng sẵn **7 184 âm tiết tiếng Việt**; sau khi nhận gói cập nhật từ GitHub (app tự tải im lặng lúc khởi động, tối đa 1 lần/24h): **8 928 âm tiết + 9 826 từ tiếng Anh + 3 039 cặp Anh–Việt** · từ điển tự sửa nhúng: tần suất 8 934 âm tiết + 57 888 từ ghép 2–3 âm tiết |
-| **Macro** | Viết tắt → cụm dài, nhập/xuất JSON · gợi ý macro từ cụm hay gõ |
+| **Macro** | Viết tắt → cụm dài, nhập/xuất JSON và `.txt` UniKey/OpenKey · gợi ý macro từ cụm hay gõ |
 | **Thống kê** | Top từ/cụm tuần · **cụm từ có nghĩa bạn hay dùng** (nhiều tuần, đánh dấu từ ghép — giúp tự sửa chọn đúng từ) · **nhật ký tự sửa** tuần này · top cụm ngoài tiếng Việt · top app dùng nhiều · các tuần đã đóng · sao lưu/khôi phục JSON · quản lý & xóa cụm |
 | **Giao diện** | Menu bar panel · Cài đặt sidebar 6 tab · 3 theme: **Mặc định** / **Liquid Glass** / **Neural AI** · màu nhấn · phông chữ · độ bo góc · mật độ dòng · Sáng / Tối / Hệ thống |
 | **HUD** | Capsule VI/EN giữa màn hình, chỉnh được độ đậm |
@@ -238,9 +245,9 @@ Click cờ 🇻🇳/🇺🇸 trên menu bar.
 
 | Tab | Nội dung chính |
 |-----|----------------|
-| **Chung** | Bộ gõ (gõ tiếng Việt, Telex/VNI, kiểu đặt dấu `hoà · thuỷ` / `hòa · thủy`) · Khi gõ (viết hoa đầu câu, phụ âm z w j f, Cho phép âm tiết ngoài từ điển) · Chuyển tiếng Việt / tiếng Anh (phím tắt ⇧⌥, thông báo khi chuyển + độ đậm, tạm dừng khi dùng bộ gõ khác) · Hệ thống (mở cùng macOS, tự động cập nhật) |
+| **Chung** | Bộ gõ (gõ tiếng Việt, Telex/VNI, kiểu đặt dấu `hoà · thuỷ` / `hòa · thủy`) · Khi gõ (viết hoa đầu câu, phụ âm z w j f, Cho phép âm tiết ngoài từ điển, chạm ⌃/⌥ để giữ nguyên từ; Telex: gõ tắt phụ âm đầu, phụ âm đầu/cuối nhanh) · Chuyển tiếng Việt / tiếng Anh (phím tắt ⇧⌥, thông báo khi chuyển + độ đậm, tạm dừng khi dùng bộ gõ khác) · Hệ thống (mở cùng macOS, tự động cập nhật, cho phép lệnh `vkey://`) |
 | **Smart Switch** | Danh sách ứng dụng với 3 lựa chọn: 🇻🇳 Tiếng Việt · 🇺🇸 Tiếng Anh · Không sử dụng vkey · Tự học từ Thống kê (bảng đề xuất để duyệt; dòng do tự học ghi có nhãn riêng) · chọn nhanh từ ứng dụng đang chạy · Cách gửi phím theo ứng dụng |
-| **Macro** | Bật/tắt Macro · viết tắt → cụm dài · danh sách macro · nhập/xuất `vkey-macros.json` · gợi ý từ thường gõ |
+| **Macro** | Bật/tắt Macro · viết tắt → cụm dài · danh sách macro · nhập/xuất `vkey-macros.json` và `.txt` UniKey/OpenKey · gợi ý từ thường gõ |
 | **Chính tả** | Kiểm tra chính tả · Tự sửa (khi đang gõ `thfi` → thì; khi xuống từ `khoongg` → không, ⌫ để hoàn tác; danh sách chữ không tự sửa) · Từ lạ (4 thẻ: Trả phím thô / Chặn khi gõ / Tự sửa / Chỉ báo; mờ khi bật "Cho phép âm tiết ngoài từ điển") · Khôi phục tiếng Anh + cách xử lý từ hợp cả hai (Ưu tiên Việt / Cân bằng / Ưu tiên Anh) + từ điển tham chiếu Anh–Việt · từ điển cá nhân + đề xuất hàng tuần + tính đề xuất từ thống kê |
 | **Thống kê & Sao lưu** | Công tắc *Ghi nhận thống kê sử dụng* ở đầu tab. Thẻ *Thống kê*: ô số liệu tuần · từ tiếng Việt dùng nhiều · cụm từ có nghĩa bạn hay dùng (◆ = từ ghép) · từ / cụm ngoài tiếng Việt · đã tự sửa tuần này (nút "Không sửa nữa") · ứng dụng dùng nhiều · các tuần trước. Thẻ *Sao lưu & riêng tư*: sao lưu/khôi phục JSON (kèm tự động hỏi sao lưu khi cập nhật app) · quyền riêng tư & chẩn đoán |
 | **Giao diện** | Theme (Mặc định / Liquid Glass / Neural AI) · màu nhấn · phông chữ · độ bo góc · mật độ dòng menu · cường độ phát sáng (Neural AI) |
@@ -253,6 +260,7 @@ Nút **Sáng / Tối / Hệ thống** nằm trên thanh tiêu đề cửa sổ C
 |------|----------|
 | **Space** | Khôi phục từ tiếng Anh bị gõ nhầm (Space Restore); đã gõ đúp để huỷ dấu thì giữ nguyên chữ đang hiện |
 | **Esc** | Hoàn tác về phím thô, reset buffer |
+| **⌃ / ⌥ (chạm rồi thả)** | Nếu đã chọn trong tab Chung: giữ nguyên từ đang gõ khi xuống từ |
 | **ss/ff/rr/xx/jj** | Giữ phím đúp cho từ tiếng Anh (`staff`, `off`…) |
 
 ## FAQ

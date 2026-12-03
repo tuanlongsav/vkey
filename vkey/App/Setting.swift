@@ -27,18 +27,36 @@ extension KeyboardShortcuts.Name {
 private let kDefaultModifierOnlyMask: Int =
   Int(NSEvent.ModifierFlags.shift.rawValue) | Int(NSEvent.ModifierFlags.option.rawValue)
 
+/// 6.0: giá trị hợp lệ của `Defaults[.keepWordModifier]` (chạm một phím ⌃ hoặc ⌥; 0 = tắt).
+enum KeepWordModifier {
+  static let off = 0
+  static let control = Int(NSEvent.ModifierFlags.control.rawValue)
+  static let option = Int(NSEvent.ModifierFlags.option.rawValue)
+
+  static func isValid(_ mask: Int) -> Bool { [off, control, option].contains(mask) }
+}
+
 extension TypingMethods: Defaults.Serializable {}
 extension UnknownSyllablePolicy: Defaults.Serializable {}
 extension RestorePolicy: Defaults.Serializable {}
 extension Macro: Defaults.Serializable {}
 
 extension EngineOptions {
-  static var currentFromDefaults: EngineOptions {
+  /// Dựng mỗi phím (`TypingEnvironment.current`) nên đọc qua cache, làm mới đồng bộ khi một
+  /// khoá nguồn đổi (KVO của `DefaultsDerivedCache`).
+  static var currentFromDefaults: EngineOptions { optionsCache.value }
+
+  private static let optionsCache = DefaultsDerivedCache<EngineOptions>(
+    .autoTypoCorrection, .newStyleTonePlacement, .freeMarkModeEnabled, .allowedZWJF,
+    .quickInitialDoubles, .quickConsonants
+  ) {
     EngineOptions(
       autoTypoCorrection: Defaults[.autoTypoCorrection],
       newStyleTonePlacement: Defaults[.newStyleTonePlacement],
       freeMarkModeEnabled: Defaults[.freeMarkModeEnabled],
-      allowedZWJF: Defaults[.allowedZWJF]
+      allowedZWJF: Defaults[.allowedZWJF],
+      quickInitialDoubles: Defaults[.quickInitialDoubles],
+      quickConsonants: Defaults[.quickConsonants]
     )
   }
 }
@@ -63,6 +81,9 @@ extension Defaults.Keys {
   /// "Cho phép âm tiết ngoài từ điển" (5.0; trước là "Đặt dấu tự do"). Vị trí phím dấu tự do là
   /// mặc định; công tắc này chỉ bỏ kiểm tra âm tiết và miễn chính sách "Từ lạ". Giữ tên khoá lưu cũ.
   static let freeMarkModeEnabled = Key<Bool>("free-mark-mode-enabled", default: false)
+  /// 6.0: gõ tắt kiểu UniKey (chỉ Telex, mặc định tắt) — xem `VKeyCore/Engine/QuickTelex.swift`.
+  static let quickInitialDoubles = Key<Bool>("quick-initial-doubles", default: false)
+  static let quickConsonants = Key<Bool>("quick-consonants", default: false)
   static let nonLatinIMEAutoDisable = Key<Bool>("non-latin-ime-auto-disable", default: true)
 
   // MARK: - Hotkeys & HUD
@@ -70,6 +91,9 @@ extension Defaults.Keys {
     "modifier-only-toggle-hotkey",
     default: kDefaultModifierOnlyMask
   )
+  /// 6.0: chạm-thả phím bổ trợ này giữa từ → từ đó bỏ qua kiểm tra chính tả / Từ lạ / tự sửa /
+  /// macro khi xuống từ. Mặt nạ `NSEvent.ModifierFlags` của ⌃ hoặc ⌥; 0 = tắt (mặc định).
+  static let keepWordModifier = Key<Int>("keep-word-modifier", default: 0)
   static let hudEnabled = Key<Bool>("hud-enabled", default: true)
   static let hudOpacityPercent = Key<Int>("hud-opacity-percent", default: 75)
 
@@ -124,6 +148,8 @@ extension Defaults.Keys {
   static let autoBackupOnUpgrade = Key<Bool>("auto-backup-on-upgrade", default: true)
   static let lastUpdateCheckDate = Key<Date?>("last-update-check-date", default: nil)
   static let autoUpdateEnabled = Key<Bool>("auto-update-enabled", default: true)
+  /// 6.0: cho phép lệnh `vkey://` (trang web / ứng dụng khác mở được link) — mặc định tắt.
+  static let urlSchemeEnabled = Key<Bool>("url-scheme-enabled", default: false)
   static let pendingUpdateSuccessHUDVersion = Key<String>(
     "pending-update-success-hud-version",
     default: ""

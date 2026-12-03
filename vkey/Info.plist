@@ -8,6 +8,17 @@
 	<array>
 		<string>vi</string>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>dev.longht.vkey</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>vkey</string>
+			</array>
+		</dict>
+	</array>
 	<key>SUFeedURL</key>
 	<string>https://raw.githubusercontent.com/tuanlongsav/vkey/main/appcast.xml</string>
 	<key>SUEnableAutomaticChecks</key>

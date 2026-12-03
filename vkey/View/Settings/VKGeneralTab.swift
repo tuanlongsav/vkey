@@ -19,6 +19,10 @@ struct VKGeneralTab: View {
   @Default(.autoUpdateEnabled) private var autoUpdate
   @Default(.freeMarkModeEnabled) private var freeMark
   @Default(.newStyleTonePlacement) private var newStyleTone
+  @Default(.quickInitialDoubles) private var quickInitialDoubles
+  @Default(.quickConsonants) private var quickConsonants
+  @Default(.keepWordModifier) private var keepWordModifier
+  @Default(.urlSchemeEnabled) private var urlSchemeEnabled
 
   private var methodBinding: Binding<TypingMethods> {
     Binding(get: { appState.typingMethod }, set: { appState.setTypingMethod(method: $0) })
@@ -66,6 +70,31 @@ struct VKGeneralTab: View {
             label: "Cho phép âm tiết ngoài từ điển",
             hint: "Giữ tên riêng, tiếng dân tộc. Dấu luôn gõ được ở vị trí bất kỳ.",
             isOn: $freeMark)
+          VKRow(
+            icon: "lock.fill", iconColor: VK.Color.ink200,
+            label: "Chạm để giữ nguyên từ",
+            hint: "Chạm rồi thả phím giữa từ: khi xuống từ không kiểm chính tả, tự sửa, bung macro."
+          ) {
+            VKSegmented(
+              selection: $keepWordModifier,
+              options: [
+                (KeepWordModifier.off, "Tắt"),
+                (KeepWordModifier.control, "⌃"),
+                (KeepWordModifier.option, "⌥"),
+              ])
+          }
+          if appState.typingMethod == .Telex {
+            VKToggleRow(
+              icon: "bolt.fill", iconColor: VK.Color.brand,
+              label: "Gõ tắt phụ âm đầu",
+              hint: "cc→ch, gg→gi, kk→kh, nn→ng, qq→qu, pp→ph, tt→th.",
+              isOn: $quickInitialDoubles)
+            VKToggleRow(
+              icon: "hare.fill", iconColor: VK.Color.success,
+              label: "Phụ âm đầu, cuối nhanh",
+              hint: "Đầu từ f→ph, j→gi, w→qu; sau nguyên âm g→ng, h→nh, k→ch.",
+              isOn: $quickConsonants)
+          }
         }
       }
 
@@ -122,6 +151,11 @@ struct VKGeneralTab: View {
           .onChange(of: autoUpdate) { _, _ in
             Updater.applyAutomaticUpdatePreference()
           }
+          VKToggleRow(
+            icon: "link", iconColor: VK.Color.info,
+            label: "Cho phép lệnh vkey://",
+            hint: "Link vkey://toggle, telex, vni, settings. Trang web cũng mở được link; Phím tắt (Shortcuts) luôn chạy.",
+            isOn: $urlSchemeEnabled)
         }
       }
     }

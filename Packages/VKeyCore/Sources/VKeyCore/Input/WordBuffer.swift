@@ -53,6 +53,11 @@ public struct WordBuffer {
   /// chính sách "Từ lạ" (tên riêng).
   public var firstLetterAutoCapitalized = false
 
+  /// 6.0: người gõ đã chạm-thả phím bổ trợ "giữ nguyên từ" giữa từ này — xuống từ không
+  /// kiểm tra chính tả, Từ lạ, tự sửa (`CommitPolicy.evaluate` trả `nil`), không chặn khi gõ.
+  /// Sống tới hết từ (kể cả ⌫ trong từ); xoá khi từ rỗng hoặc sang từ mới.
+  public var keepsAsTyped = false
+
   private static let impossible2LetterPrefixes: Set<String> = [
     "bl", "cl", "fl", "gl", "pl", "sl", "vl",
     "br", "cr", "dr", "fr", "gr", "pr", "wr",
@@ -76,7 +81,11 @@ public struct WordBuffer {
     guard !keys.isEmpty else { return false }
 
     // Rule 1: First letter cannot be f, j, z (or w for VNI) if allowed-zwjf is disabled
-    if !options.allowedZWJF, let firstChar = keys.first {
+    // Gõ tắt (Telex): phụ âm đầu nhanh f/j được engine đổi thành ph/gi khi nguyên âm tới.
+    let quickTelex = options.hasQuickTyping && !(engine is VNI)
+    if !options.allowedZWJF, let firstChar = keys.first,
+       !(quickTelex && QuickTelex.isQuickInitialCandidate(firstChar, options: options))
+    {
       let lowerFirst = firstChar.lowercased()
       if lowerFirst == "f" || lowerFirst == "j" || lowerFirst == "z" {
         return true
@@ -92,7 +101,8 @@ public struct WordBuffer {
       // v2.13: khi allowedZWJF TẮT (Telex), w là phím dấu (w→ư, tw→tư, wr→ử)
       let wIsTelexMarkKey = !options.allowedZWJF && !(engine is VNI)
       if Self.impossible2LetterPrefixes.contains(prefix2),
-        !(wIsTelexMarkKey && prefix2.contains("w"))
+        !(wIsTelexMarkKey && prefix2.contains("w")),
+        !(quickTelex && QuickTelex.isInitialDouble(prefix2, options: options))
       {
         return true
       }
@@ -102,6 +112,12 @@ public struct WordBuffer {
     if keys.count >= 3 {
       let prefix3 = String(keys.prefix(3)).lowercased()
       if Self.impossible3LetterPrefixes.contains(prefix3) {
+        return true
+      }
+      // Gõ tắt đúp gõ thêm lần ba (`ccc`): không phải phụ âm ghép, trả phím thô.
+      if quickTelex, prefix3.dropFirst().allSatisfy({ $0 == prefix3.first }),
+         QuickTelex.isInitialDouble(String(prefix3.prefix(2)), options: options)
+      {
         return true
       }
     }
@@ -131,6 +147,7 @@ public struct WordBuffer {
     transformed = ""
     nfdEmitPlan = nil
     firstLetterAutoCapitalized = false
+    keepsAsTyped = false
   }
 
   // MARK: - Pop (Backspace)
@@ -170,6 +187,7 @@ public struct WordBuffer {
 
     // Normal pop: restore previous word on empty buffer
     if keys.isEmpty {
+      keepsAsTyped = false
       if let prev = previousWordState {
         wordState = prev
         previousWordState = nil
@@ -186,6 +204,7 @@ public struct WordBuffer {
     // Replay-based pop: drop the last character of keys and replay from scratch
     let remainingKeys = Array(keys.dropLast())
     reconstructState(for: remainingKeys, engine: engine, env: env)
+    if keys.isEmpty { keepsAsTyped = false }
     return finishPop(usesNFC: usesNFC)
   }
 

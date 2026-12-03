@@ -116,7 +116,7 @@ extension InputProcessor {
 
   @discardableResult
   func expandMacroAndAdvance(endingChar: Character) -> Bool {
-    guard Defaults[.macroEnabled] else { return false }
+    guard Defaults[.macroEnabled], !wordBuffer.keepsAsTyped else { return false }
     let current = wordBuffer.transformed
     guard
       let target = MacroExpander.macroTarget(

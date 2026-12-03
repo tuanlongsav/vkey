@@ -5,6 +5,7 @@
 
 import Defaults
 import SwiftUI
+import UniformTypeIdentifiers
 import VKeyCore
 
 struct VKMacroTab: View {
@@ -75,6 +76,9 @@ struct VKMacroTab: View {
             macros.append(Macro(from: "", to: ""))
           }
           VKButton(title: "Xuất", icon: "square.and.arrow.up", variant: .secondary, size: .sm, action: exportMacros)
+          VKButton(
+            title: "Xuất UniKey", icon: "doc.plaintext", variant: .secondary, size: .sm,
+            action: exportMacrosText)
           VKButton(title: "Nhập", icon: "square.and.arrow.down", variant: .secondary, size: .sm, action: importMacros)
           Spacer()
           Text("\(macros.count) macro")
@@ -117,19 +121,44 @@ struct VKMacroTab: View {
     }
   }
 
+  /// Tệp `.txt` dạng UniKey / OpenKey (`tắt:đầy đủ`) — xem `MacroTextFormat`.
+  private func exportMacrosText() {
+    guard let url = FileExportService.chooseSaveURL(
+      defaultFileName: "vkey-macros.txt", allowedContentTypes: [.plainText])
+    else { return }
+    let result = MacroTextFormat.export(macros)
+    do {
+      try result.data.write(to: url, options: .atomic)
+      importStatus = "Đã xuất \(result.written) macro dạng UniKey/OpenKey"
+        + (result.skipped > 0 ? ", bỏ \(result.skipped) macro có dấu : hoặc xuống dòng." : ".")
+    } catch {
+      importStatus = "Lỗi xuất: \(error.localizedDescription)"
+    }
+  }
+
+  /// Nhập JSON của vkey hoặc `.txt` UniKey / OpenKey; cả hai gộp như nhau (bỏ qua trùng).
   private func importMacros() {
-    guard let result = FileExportService.importJSON([Macro].self) else { return }
-    switch result {
-    case .success(let imported):
-      var existing = Set(macros.map { $0.from.lowercased() })
-      var added = 0
-      for m in imported where !m.from.isEmpty && !existing.contains(m.from.lowercased()) {
-        macros.append(m)
-        existing.insert(m.from.lowercased())
-        added += 1
+    guard let url = FileExportService.chooseOpenURL(allowedContentTypes: [.json, .plainText])
+    else { return }
+    do {
+      let data = try Data(contentsOf: url)
+      let imported: [Macro]
+      var notes: [String] = []
+      if url.pathExtension.lowercased() == "json" {
+        imported = try JSONDecoder().decode([Macro].self, from: data)
+      } else {
+        let parsed = try MacroTextFormat.parse(data)
+        imported = parsed.macros
+        if parsed.skippedLines > 0 { notes.append("bỏ \(parsed.skippedLines) dòng không hợp lệ") }
+        if parsed.isLegacyVIQR { notes.append("tệp UniKey cũ mã VIQR, chữ có thể sai dấu") }
       }
-      importStatus = "Đã nhập \(added) macro mới (bỏ qua trùng)."
-    case .failure(let error):
+      let merged = MacroTextFormat.mergeSkippingDuplicates(existing: macros, imported: imported)
+      if merged.added > 0 { macros = merged.macros }
+      importStatus = "Đã nhập \(merged.added) macro mới (bỏ qua trùng)"
+        + (notes.isEmpty ? "." : "; " + notes.joined(separator: "; ") + ".")
+    } catch MacroTextFormat.ParseError.unreadableEncoding {
+      importStatus = "Lỗi nhập: tệp không phải UTF-8 hoặc UTF-16."
+    } catch {
       importStatus = "Lỗi nhập: \(error.localizedDescription)"
     }
   }

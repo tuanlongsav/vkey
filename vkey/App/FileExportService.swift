@@ -52,19 +52,6 @@ enum FileExportService {
     }
   }
 
-  /// Nhập đối tượng `Decodable` từ file JSON qua `NSOpenPanel`. Trả `nil` nếu huỷ.
-  @MainActor
-  static func importJSON<T: Decodable>(_ type: T.Type) -> Result<T, Error>? {
-    guard let url = chooseOpenURL(allowedContentTypes: [.json]) else { return nil }
-    do {
-      let data = try Data(contentsOf: url)
-      let decoded = try JSONDecoder().decode(T.self, from: data)
-      return .success(decoded)
-    } catch {
-      return .failure(error)
-    }
-  }
-
   /// Đọc chuỗi văn bản từ file, ưu tiên UTF-8 và fallback tự nhận diện encoding.
   static func readTextFile(at url: URL) -> String? {
     if let utf8 = try? String(contentsOf: url, encoding: .utf8) {

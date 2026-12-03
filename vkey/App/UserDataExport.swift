@@ -108,6 +108,11 @@ struct UserDataExport: Codable {
   var typoCorrectionExceptions: [String]?
   /// 5.3: từ / cụm có nghĩa hay dùng (chỉ khi xuất kèm thống kê).
   var meaningfulUsage: MeaningfulUsageModel?
+  /// 6.0: gõ tắt UniKey, chạm phím giữ nguyên từ, lệnh `vkey://`.
+  var quickInitialDoubles: Bool?
+  var quickConsonants: Bool?
+  var keepWordModifier: Int?
+  var urlSchemeEnabled: Bool?
 
   private var _statistics: StatisticsExportPayload?
   var statistics: [WeekBucketExport]? { _statistics?.buckets }
@@ -133,6 +138,7 @@ struct UserDataExport: Codable {
     case statisticsEnabled, autoBackupOnUpgrade
     case autoUpdateEnabled
     case typoCorrectionExceptions, meaningfulUsage
+    case quickInitialDoubles, quickConsonants, keepWordModifier, urlSchemeEnabled
     case _statistics = "statistics"
   }
 
@@ -179,6 +185,10 @@ struct UserDataExport: Codable {
     autoUpdateEnabled: Bool? = nil,
     typoCorrectionExceptions: [String]? = nil,
     meaningfulUsage: MeaningfulUsageModel? = nil,
+    quickInitialDoubles: Bool? = nil,
+    quickConsonants: Bool? = nil,
+    keepWordModifier: Int? = nil,
+    urlSchemeEnabled: Bool? = nil,
     statistics: [WeekBucketExport]? = nil
   ) {
     self._schemaVersion = schemaVersion
@@ -223,6 +233,10 @@ struct UserDataExport: Codable {
     self.autoUpdateEnabled = autoUpdateEnabled
     self.typoCorrectionExceptions = typoCorrectionExceptions
     self.meaningfulUsage = meaningfulUsage
+    self.quickInitialDoubles = quickInitialDoubles
+    self.quickConsonants = quickConsonants
+    self.keepWordModifier = keepWordModifier
+    self.urlSchemeEnabled = urlSchemeEnabled
     self._statistics = statistics.map { StatisticsExportPayload($0) }
   }
 }

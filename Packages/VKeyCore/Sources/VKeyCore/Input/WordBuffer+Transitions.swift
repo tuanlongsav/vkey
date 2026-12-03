@@ -74,7 +74,8 @@ extension WordBuffer {
     engine: TypingMethod,
     env: TypingEnvironment
   ) -> Bool {
-    guard env.unknownSyllablePolicy == .blockWhileTyping,
+    guard !keepsAsTyped,
+          env.unknownSyllablePolicy == .blockWhileTyping,
           !env.allowsOutOfDictionarySyllables,
           VietnameseText.hasDiacritic(transformed),
           !engine.shouldStopProcessing(keyStr: keyStr)

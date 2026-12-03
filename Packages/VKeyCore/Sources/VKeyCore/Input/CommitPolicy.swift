@@ -23,8 +23,9 @@ public enum CommitPolicy {
   /// Quyết định + hành động cho từ đang gõ nếu xuống từ lúc này.
   public typealias Evaluation = (decision: SpellDecision, action: CommitAction, needsRecovery: Bool)
 
-  /// Xét từ đang gõ trong `word` như thể xuống từ lúc này; `nil` khi không xét (rỗng, hoặc
-  /// màn hình đã là phím thô mà không có lỗi gõ lặp phím để sửa). Không có hiệu ứng phụ.
+  /// Xét từ đang gõ trong `word` như thể xuống từ lúc này; `nil` khi không xét (rỗng, người
+  /// gõ đã chạm phím "giữ nguyên từ" — `WordBuffer.keepsAsTyped`, hoặc màn hình đã là phím thô
+  /// mà không có lỗi gõ lặp phím để sửa). Không có hiệu ứng phụ.
   /// Bên gọi tự kiểm công tắc "Kiểm tra chính tả" trước. Cài đặt đọc lười qua closure:
   /// `config` chỉ khi cần quyết định, `exceptions` chỉ khi đúng hình dạng tự sửa, `lookup`
   /// chỉ khi thật sự xếp hạng ứng viên. Kiểu gõ trong cấu hình luôn lấy theo `method`
@@ -44,7 +45,8 @@ public enum CommitPolicy {
   ) -> Evaluation? {
     let rawInput = String(word.keys)
     let current = word.transformed
-    guard !rawInput.isEmpty, !current.isEmpty else {
+    // Người gõ đã chạm phím "giữ nguyên từ": không xét gì cả.
+    guard !rawInput.isEmpty, !current.isEmpty, !word.keepsAsTyped else {
       return nil
     }
     func config() -> SpellDecisionConfig {

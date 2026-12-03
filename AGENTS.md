@@ -76,6 +76,7 @@ Quick check: `swift build --package-path Packages/VKeyCore` builds the core alon
 - `TiengViet.swift` - Vietnamese syllable model: tone marks (DauThanh), diacritics (DauMu), immutable consonant Tries, vowels
 - `TiengVietParser/Transformer/Validator.swift` - parse a syllable, place marks, reject impossible ones (phonotactics)
 - `Telex.swift` / `VNI.swift` / `TypingMethod.swift` - Input methods following the `TypingMethod` protocol; `TypingMethods.makeEngine()`
+- `QuickTelex.swift` - UniKey-style shorthand for Telex (`cc→ch`…, `f→ph`…, final `g→ng`…), off by default; rewrites only `TiengVietState`, `WordBuffer.keys` stay raw
 
 *Input/* - Word state, diffing & commit decisions
 - `TypingEnvironment.swift` - Options + dictionary closures `WordBuffer` needs; built per event by `App/`
@@ -84,6 +85,7 @@ Quick check: `swift build --package-path Packages/VKeyCore` builds the core alon
 - `TextDiff.swift` - NFC grapheme & NFD scalar diffing + UTF-16 caret step-back
 - `AutoCapitalizer.swift` - Sentence-start auto-capitalization state machine
 - `MacroExpander.swift` - `Macro` + matching (exact + auto-capitalized variant) & case preservation
+- `MacroTextFormat.swift` - UniKey / OpenKey `.txt` macro files (parse, export, merge-skipping-duplicates), format notes cite their sources
 - `SpellDecisionEngine.swift` - Keep Vietnamese vs restore English decision logic over a `SpellLexicon`
 - `CommitPolicy.swift` - Word-ending evaluation: who may be auto-corrected (`isTypoCorrectionShape`), lazy typo ranking (`LazyBox.swift`), `SpellDecision` → `CommitAction`
 - `LeftContext.swift` / `TypoUndoTracker.swift` - Left-context words for autocorrect; ⌫-undo-after-autocorrect state
@@ -103,11 +105,12 @@ Quick check: `swift build --package-path Packages/VKeyCore` builds the core alon
 - `InputSettingsBridge.swift` - The one place `Defaults` / `LexiconManager` become pure core values (`TypingEnvironment.current`, `SpellDecisionConfig.currentFromDefaults`, `SpellDecisionEngine.shared`, `TypoCorrector.Lookup.current`)
 - `Setting.swift` / `SettingsModels.swift` / `ThemeModels.swift` / `DefaultsDerivedCache.swift` - Persistent settings (incl. `Defaults.Serializable` conformances of core types) & cached derived values
 - `UserDataMigration.swift` / `UserDataExport.swift` / `UpgradeBackupPrompt.swift` / `StartupMigrations.swift` - Backup/restore & idempotent startup migrations
+- `AppCommands.swift` / `AppIntents.swift` - Shortcuts intents + `vkey://` URL commands (URL gated by `url-scheme-enabled`, off by default); state-changing commands only
 - `Updater.swift` - Sparkle wrapper · `FileExportService.swift` - shared `NSSavePanel`/`NSOpenPanel` JSON/text helpers
 
 **Platform/** - macOS system interaction
 - `EventHook.swift` - Global CGEvent tap for keyboard interception (requires Accessibility permission)
-- `SecureInputMonitor.swift` / `RemoteInputPolicy.swift` / `ModifierHotkeyTracker.swift` - Secure Input scoping, Screen Sharing / remote-desktop stand-aside, and modifier-only hotkeys
+- `SecureInputMonitor.swift` / `RemoteInputPolicy.swift` / `ModifierHotkeyTracker.swift` - Secure Input scoping, Screen Sharing / remote-desktop stand-aside, and modifier-only hotkeys (⇧⌥ toggle + single ⌃/⌥ "keep word as typed" tap → `WordBuffer.keepsAsTyped`)
 - `EventSimulator.swift` / `AXDirectInjector.swift` - Synthetic CGEvent posting + Accessibility direct value replacement for Spotlight/omnibox
 - `AppCompatibilityRegistry.swift` - Single source of truth (callers use it directly, no forwarders) for per-app sending strategies, NFC/NFD classification, terminals, browsers, overlays, remote viewers, and `canonicalAppBundle`
 - `Focused.swift` / `AXHelpers.swift` / `FocusContextTracker.swift` - Accessibility API helpers, `FieldKind`, and coalesced focus tracking

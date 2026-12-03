@@ -37,6 +37,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject, UNUserNoti
 
     NSApp.setActivationPolicy(.accessory)
 
+    // 6.0: Shortcuts + `vkey://` (URL cần công tắc, xem `AppCommands.swift`).
+    AppCommandCenter.appState = appState
+    AppCommandCenter.installURLHandler()
+
     if let img = NSImage(named: "Cficon") {
       NSApplication.shared.applicationIconImage = img
     }

@@ -34,6 +34,8 @@ class EventHook {
   let secureInputMonitor = SecureInputMonitor()
   private var remoteInputPolicy = RemoteInputPolicy()
   private var modifierHotkeyTracker = ModifierHotkeyTracker()
+  /// 6.0: chạm-thả một phím bổ trợ (⌃ hoặc ⌥) giữa từ → giữ nguyên từ đang gõ.
+  private var keepWordTracker = ModifierHotkeyTracker()
 
   /// Kết quả `standsAsideForRemoteDesktop` gần nhất (đồng bộ trên main thread).
   private(set) var lastStandsAsideForRemoteDesktop = false
@@ -203,6 +205,19 @@ class EventHook {
     modifierHotkeyTracker.handle(type: type, currentMods: currentMods, modifierTarget: modifierTarget)
   }
 
+  /// Chạm-thả đúng phím `keepTarget` (không kèm phím nào khác) → `true`. Trùng phím tắt
+  /// chuyển Việt/Anh thì nhường phím tắt (không bao giờ bắn).
+  func handleKeepWordTap(
+    type: CGEventType,
+    currentMods: UInt64,
+    keepTarget: UInt64,
+    toggleTarget: UInt64
+  ) -> Bool {
+    let target = keepTarget == toggleTarget ? 0 : keepTarget
+    return keepWordTracker.handle(
+      type: type, currentMods: currentMods, modifierTarget: target, armsOnlyFromRest: true)
+  }
+
   func reconcileSecureInput(systemFlag: Bool, lockShown: Bool) -> Bool {
     secureInputMonitor.reconcile(systemFlag: systemFlag, lockShown: lockShown)
   }
@@ -297,6 +312,20 @@ private func handleTapEvent(
         appState.setEnabledByUser(!appState.enabled)
       }
     }
+  }
+
+  // ── Chạm phím bổ trợ: giữ nguyên từ đang gõ (6.0, mặc định tắt) ──────────────
+  // Luôn gọi (kể cả khi tắt) để tracker biết modifier đang giữ: bật công tắc giữa chừng
+  // khi đang giữ ⌃/⌥ không làm lần thả đó thành "chạm".
+  let keepMask = Defaults[.keepWordModifier]
+  let keepTarget = KeepWordModifier.isValid(keepMask) ? UInt64(keepMask) : 0
+  if eventHook.handleKeepWordTap(
+    type: type,
+    currentMods: event.flags.rawValue & ModifierHotkeyTracker.trackedModifierMask,
+    keepTarget: keepTarget, toggleTarget: toggleTarget),
+    eventHook.processing
+  {
+    input.keepCurrentWordAsTyped()
   }
 
   // ── Focus Tracking & Smart Switch ─────────────────────────────────────────
