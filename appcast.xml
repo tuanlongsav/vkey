@@ -6,6 +6,29 @@
     <description>Most recent changes for vkey.</description>
     <language>vi</language>
     <item>
+      <title>Version 6.2 — Trả từ Anh đúng</title>
+      <sparkle:version>60200</sparkle:version>
+      <sparkle:shortVersionString>6.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <pubDate>Fri, 04 Dec 2026 18:05:00 +0700</pubDate>
+      <enclosure
+        url="https://github.com/tuanlongsav/vkey/releases/download/v6.2/vkey-6.2.dmg"
+        sparkle:edSignature="sq32EeUr+JQZGuaFTxjKnVdcG/U86fVb/Ve6VWhXfgVxlaWliDwXmIYI6/2QnxiLQWjVmhlYfhKj96L61P2jCQ=="
+        length="6914069"
+        type="application/octet-stream"
+      />
+      <description><![CDATA[
+        <h2>v6.2 — Trả từ Anh đúng</h2>
+        <ul>
+          <li>Telex: từ tiếng Anh có chữ đúp trùng phím dấu (<code>traffic</code>, <code>necessary</code>, <code>address</code>) được trả lại đúng khi xuống từ.</li>
+          <li>Macro có khoá chứa phím dấu Telex (<code>omw</code>, <code>ddc</code>) bung được.</li>
+          <li>Nhớ chế độ Việt/Anh khi mở lại app. Thêm từ đang bôi đen vào từ điển cá nhân qua menu Dịch vụ.</li>
+          <li>Phím tắt chỉ-modifier không kích hoạt khi giữ phím lâu.</li>
+        </ul>
+        <p>620 test đạt, 1 bỏ qua.</p>
+      ]]></description>
+    </item>
+    <item>
       <title>Version 6.1 — Giữ từ và nhập macro</title>
       <sparkle:version>60100</sparkle:version>
       <sparkle:shortVersionString>6.1</sparkle:shortVersionString>
