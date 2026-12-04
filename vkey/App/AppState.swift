@@ -240,6 +240,7 @@ class AppState: ObservableObject {
     let app = inputProcessor.activeApp
     manualModeBundleId = app.isEmpty ? nil : app
     enabled = state
+    Defaults[.lastUserEnabled] = state
   }
 
   @objc func activeApplicationDidChange(notification: Notification) {

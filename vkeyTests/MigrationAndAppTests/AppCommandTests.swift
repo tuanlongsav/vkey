@@ -67,7 +67,11 @@ final class AppCommandTests: XCTestCase {
   @MainActor
   func testToggleIntentKeepsManualModeForFocusedApp() async throws {
     let previousState = AppCommandCenter.appState
-    defer { AppCommandCenter.appState = previousState }
+    let snapshot = DefaultsSnapshot(.lastUserEnabled)
+    defer {
+      AppCommandCenter.appState = previousState
+      snapshot.restore()
+    }
     let appState = AppState()
     AppCommandCenter.appState = appState
     appState.inputProcessor.changeActiveApp("com.apple.TextEdit")
@@ -77,6 +81,22 @@ final class AppCommandTests: XCTestCase {
 
     XCTAssertEqual(appState.enabled, !wasEnabled)
     XCTAssertEqual(appState.manualModeBundleId, "com.apple.TextEdit")
+  }
+
+  /// Việt/Anh người dùng tự chọn được nhớ qua lần mở app sau (`setupTrustedSession` đọc lại).
+  @MainActor
+  func testUserToggleIsRememberedForNextLaunch() {
+    let snapshot = DefaultsSnapshot(.lastUserEnabled)
+    defer { snapshot.restore() }
+    Defaults.reset(.lastUserEnabled)
+    XCTAssertTrue(Defaults[.lastUserEnabled], "lần đầu mở app: bật tiếng Việt")
+    let appState = AppState()
+    appState.setEnabledByUser(false)
+    XCTAssertFalse(Defaults[.lastUserEnabled])
+    appState.setEnabled(set: true)  // đổi theo app / Smart Switch: không ghi
+    XCTAssertFalse(Defaults[.lastUserEnabled])
+    appState.setEnabledByUser(true)
+    XCTAssertTrue(Defaults[.lastUserEnabled])
   }
 
   @MainActor

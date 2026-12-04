@@ -28,7 +28,7 @@ struct VKGeneralTab: View {
     Binding(get: { appState.typingMethod }, set: { appState.setTypingMethod(method: $0) })
   }
   private var enabledBinding: Binding<Bool> {
-    Binding(get: { appState.enabled }, set: { appState.setEnabled(set: $0) })
+    Binding(get: { appState.enabled }, set: { appState.setEnabledByUser($0) })
   }
 
   var body: some View {

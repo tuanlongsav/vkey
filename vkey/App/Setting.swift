@@ -74,6 +74,8 @@ extension Defaults.Keys {
   // MARK: - Core Typing Engine
   static let currentVersion = Key<String>("current-version", default: "0.1")
   static let typingMethod = Key<TypingMethods>("typing-method", default: .Telex)
+  /// Việt/Anh người dùng chọn lần cuối; mở lại app giữ nguyên (trước 6.2 luôn bật Việt).
+  static let lastUserEnabled = Key<Bool>("last-user-enabled", default: true)
   static let allowedZWJF = Key<Bool>("allowed-zwjf", default: true)
   static let newStyleTonePlacement = Key<Bool>("new-style-tone-placement", default: true)
   static let autoTypoCorrection = Key<Bool>("auto-typo-correction", default: true)

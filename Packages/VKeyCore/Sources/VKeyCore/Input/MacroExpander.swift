@@ -46,6 +46,27 @@ public enum MacroExpander {
     return matchCase(of: current, to: macro.to) + String(endingChar)
   }
 
+  /// Như `macroTarget(for:)`, rồi thử chuỗi phím thô nếu chữ trên màn hình không khớp: khoá
+  /// macro có phím dấu Telex (`omw` hiện "ơm", `ddc` hiện "đc") vẫn bung như UniKey/OpenKey.
+  /// Màn hình viết hoa chữ đầu (tự viết hoa đầu câu) thì phím thô cũng được coi là viết hoa.
+  public static func macroTarget(
+    for current: String,
+    rawKeys: String,
+    endingChar: Character,
+    macros: [Macro]
+  ) -> String? {
+    if let target = macroTarget(for: current, endingChar: endingChar, macros: macros) {
+      return target
+    }
+    guard rawKeys != current, !rawKeys.isEmpty,
+          rawKeys.allSatisfy({ $0.isASCII && $0.isLetter }) else { return nil }
+    var raw = rawKeys
+    if current.first?.isUppercase == true, let first = raw.first, first.isLowercase {
+      raw = first.uppercased() + raw.dropFirst()
+    }
+    return macroTarget(for: raw, endingChar: endingChar, macros: macros)
+  }
+
   /// Chuỗi mà auto-capitalize tạo ra từ một trigger: viết hoa ĐÚNG chữ cái đầu.
   public static func autoCapitalizedVariant(of trigger: String) -> String? {
     guard let first = trigger.first, first.isLowercase else { return nil }

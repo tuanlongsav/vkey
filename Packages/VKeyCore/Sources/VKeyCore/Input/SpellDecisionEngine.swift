@@ -244,6 +244,14 @@ public final class SpellDecisionEngine {
     // Consecutive doubled tone marks (ss/ff/rr/xx/jj) → keep raw (trừ khi bỏ phím lặp ra
     // một âm tiết thật chắc chắn: `vieetjj` → "việt").
     if telexRawRules, Telex.doubledToneSuffixes.contains(where: { rawToken.contains($0) }) {
+      // Từ tiếng Anh có sẵn phím đúp (`traffic`, `address`, `current`): màn hình còn "trafic",
+      // "ađress" — trả lại phím thô. Chữ trên màn hình tự là từ Anh/Việt (`off` → "of",
+      // `ass` → "as") thì người gõ dùng phím đúp để huỷ dấu: giữ.
+      if cfg.englishAutoRestoreEnabled, rawToken.isASCIIAlphabeticWord,
+         isKnownEnglish(rawInput, config: cfg),
+         !lexicon.isEnglishWord(transformed), !lexicon.isVietnameseWord(transformed) {
+        return .restoreRawEnglish(rawInput)
+      }
       if let fixed = typoDecision(rawInput: rawInput, transformed: transformed, config: cfg, context: typo) {
         return fixed
       }

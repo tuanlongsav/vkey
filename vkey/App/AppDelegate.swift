@@ -40,6 +40,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject, UNUserNoti
     // 6.0: Shortcuts + `vkey://` (URL cần công tắc, xem `AppCommands.swift`).
     AppCommandCenter.appState = appState
     AppCommandCenter.installURLHandler()
+    // 6.2: menu Dịch vụ › "vkey: Thêm vào từ điển cá nhân" (học XKey 1.2.25).
+    VKServicesProvider.install()
 
     if let img = NSImage(named: "Cficon") {
       NSApplication.shared.applicationIconImage = img
@@ -138,7 +140,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject, UNUserNoti
     isTrusted = true
     appState.storeTrustedAppVersion()
     appState.eventHook.setupEventTap(give: appState)
-    appState.setEnabled(set: true)
+    appState.setEnabled(set: Defaults[.lastUserEnabled])
     accessibilityWatchdog?.startRevocationWatchdog()
   }
 

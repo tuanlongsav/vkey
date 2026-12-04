@@ -2,6 +2,21 @@
 
 > **Lưu ý về Bản quyền và Đóng góp (Credits & Attribution)**: Kể từ phiên bản v1.3.9 đến v1.5.0, vkey đã học tập, cải tiến và tích hợp các ý tưởng thiết kế, giải pháp kỹ thuật xuất sắc từ các dự án mã nguồn mở **[Caffee](https://github.com/khanhicetea/Caffee)** của tác giả KhanhIceTea, **[XKey](https://github.com/xmannv/xkey)** của tác giả Xuan Manh Nguyen (@xmannv), **[GoNhanh.org](https://github.com/khaphanspace/gonhanh.org)** của tác giả Khaphan, và tích hợp bộ cơ sở dữ liệu từ điển 7.184 âm tiết tiếng Việt chuẩn từ dự án mã nguồn mở **[common-vietnamese-syllables](https://github.com/vietnameselanguage/syllable)** của tác giả Luông Hiếu Thi (@hieuthi). Từ **v1.5.0** ("Bilingual Reborn") còn tích hợp thêm nguồn dữ liệu Anh ↔ Việt từ **[English Wiktionary](https://en.wiktionary.org/)** qua [Wiktextract / Kaikki.org](https://kaikki.org) (CC BY-SA 4.0) và **[wordfreq](https://github.com/rspeer/wordfreq)** của Robyn Speer. Từ **v1.6.1** bổ sung **[undertheseanlp/dictionary](https://github.com/undertheseanlp/dictionary)** của tác giả Vũ Anh (GPL-3.0) — tổng hợp từ Hồ Ngọc Đức + tudientv + Wiktionary VN. Xem [`LICENSE-DATA.md`](LICENSE-DATA.md) để biết chi tiết license dữ liệu.
 
+## [Chưa phát hành]
+
+### 🐞 Sửa lỗi
+
+- Telex, bật kiểm chính tả: từ tiếng Anh có sẵn chữ đúp trùng phím dấu (`ss ff rr xx jj`) được trả lại đúng khi xuống từ. Trước đây 275 từ thông dụng bị giữ sai, ví dụ `traffic` → "trafic", `necessary` → "nêcsary", `address` → "ađress". Gõ đúp để huỷ dấu mà phần còn lại là từ thật (`ass` → "as") vẫn giữ.
+- Macro có khoá chứa phím dấu Telex (`omw` hiện "ơm", `ddc` hiện "đc") nay bung được, như UniKey/OpenKey. Khoá khớp đúng chữ trên màn hình vẫn được ưu tiên. Lưu ý: khoá macro trùng phím thô của một chữ Việt (ví dụ khoá `as`, gõ để ra "á") nay sẽ bung macro.
+- Phím tắt chỉ-modifier (⇧⌥ và chạm ⌃/⌥ giữ từ) không còn kích hoạt khi giữ phím lâu hơn 0,6 giây hoặc khi bấm chuột giữa trong lúc giữ.
+
+### ✨ Tính năng mới
+
+- Mở lại app giữ chế độ Việt/Anh bạn chọn lần cuối. Trước đây vkey luôn bật tiếng Việt khi khởi động.
+- Bôi đen chữ ở bất kỳ ứng dụng nào, chọn chuột phải › Dịch vụ › **vkey: Thêm vào từ điển cá nhân** để thêm các từ đó vào danh sách Cho phép. Mỗi lần nhận 1–50 từ.
+
+Ý tưởng học từ [XKey](https://github.com/xmannv/xkey) (1.2.25–1.2.32) và [PHTV](https://github.com/PhamHungTien/PHTV) (3.7.x).
+
 ## [6.1] - 2026-12-03 — "Giữ từ và nhập macro"
 
 - Huỷ thao tác chạm giữ từ còn dở khi tắt tính năng, khi bộ gõ ngừng nhận phím hoặc khi chuyển sang Secure Input hay điều khiển máy từ xa.

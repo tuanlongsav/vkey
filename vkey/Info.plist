@@ -19,12 +19,33 @@
 			</array>
 		</dict>
 	</array>
-	<key>SUFeedURL</key>
-	<string>https://raw.githubusercontent.com/tuanlongsav/vkey/main/appcast.xml</string>
-	<key>SUEnableAutomaticChecks</key>
-	<true/>
+	<key>NSServices</key>
+	<array>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>vkey: Thêm vào từ điển cá nhân</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>addToPersonalDictionary</string>
+			<key>NSPortName</key>
+			<string>vkey</string>
+			<key>NSRequiredContext</key>
+			<dict/>
+			<key>NSSendTypes</key>
+			<array>
+				<string>public.utf8-plain-text</string>
+				<string>NSStringPboardType</string>
+			</array>
+		</dict>
+	</array>
 	<key>SUAutomaticallyUpdate</key>
 	<true/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://raw.githubusercontent.com/tuanlongsav/vkey/main/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>uEXoR2b6zqiULJU1aeR/GSWSl7FLItFbFNRaNyYKqzM=</string>
 </dict>

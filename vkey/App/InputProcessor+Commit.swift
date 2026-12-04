@@ -121,6 +121,7 @@ extension InputProcessor {
     guard
       let target = MacroExpander.macroTarget(
         for: current,
+        rawKeys: String(wordBuffer.keys),
         endingChar: endingChar,
         macros: MacroExpander.cachedMacros
       )

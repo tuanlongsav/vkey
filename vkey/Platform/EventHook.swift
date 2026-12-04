@@ -135,6 +135,7 @@ class EventHook {
     let eventMask =
       (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.flagsChanged.rawValue)
       | (1 << CGEventType.leftMouseDown.rawValue) | (1 << CGEventType.rightMouseDown.rawValue)
+      | (1 << CGEventType.otherMouseDown.rawValue)  // chỉ để huỷ phím tắt chỉ-modifier
 
     guard
       let eventTap = CGEvent.tapCreate(
@@ -211,9 +212,11 @@ class EventHook {
   func handleModifierOnlyHotkey(
     type: CGEventType,
     currentMods: UInt64,
-    modifierTarget: UInt64
+    modifierTarget: UInt64,
+    now: TimeInterval = ProcessInfo.processInfo.systemUptime
   ) -> Bool {
-    modifierHotkeyTracker.handle(type: type, currentMods: currentMods, modifierTarget: modifierTarget)
+    modifierHotkeyTracker.handle(
+      type: type, currentMods: currentMods, modifierTarget: modifierTarget, now: now)
   }
 
   /// Chạm-thả đúng phím `keepTarget` (không kèm phím nào khác) → `true`. Trùng phím tắt
@@ -222,11 +225,13 @@ class EventHook {
     type: CGEventType,
     currentMods: UInt64,
     keepTarget: UInt64,
-    toggleTarget: UInt64
+    toggleTarget: UInt64,
+    now: TimeInterval = ProcessInfo.processInfo.systemUptime
   ) -> Bool {
     let target = keepTarget == toggleTarget ? 0 : keepTarget
     return keepWordTracker.handle(
-      type: type, currentMods: currentMods, modifierTarget: target, armsOnlyFromRest: true)
+      type: type, currentMods: currentMods, modifierTarget: target, armsOnlyFromRest: true,
+      now: now)
   }
 
   func reconcileSecureInput(systemFlag: Bool, lockShown: Bool) -> Bool {
