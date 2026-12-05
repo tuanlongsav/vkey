@@ -1,0 +1,316 @@
+import Defaults
+import XCTest
+
+@testable import VKeyCore
+@testable import vkey
+
+/// Sửa ngược từ trước theo cụm: từ trước không có thật, từ vừa gõ làm rõ cụm → thay cả
+/// "trước␣nay"; ⌫ ngay sau trả lại cả hai từ như đã gõ.
+final class PhraseRetroCorrectionTests: SpellResetTestCase {
+  private var snapshot: DefaultsSnapshot?
+
+  override func setUp() {
+    super.setUp()
+    snapshot = DefaultsSnapshot(
+      .typoCorrectionExceptions, .autoTypoCorrection, .autoApplyHighConfidenceSuggestion,
+      .statisticsEnabled, .phraseRetroCorrection, .adjacentKeyCorrection, .macroEnabled,
+      .newStyleTonePlacement, .freeMarkModeEnabled, .allowedZWJF, .autoCapitalizeEnabled)
+    Defaults[.typoCorrectionExceptions] = []
+    Defaults.reset(.autoTypoCorrection)
+    Defaults.reset(.phraseRetroCorrection)
+    Defaults.reset(.adjacentKeyCorrection)
+    Defaults.reset(.newStyleTonePlacement)
+    Defaults.reset(.freeMarkModeEnabled)
+    Defaults.reset(.allowedZWJF)
+    Defaults[.autoCapitalizeEnabled] = false
+    Defaults[.statisticsEnabled] = false
+    Defaults[.macroEnabled] = false
+    _ = EventSimulator.drainRecordedOutputForTests()
+  }
+
+  override func tearDown() {
+    _ = EventSimulator.drainRecordedOutputForTests()
+    snapshot?.restore()
+    super.tearDown()
+  }
+
+  // MARK: - Harness
+
+  private static let spaceKey: UInt16 = 49
+  private static let deleteKey: UInt16 = 51
+
+  /// Gõ từng từ (phím thô) kết bằng Space thật, dựng lại "màn hình" từ các lần phát phím đã
+  /// ghi, theo đúng trục NFC/NFD của lần phát.
+  private final class Line {
+    let p: InputProcessor
+    private(set) var screen = ""  // NFD — so sánh qua `text`
+
+    init(_ method: TypingMethods = .Telex, nfc: Bool = false, app: String = "") {
+      p = InputProcessor(method: method)
+      p.activeApp = app
+      p.focusedFieldKind = nfc ? .nativePanel : .unknown
+      p.newWord()
+    }
+
+    var text: String { screen.precomposedStringWithCanonicalMapping }
+
+    @discardableResult
+    func press(_ code: UInt16) -> Bool {
+      let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: true)!
+      event.flags = []
+      let passed = p.handleEvent(event: event) != nil
+      apply(EventSimulator.drainRecordedOutputForTests())
+      return passed
+    }
+
+    func type(_ words: String) {
+      for word in words.split(separator: " ") {
+        for c in word { p.push(char: c) }
+        screen += p.transformed.decomposedStringWithCanonicalMapping
+        _ = EventSimulator.drainRecordedOutputForTests()
+        space()
+      }
+    }
+
+    /// Space thật; đi tiếp tới app thì thêm dấu cách vào màn hình.
+    func space() {
+      if press(PhraseRetroCorrectionTests.spaceKey) { screen += " " }
+    }
+
+    func backspace() {
+      if press(PhraseRetroCorrectionTests.deleteKey) {
+        // ⌫ đi tiếp tới app: xoá một ký tự thật.
+        var chars = Array(text)
+        if !chars.isEmpty { chars.removeLast() }
+        screen = String(chars).decomposedStringWithCanonicalMapping
+      }
+    }
+
+    private func apply(_ output: [EventSimulator.RecordedOutput]) {
+      for entry in output {
+        switch entry {
+        case .replacement(let bs, let s, _, let nfc):
+          if nfc {
+            var chars = Array(text)
+            chars.removeLast(min(bs, chars.count))
+            screen = (String(chars) + s).decomposedStringWithCanonicalMapping
+          } else {
+            var scalars = Array(screen.unicodeScalars)
+            scalars.removeLast(min(bs, scalars.count))
+            var view = String.UnicodeScalarView()
+            view.append(contentsOf: scalars)
+            screen = (String(view) + s).decomposedStringWithCanonicalMapping
+          }
+        case .backspace(let n):
+          var chars = Array(text)
+          chars.removeLast(min(n, chars.count))
+          screen = String(chars).decomposedStringWithCanonicalMapping
+        case .optionBackspace:
+          // ⌥⌫ xoá một từ (tới dấu cách trước).
+          var chars = Array(text)
+          while let last = chars.last, last != " " { chars.removeLast() }
+          screen = String(chars).decomposedStringWithCanonicalMapping
+        case .string(let s):
+          screen += s.decomposedStringWithCanonicalMapping
+        }
+      }
+    }
+  }
+
+  // MARK: - Sửa ngược
+
+  func testRetroCorrectsBrokenPreviousWordTelexNFD() {
+    let line = Line()
+    line.type("lmaf")
+    XCTAssertEqual(line.text, "lmaf ", "từ trước gõ hỏng: trả phím thô")
+    XCTAssertEqual(line.p.leftContext.previous?.rawKeys, "lmaf")
+    line.type("vieecj")
+    XCTAssertEqual(line.text, "làm việc ")
+    XCTAssertEqual(line.p.leftContext.words, ["làm", "việc"], "ngữ cảnh mang chữ đã sửa")
+    XCTAssertNil(line.p.leftContext.previous)
+  }
+
+  func testRetroCorrectsBrokenPreviousWordTelexNFC() {
+    let line = Line(nfc: true, app: "com.apple.TextEdit")
+    line.type("thnahf phoos")
+    XCTAssertEqual(line.text, "thành phố ")
+  }
+
+  func testRetroCorrectsBrokenPreviousWordVNI() {
+    let line = Line(.VNI)
+    line.type("lma2 vie65c")
+    XCTAssertEqual(line.text, "làm việc ")
+    let nfc = Line(.VNI, nfc: true)
+    nfc.type("thnah2 pho61")
+    XCTAssertEqual(nfc.text, "thành phố ")
+  }
+
+  func testRetroKeepsEarlierContext() {
+    let line = Line()
+    line.type("tooi lmaf vieecj")
+    XCTAssertEqual(line.text, "tôi làm việc ")
+    XCTAssertEqual(line.p.leftContext.words, ["tôi", "làm", "việc"])
+  }
+
+  func testRetroCombinesWithCorrectionOfCurrentWord() {
+    let line = Line()
+    line.type("thnahf phooos")
+    XCTAssertEqual(line.text, "thành phố ")
+    XCTAssertEqual(line.p.typoUndo.pending?.previous?.rawKeys, "thnahf")
+    XCTAssertEqual(line.p.typoUndo.pending?.currentCorrected, true)
+  }
+
+  // MARK: - ⌫ hoàn tác
+
+  func testBackspaceRightAfterRetroRestoresBothWords() {
+    let line = Line()
+    line.type("lmaf vieecj")
+    XCTAssertEqual(line.text, "làm việc ")
+    line.backspace()
+    XCTAssertEqual(line.text, "lmaf việc", "trả lại cả hai từ như đã gõ, bỏ dấu cách")
+    XCTAssertEqual(String(line.p.keys), "vieecj", "từ sau thành từ đang sửa")
+    XCTAssertTrue(line.p.typoUndo.suppressed)
+    XCTAssertEqual(Defaults[.typoCorrectionExceptions], ["lmaf"], "chỉ nhớ từ đã bị sửa")
+    XCTAssertNil(line.p.leftContext.previous, "ngữ cảnh đã cắt: Space không sửa ngược lại")
+    line.space()
+    XCTAssertEqual(line.text, "lmaf việc ")
+  }
+
+  func testBackspaceAfterRetroWithCorrectedCurrentRemembersBoth() {
+    let line = Line()
+    line.type("thnahf phooos")
+    line.backspace()
+    XCTAssertEqual(line.text, "thnahf " + telex("phooos").precomposedStringWithCanonicalMapping)
+    XCTAssertEqual(Set(Defaults[.typoCorrectionExceptions]), ["thnahf", "phooos"])
+    // Gõ lại đúng cặp đó: không sửa ngược nữa.
+    let again = Line()
+    again.type("thnahf phoos")
+    XCTAssertEqual(again.text, "thnahf phố ")
+  }
+
+  // MARK: - Không sửa ngược
+
+  func testNoRetroWhenSwitchOff() {
+    Defaults[.phraseRetroCorrection] = false
+    let line = Line()
+    line.type("lmaf vieecj")
+    XCTAssertEqual(line.text, "lmaf việc ")
+  }
+
+  func testNoRetroWhenAutoApplyOff() {
+    Defaults[.autoApplyHighConfidenceSuggestion] = false
+    let line = Line()
+    line.type("lmaf vieecj")
+    XCTAssertEqual(line.text, "lmaf việc ")
+  }
+
+  func testNoRetroInTerminalOrAXDirectApps() {
+    for app in ["com.apple.Terminal", "com.googlecode.iterm2", "com.apple.Spotlight"] {
+      let line = Line(app: app)
+      line.type("lmaf vieecj")
+      XCTAssertFalse(line.text.hasPrefix("làm"), app)
+    }
+  }
+
+  func testNoRetroAfterContextCut() {
+    // Click chuột / đổi app / phím di chuyển đều đi qua `newWord()`.
+    let line = Line()
+    line.type("lmaf")
+    line.p.newWord()
+    line.type("vieecj")
+    XCTAssertEqual(line.text, "lmaf việc ")
+
+    // Hai dấu cách liền.
+    let spaced = Line()
+    spaced.type("lmaf")
+    spaced.space()
+    spaced.type("vieecj")
+    XCTAssertFalse(spaced.text.hasPrefix("làm"))
+
+    // ⌫ lùi qua ranh giới từ.
+    let back = Line()
+    back.type("lmaf")
+    back.backspace()
+    XCTAssertNil(back.p.leftContext.previous)
+  }
+
+  func testNoRetroWhenAppChangedBetweenWords() {
+    let line = Line(app: "com.apple.TextEdit")
+    line.type("lmaf")
+    line.p.changeActiveApp("com.apple.Notes")
+    line.type("vieecj")
+    XCTAssertEqual(line.text, "lmaf việc ")
+  }
+
+  func testNoRetroForUserCapitalizedPreviousWord() {
+    let line = Line()
+    line.type("Lmaf vieecj")
+    XCTAssertEqual(line.text, "Lmaf việc ", "chữ hoa đầu do người gõ: có thể là tên riêng")
+  }
+
+  func testNoRetroWhenPreviousIsRealWord() {
+    let line = Line()
+    line.type("lam vieecj")
+    XCTAssertEqual(line.text, "lam việc ", "từ trước có thật: không bao giờ sửa ngược")
+  }
+
+  func testNoRetroWhenNextWordIsNotVietnamese() {
+    let line = Line()
+    line.type("lmaf github")
+    XCTAssertEqual(line.text, "lmaf github ")
+  }
+
+  func testNoRetroForPreviousWordInExceptions() {
+    Defaults[.typoCorrectionExceptions] = ["lmaf"]
+    let line = Line()
+    line.type("lmaf vieecj")
+    XCTAssertEqual(line.text, "lmaf việc ")
+  }
+
+  func testNoRetroWithoutPhraseEvidence() {
+    let line = Line()
+    line.type("bna ghees")
+    XCTAssertEqual(line.text, "bna ghế ", "không ứng viên nào chắc chắn cùng cụm với từ sau")
+  }
+
+  // MARK: - Công tắc phím kề
+
+  func testAdjacentKeySwitchDropsAdjacentKeyCandidates() {
+    var env = TypingEnvironment.current
+    env.unknownSyllablePolicy = .restoreRaw
+    var lookup = TypoCorrector.Lookup.current
+    let on = TypoCorrector.rank(
+      keys: "bna", method: .Telex, env: env, leftContext: [], lookup: lookup, extended: true)
+    XCTAssertTrue(on.candidates.contains { $0.edit == .adjacentKey })
+    lookup.adjacentKeyCorrection = false
+    let off = TypoCorrector.rank(
+      keys: "bna", method: .Telex, env: env, leftContext: [], lookup: lookup, extended: true)
+    XCTAssertFalse(off.candidates.contains { $0.edit == .adjacentKey })
+    XCTAssertTrue(off.candidates.contains { $0.edit == .insertMark || $0.edit == .dropKey })
+
+    Defaults[.adjacentKeyCorrection] = false
+    XCTAssertFalse(TypoCorrector.Lookup.current.adjacentKeyCorrection)
+  }
+
+  // MARK: - LeftContext
+
+  func testLeftContextKeepsBrokenWordForOneWord() {
+    var ctx = LeftContext()
+    let isSyllable: (String) -> Bool = { ["tôi", "làm", "việc"].contains($0) }
+    ctx.push("tôi", isSyllable: isSyllable)
+    let broken = LeftContext.PreviousWord(
+      rawKeys: "lmaf", shown: "lmaf", firstLetterAutoCapitalized: false, appBundleId: "x")
+    ctx.push(nil, brokenWord: broken, isSyllable: isSyllable)
+    XCTAssertEqual(ctx.words, [])
+    XCTAssertEqual(ctx.previous?.contextBefore, ["tôi"])
+    var replaced = ctx
+    replaced.replacePrevious(with: "Làm")
+    XCTAssertEqual(replaced.words, ["tôi", "làm"])
+    XCTAssertNil(replaced.previous)
+    ctx.push("việc", isSyllable: isSyllable)
+    XCTAssertNil(ctx.previous, "chỉ sống tới lần đẩy kế tiếp")
+    ctx.push(nil, brokenWord: broken, isSyllable: isSyllable)
+    ctx.removeAll()
+    XCTAssertNil(ctx.previous)
+  }
+}

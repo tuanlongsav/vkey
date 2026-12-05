@@ -132,6 +132,11 @@ extension Defaults.Keys {
     "auto-apply-high-confidence-suggestion",
     default: true
   )
+  /// Sửa ngược từ trước không có thật khi từ vừa gõ ghép thành cụm với một cách sửa của
+  /// nó (`hojc sinh` → "học sinh"). Cần "Tự sửa khi xuống từ".
+  static let phraseRetroCorrection = Key<Bool>("phrase-retro-correction", default: true)
+  /// Tự sửa thử thay một chữ bằng phím kề QWERTY (chỉ khi khớp cụm với từ trước).
+  static let adjacentKeyCorrection = Key<Bool>("adjacent-key-correction", default: true)
   static let useEnVnReference = Key<Bool>("use-en-vn-reference", default: true)
   static let personalDictionaryEnabled = Key<Bool>("personal-dictionary-enabled", default: true)
   static let userAllowWords = Key<[String]>("user-allow-words", default: [])

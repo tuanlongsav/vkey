@@ -66,10 +66,15 @@ public enum CommitPolicy {
     }
 
     if current == rawInput {
-      // Màn hình đã là phím thô; chỉ còn xét gõ lặp phím (`thhanhf` → "thành"). Không có
-      // phím lặp thì khỏi xếp hạng (mọi từ tiếng Anh / mã lạ đều qua đây).
-      guard typo != nil, KeySpaceCorrector.hasRepeatedKey(
-        Array(rawInput), markKeys: KeySpaceCorrector.markKeys(for: method))
+      // Màn hình đã là phím thô; chỉ còn xét sửa "an toàn": gõ lặp phím (`thhanhf` →
+      // "thành"), phụ âm đầu sai luật (`kais`), hoặc — khi có ngữ cảnh tiếng Việt bên trái —
+      // quên phím dấu / phím kề khớp cụm. Không có khả năng nào thì khỏi xếp hạng (mọi từ
+      // tiếng Anh / mã lạ đều qua đây).
+      let rawChars = Array(rawInput)
+      guard typo != nil,
+            KeySpaceCorrector.hasRepeatedKey(rawChars, markKeys: KeySpaceCorrector.markKeys(for: method))
+              || KeySpaceCorrector.initialSpellingVariant(of: rawChars) != nil
+              || !leftContext.isEmpty
       else { return nil }
       guard let decision = engine.unchangedRawTypoDecision(
         rawInput: rawInput, config: config(), typo: typo,
@@ -145,6 +150,11 @@ public enum CommitPolicy {
 
   /// Xếp hạng ứng viên sửa cho `rawInput` — tính lười, nhiều lần đọc chỉ tính một lần.
   /// `lookup` cũng chỉ được gọi khi thật sự xếp hạng.
+  ///
+  /// Hai tầng: tầng cơ bản (lặp / bỏ / đảo phím, phụ âm đầu) như cũ; khi chữ gõ ra không có
+  /// thật, có ngữ cảnh bên trái và tầng cơ bản chưa có lựa chọn chắc chắn khớp cụm, thử tầng
+  /// mở rộng (chèn phím dấu, phím kề). Kết quả tầng mở rộng chỉ được dùng khi nó chắc chắn —
+  /// và nếu tầng cơ bản đã chắc, chỉ khi tầng mở rộng chọn từ khác có khớp cụm.
   public static func typoRanking(
     rawInput: String,
     method: TypingMethods,
@@ -156,9 +166,73 @@ public enum CommitPolicy {
       // Gõ lại biến thể phím không được bị chặn giữa chừng bởi chính sách "Từ lạ".
       var replayEnv = env
       replayEnv.unknownSyllablePolicy = .restoreRaw
-      return TypoCorrector.rank(
-        keys: rawInput, method: method, env: replayEnv, leftContext: leftContext, lookup: lookup())
+      let table = lookup()
+      let basicVariants = KeySpaceCorrector.typedVariants(keys: rawInput, method: method, env: replayEnv)
+      let basic = TypoCorrector.rank(
+        keys: rawInput, method: method, env: replayEnv, leftContext: leftContext, lookup: table,
+        reusingBasic: basicVariants)
+      guard !basic.originalIsWord, !leftContext.isEmpty else { return basic }
+      // Tầng cơ bản đã chắc VÀ khớp cụm: không gì thay được.
+      if basic.isConfident, let best = basic.best, best.context >= .bigram { return basic }
+      let extended = TypoCorrector.rank(
+        keys: rawInput, method: method, env: replayEnv, leftContext: leftContext, lookup: table,
+        extended: true, reusingBasic: basicVariants)
+      guard basic.isConfident else { return extended.isConfident ? extended : basic }
+      // Tầng cơ bản chắc nhưng không có bằng chứng cụm (vd phụ âm đầu `gef` → "ghè"): chỉ đổi
+      // khi tầng mở rộng chắc chắn với một từ khác khớp cụm (`bạn` + `gef` → "bè").
+      if extended.isConfident, let e = extended.best, e.context >= .bigram, e.word != basic.best?.word {
+        return extended
+      }
+      return basic
     }
+  }
+
+  /// Sửa ngược theo cụm: từ trước (`previous`, đã xuống bằng Space, KHÔNG phải âm tiết có
+  /// thật) được thay bằng một cách sửa của nó khi cách sửa đó cùng cụm với `current` — chữ
+  /// cuối của từ đang xuống ngay sau nó. Trả chữ thay (đã khớp hoa/thường theo chữ trên màn
+  /// hình), `nil` khi không sửa.
+  ///
+  /// Chỉ sửa khi đủ mọi điều kiện: kiểm chính tả và tự sửa khi xuống từ đang bật; phím thô
+  /// của từ trước đúng hình dạng tự sửa, không nằm trong "Chữ không tự sửa", không phải từ
+  /// tiếng Anh, chữ đầu không do người gõ viết hoa (tên riêng); chữ gõ ra từ phím thô đó không
+  /// phải âm tiết thật; `current` là âm tiết của từ điển tự sửa; và xếp hạng với từ sau làm
+  /// ngữ cảnh phải (`TypoCorrector.rank(rightContext:)`) chắc chắn, ứng viên đầu cùng cụm với
+  /// từ sau. Điều kiện gửi (không `axDirect`, không terminal, cùng app, ngữ cảnh chưa bị cắt)
+  /// do bên gọi kiểm.
+  public static func retroCorrection(
+    previous: LeftContext.PreviousWord,
+    current: String,
+    method: TypingMethods,
+    env: TypingEnvironment,
+    config: SpellDecisionConfig,
+    exceptions: @autoclosure () -> Set<String>,
+    lookup: () -> TypoCorrector.Lookup,
+    isEnglishWord: (String) -> Bool
+  ) -> String? {
+    let raw = previous.rawKeys
+    guard config.spellCheckEnabled, config.autoTypoCorrection, config.autoApplyTypoCorrection,
+          allowsTypoCorrection(rawInput: raw, method: method, suppressed: false, exceptions: exceptions()),
+          !firstLetterUserCapitalized(
+            rawInput: raw, autoCapitalized: previous.firstLetterAutoCapitalized),
+          !isEnglishWord(raw.lowercased()), !isEnglishWord(previous.shown.lowercased())
+    else { return nil }
+    var replayEnv = env
+    replayEnv.unknownSyllablePolicy = .restoreRaw
+    let typed = KeySpaceCorrector.typed(Array(raw), method: method, env: replayEnv)
+    guard !env.isRealSyllable(typed.nfcDictionaryToken),
+          !env.isRealSyllable(previous.shown.nfcDictionaryToken)
+    else { return nil }
+    let table = lookup()
+    let next = current.nfcDictionaryToken
+    guard !next.isEmpty, table.frequency(next) > 0 else { return nil }
+    let ranked = TypoCorrector.rank(
+      keys: raw, method: method, env: replayEnv, leftContext: previous.contextBefore,
+      rightContext: next, lookup: table, extended: true)
+    guard !ranked.originalIsWord, ranked.isConfident, let best = ranked.best,
+          best.context >= .bigram, best.word != typed.nfcLowercased,
+          best.word != previous.shown.nfcLowercased
+    else { return nil }
+    return MacroExpander.matchCase(of: previous.shown, to: best.word)
   }
 
   /// Dữ liệu nhánh "Từ lạ" cho `SpellDecisionEngine.evaluate`, dùng chung bảng xếp hạng lười.
@@ -172,12 +246,15 @@ public enum CommitPolicy {
       isRealSyllable: env.isRealSyllable,
       firstLetterAutoCapitalized: firstLetterAutoCapitalized,
       suggestions: { Array(ranking.value().words.prefix(3)) },
-      // Chính sách "Tự sửa" của từ lạ: một ứng viên duy nhất (luật cũ), hoặc lỗi gõ lặp
-      // phím đã xếp hạng chắc chắn. Bỏ / đảo phím khác khi có nhiều ứng viên thì không đoán.
+      // Chính sách "Tự sửa" của từ lạ: một ứng viên duy nhất của tầng cơ bản (luật cũ), hoặc
+      // sửa an toàn (lặp phím, phụ âm đầu, phỏng đoán khớp cụm) đã xếp hạng chắc chắn. Bỏ /
+      // đảo phím khác khi có nhiều ứng viên thì không đoán.
       suggestionsAreConfident: {
         guard allowAutoCorrect else { return false }
         let r = ranking.value()
-        return r.candidates.count == 1 || (r.isConfident && r.best?.edit.isRepeatedKey == true)
+        guard let best = r.best else { return false }
+        return (r.candidates.count == 1 && !best.edit.requiresContext)
+          || (r.isConfident && best.isAutoApplicable)
       }
     )
   }

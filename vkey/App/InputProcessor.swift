@@ -40,9 +40,11 @@ class InputProcessor {
   /// 2.0 (A5): máy trạng thái tự viết hoa đầu câu.
   private var autoCapitalizer = AutoCapitalizer()
 
-  /// Tối đa 2 từ tiếng Việt vừa xuống bằng Space — ngữ cảnh cho tự sửa. Xoá ở mọi
-  /// `newWord()` không giữ ngữ cảnh và khi ⌫ lùi qua ranh giới từ.
-  private(set) var leftContext = LeftContext()
+  /// Tối đa 3 từ tiếng Việt vừa xuống bằng Space — ngữ cảnh cho tự sửa — và từ trước không
+  /// có thật còn sửa ngược được. Xoá ở mọi `newWord()` không giữ ngữ cảnh (click, phím di
+  /// chuyển, phím tắt, dấu câu, Secure Input bật — `EventHook`) và khi ⌫ lùi qua ranh giới từ.
+  /// Ghi ở `InputProcessor+Commit` (đẩy từ, sửa ngược) và `newWord` / ⌫.
+  var leftContext = LeftContext()
 
   /// ⌫ ngay sau tự sửa: lần thay đang chờ + cờ không sửa lại từ vừa hoàn tác.
   private(set) var typoUndo = TypoUndoTracker()
@@ -223,13 +225,8 @@ class InputProcessor {
         return nil
       }
 
-      if taskKey == .Space, applySpellDecisionAndAdvance(endingChar: " ", swallowEndingChar: true) {
-        return nil
-      }
       if taskKey == .Space {
-        let committed = wordBuffer.transformed
-        newWord(storePrevious: true, keepContext: true)
-        pushLeftContext(committed)
+        if commitWordOnSpace() { return nil }
       } else {
         newWord()
       }
@@ -315,24 +312,27 @@ class InputProcessor {
     ReplacementSender.send(replacement, activeApp: activeApp)
   }
 
-  func pushLeftContext(_ word: String?) {
-    leftContext.push(word) { AutocorrectDictionary.shared.containsSyllable($0) }
-  }
-
   /// Ghi lần tự sửa vừa gửi ở phím Space — ⌫ ngay phím kế tiếp sẽ hoàn tác.
   func armTypoUndo(_ undo: TypoUndoTracker.Undo) {
     typoUndo.arm(undo)
   }
 
-  /// ⌫ ngay sau khi tự sửa: thay chữ đã sửa (kèm dấu cách) bằng đúng chữ cũ, dựng lại từ
-  /// đang gõ từ phím thô và không tự sửa lại từ đó; nhớ chuỗi phím để lần sau khỏi sửa.
+  /// ⌫ ngay sau khi tự sửa: thay chữ đã sửa (kèm dấu cách) bằng đúng chữ cũ — sửa ngược thì
+  /// trả cả hai từ như đã gõ —, dựng lại từ đang gõ từ phím thô và không tự sửa lại từ đó;
+  /// nhớ chuỗi phím của từ đã bị sửa để lần sau khỏi sửa.
   private func performAutoCorrectUndo(_ undo: TypoUndoTracker.Undo) {
     sendTypedReplacement(emitPlan().replacement(from: undo.shownAfter, to: undo.shownBefore))
     newWord()
     for c in undo.rawKeys { push(char: c) }
     typoUndo.suppressed = true
-    TypoCorrectionExceptions.remember(undo.rawKeys)
-    UsageStatistics.shared.recordTypoUndo(raw: undo.rawKeys, corrected: undo.corrected)
+    if let previous = undo.previous {
+      TypoCorrectionExceptions.remember(previous.rawKeys)
+      UsageStatistics.shared.recordTypoUndo(raw: previous.rawKeys, corrected: previous.corrected)
+    }
+    if undo.currentCorrected {
+      TypoCorrectionExceptions.remember(undo.rawKeys)
+      UsageStatistics.shared.recordTypoUndo(raw: undo.rawKeys, corrected: undo.corrected)
+    }
   }
 
   /// Báo HUD từ lạ, giãn nhịp `unknownSyllableNoticeInterval`. Chỉ gọi callback (bên gắn

@@ -162,8 +162,9 @@ final class TypoCorrectorTests: SpellResetTestCase {
   func testContextKeepsLastTwoAndResetsAtBoundaries() {
     let p = InputProcessor(method: .Telex)
     p.newWord()
-    commitWords(["tooi", "ddi", "hocj"], p)
-    XCTAssertEqual(p.leftContext.words, ["đi", "học"])
+    // Giữ 3 từ cuối (đủ cho cụm 4 âm tiết).
+    commitWords(["ban", "tooi", "ddi", "hocj"], p)
+    XCTAssertEqual(p.leftContext.words, ["tôi", "đi", "học"])
 
     for c in "nhaf" { p.push(char: c) }
     pressKey(p, Self.periodKey)

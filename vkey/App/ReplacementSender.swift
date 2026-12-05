@@ -67,6 +67,14 @@ enum ReplacementSender {
     return appStrategy
   }
 
+  /// Được thay chữ lùi qua dấu cách vào từ đã xuống (sửa ngược theo cụm): chỉ khi gửi
+  /// bằng phím xoá + gõ lại thật. Không với `axDirect` (Spotlight, omnibox — giá trị ô có thể
+  /// đã bị app đổi / gợi ý chèn) và không ở terminal (dòng lệnh, lời nhắc có thể đã chạy).
+  static func allowsMultiWordRewrite(_ plan: EmitPlan, activeApp: String) -> Bool {
+    !sendsViaAXDirect(plan, activeApp: activeApp)
+      && !AppCompatibilityRegistry.isTerminalApp(activeApp)
+  }
+
   static func sendsViaAXDirect(_ plan: EmitPlan, activeApp: String) -> Bool {
     if case .axDirect = AppCompatibilityRegistry.getStrategy(for: activeApp) { return true }
     return plan.fieldIsBrowserChrome

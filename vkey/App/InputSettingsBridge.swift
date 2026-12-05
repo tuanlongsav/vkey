@@ -50,7 +50,10 @@ extension TypoCorrector.Lookup {
     return TypoCorrector.Lookup(
       frequency: { dictionary.frequency($0) },
       containsPhrase: { dictionary.containsPhrase($0) },
-      personal: UsageStatistics.shared.personalUsage()
+      personal: UsageStatistics.shared.personalUsage(),
+      phraseFrequency: { dictionary.phraseFrequency($0) },
+      isPhrasePrefix: { dictionary.isPhrasePrefix($0) },
+      adjacentKeyCorrection: Defaults[.adjacentKeyCorrection]
     )
   }
 }

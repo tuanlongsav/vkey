@@ -87,9 +87,10 @@ Quick check: `swift build --package-path Packages/VKeyCore` builds the core alon
 - `MacroExpander.swift` - `Macro` + matching (exact + auto-capitalized variant) & case preservation
 - `MacroTextFormat.swift` - UniKey / OpenKey `.txt` macro files (parse, export, merge-skipping-duplicates), format notes cite their sources
 - `SpellDecisionEngine.swift` - Keep Vietnamese vs restore English decision logic over a `SpellLexicon`
-- `CommitPolicy.swift` - Word-ending evaluation: who may be auto-corrected (`isTypoCorrectionShape`), lazy typo ranking (`LazyBox.swift`), `SpellDecision` → `CommitAction`
-- `LeftContext.swift` / `TypoUndoTracker.swift` - Left-context words for autocorrect; ⌫-undo-after-autocorrect state
-- `KeySpaceCorrector.swift` / `TypoCorrector.swift` - One-step key-space variants (drop repeated / any key, collapse runs, swap) re-typed through the real engine, ranked by edit type + `AutocorrectDictionary` frequency + 2–3 syllable compounds of the left context; `.correctTypo` only when confident
+- `CommitPolicy.swift` - Word-ending evaluation: who may be auto-corrected (`isTypoCorrectionShape`), lazy typo ranking (`LazyBox.swift`), `SpellDecision` → `CommitAction`; `retroCorrection` re-ranks a non-word previous word with the just-committed word as right context (`TypoCorrector.rank(rightContext:)`) and rewrites both only when confident and the pair forms a phrase
+- `LeftContext.swift` / `TypoUndoTracker.swift` - Left-context words for autocorrect (+ the previous word when it was *not* a real syllable, kept for one word as a retro-correction candidate); ⌫-undo-after-autocorrect state (a retro correction undoes both words)
+- `KeySpaceCorrector.swift` / `TypoCorrector.swift` - One-step key-space variants re-typed through the real engine: basic tier (drop repeated / any key, collapse runs, swap, `k/c g/gh ng/ngh` initial spelling) and, only for non-words after a Vietnamese left context, an extended tier (insert one mark key, QWERTY-adjacent key — `KeyLayout/QwertyNeighbors.swift`) that may auto-apply only when it completes a phrase. Ranked by edit type + syllable frequency + `PhraseSegmenter` gain; `.correctTypo` only when confident
+- `PhraseSegmenter.swift` - DP segmentation of the last ≤ 3 words + candidate into 2–4 syllable phrases (`autocorrect-phrases.txt`, Wikipedia frequency); a candidate scores its marginal gain, so it gets nothing for overlapping a phrase the previous words already closed. Phrase frequency only reorders two candidates that both complete a phrase
 - `VietnameseText.swift` / `StringDistance.swift` / `UnknownSyllablePolicy.swift` - Shared string helpers, Levenshtein, unknown-syllable policy
 
 *KeyLayout/* - `KeyboardUS.swift` (key code → character) · `Keys.swift` (`TaskKey`)
@@ -100,7 +101,7 @@ Quick check: `swift build --package-path Packages/VKeyCore` builds the core alon
 - `AppDelegate.swift` / `WindowCoordinator.swift` / `AccessibilityWatchdog.swift` - Lifecycle, window/activation-policy orchestration, trust polling & 2s revocation/tap-health/secure-input watchdog
 - `AppState.swift` - Observable state container with Combine publishers for enabled state, typing method, Smart Switch transitions, and per-app input mode memory
 - `InputProcessor.swift` (+`InputProcessor+Commit.swift`) - Keyboard event coordinator only: key routing, word lifecycle, wiring `WordBuffer`, `AutoCapitalizer`, `CommitPolicy`, `MacroExpander`, `EmitPlan`, `ReplacementSender`
-- `ReplacementSender.swift` - The **single emission point** of the typing path (`EventSimulator.sendReplacement` caller + ⌥⌫ raw-restore retype) and per-app sending strategy
+- `ReplacementSender.swift` - The **single emission point** of the typing path (`EventSimulator.sendReplacement` caller + ⌥⌫ raw-restore retype) and per-app sending strategy; `allowsMultiWordRewrite` gates retro correction (no `axDirect`, no terminals)
 - `TypoCorrectionExceptions.swift` - "Chữ không tự sửa" list (Defaults `typo-correction-exceptions`)
 - `InputSettingsBridge.swift` - The one place `Defaults` / `LexiconManager` become pure core values (`TypingEnvironment.current`, `SpellDecisionConfig.currentFromDefaults`, `SpellDecisionEngine.shared`, `TypoCorrector.Lookup.current`)
 - `Setting.swift` / `SettingsModels.swift` / `ThemeModels.swift` / `DefaultsDerivedCache.swift` - Persistent settings (incl. `Defaults.Serializable` conformances of core types) & cached derived values

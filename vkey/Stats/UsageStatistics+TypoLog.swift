@@ -22,6 +22,19 @@ extension UsageStatistics {
     "\(raw.lowercased())\t\(corrected.lowercased())"
   }
 
+  /// Sửa ngược từ trước theo cụm: một lần tự sửa (nhật ký + bộ đếm tuần), KHÔNG đếm thêm
+  /// từ — từ đó đã được đếm lúc nó xuống. ⌫ hoàn tác bớt lại qua `recordTypoUndo`.
+  func recordRetroCorrection(raw: String, corrected: String) {
+    guard Defaults[.statisticsEnabled], !raw.isEmpty else { return }
+    queue.async { [weak self] in
+      guard let self else { return }
+      self.rotateIfNeeded()
+      self.counters.typoCorrectionsApplied += 1
+      self.counters.typoCorrectionLog[Self.typoLogKey(raw: raw, corrected: corrected), default: 0] += 1
+      self.scheduleFlush()
+    }
+  }
+
   /// ⌫ hoàn tác ngay sau một lần tự sửa: bớt một lần trong nhật ký và bộ đếm tuần.
   func recordTypoUndo(raw: String, corrected: String) {
     guard Defaults[.statisticsEnabled] else { return }

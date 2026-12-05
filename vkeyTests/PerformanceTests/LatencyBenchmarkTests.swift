@@ -30,6 +30,30 @@ final class LatencyBenchmarkTests: SpellResetTestCase {
   // - 1000 ký tự liên tục             ≤ 50 ms (≈ < 0.05 ms / char)
   // - lexicon lookup (`isEnglishWord`) ≤ 0.02 ms / từ
 
+  /// Xếp hạng tự sửa lúc xuống từ — tầng cơ bản và tầng mở rộng (chèn phím dấu + phím kề,
+  /// trường hợp nặng nhất: từ hỏng sau ngữ cảnh 3 từ). Đo Debug 2026-12-04: cơ bản ~0,5 ms,
+  /// mở rộng ~1,8 ms / từ (bản phát hành nhanh hơn); ngưỡng 3 ms bắt hồi quy rõ rệt.
+  func test_benchmark_typoRanking_basicVsExtended() {
+    var env = TypingEnvironment.current
+    env.unknownSyllablePolicy = .restoreRaw
+    let lookup = TypoCorrector.Lookup.current
+    let context = ["một", "con", "người"]
+    func perWord(extended: Bool) -> Double {
+      let n = 200
+      let start = DispatchTime.now().uptimeNanoseconds
+      for _ in 0..<n {
+        _ = TypoCorrector.rank(
+          keys: "nguoif", method: .Telex, env: env, leftContext: context, lookup: lookup, extended: extended)
+      }
+      return Double(DispatchTime.now().uptimeNanoseconds - start) / Double(n) / 1e6
+    }
+    _ = perWord(extended: true)  // làm ấm
+    let basic = perWord(extended: false)
+    let extended = perWord(extended: true)
+    print(String(format: "[bench] typoRanking basic %.3f ms, extended %.3f ms / từ", basic, extended))
+    XCTAssertLessThan(extended, 3.0, "tầng mở rộng quá chậm (Debug)")
+  }
+
   func test_benchmark_telex_singleChar() {
     let processor = InputProcessor(method: .Telex)
     measure {

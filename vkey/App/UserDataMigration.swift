@@ -67,6 +67,8 @@ enum UserDataMigration {
       quickConsonants: Defaults[.quickConsonants],
       keepWordModifier: Defaults[.keepWordModifier],
       urlSchemeEnabled: Defaults[.urlSchemeEnabled],
+      phraseRetroCorrection: Defaults[.phraseRetroCorrection],
+      adjacentKeyCorrection: Defaults[.adjacentKeyCorrection],
       statistics: (includeStatistics && Defaults[.statisticsEnabled])
         ? UsageStatistics.shared.allWeekBucketsForExport() : nil
     )
@@ -184,6 +186,10 @@ enum UserDataMigration {
                 export.autoApplyHighConfidenceSuggestion,
                 label: "Tự sửa khi tin cậy cao")
     StartupMigrations.foldSuggestionToggle()
+    applyScalar(.phraseRetroCorrection, export.phraseRetroCorrection,
+                label: "Sửa cả từ trước theo cụm")
+    applyScalar(.adjacentKeyCorrection, export.adjacentKeyCorrection,
+                label: "Sửa gõ nhầm phím bên cạnh")
     mergeStringList(.typoCorrectionExceptions, export.typoCorrectionExceptions,
                     replace: replaceLists, label: "Chữ không tự sửa", into: &changes)
     applyScalar(.useEnVnReference, export.useEnVnReference,

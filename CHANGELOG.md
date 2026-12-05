@@ -2,6 +2,19 @@
 
 > **Lưu ý về Bản quyền và Đóng góp (Credits & Attribution)**: Kể từ phiên bản v1.3.9 đến v1.5.0, vkey đã học tập, cải tiến và tích hợp các ý tưởng thiết kế, giải pháp kỹ thuật xuất sắc từ các dự án mã nguồn mở **[Caffee](https://github.com/khanhicetea/Caffee)** của tác giả KhanhIceTea, **[XKey](https://github.com/xmannv/xkey)** của tác giả Xuan Manh Nguyen (@xmannv), **[GoNhanh.org](https://github.com/khaphanspace/gonhanh.org)** của tác giả Khaphan, và tích hợp bộ cơ sở dữ liệu từ điển 7.184 âm tiết tiếng Việt chuẩn từ dự án mã nguồn mở **[common-vietnamese-syllables](https://github.com/vietnameselanguage/syllable)** của tác giả Luông Hiếu Thi (@hieuthi). Từ **v1.5.0** ("Bilingual Reborn") còn tích hợp thêm nguồn dữ liệu Anh ↔ Việt từ **[English Wiktionary](https://en.wiktionary.org/)** qua [Wiktextract / Kaikki.org](https://kaikki.org) (CC BY-SA 4.0) và **[wordfreq](https://github.com/rspeer/wordfreq)** của Robyn Speer. Từ **v1.6.1** bổ sung **[undertheseanlp/dictionary](https://github.com/undertheseanlp/dictionary)** của tác giả Vũ Anh (GPL-3.0) — tổng hợp từ Hồ Ngọc Đức + tudientv + Wiktionary VN. Xem [`LICENSE-DATA.md`](LICENSE-DATA.md) để biết chi tiết license dữ liệu.
 
+## [Chưa phát hành]
+
+### ✨ Tự sửa theo cụm từ
+
+- Tự sửa xét cả cụm từ vừa gõ. vkey chia các từ trước thành từ ghép hoặc thành ngữ 2–4 âm tiết, rồi chọn ứng viên ghép tiếp được với cụm. Ví dụ `hocj` + `sibh` → "học sinh". Khi từ trước đã trọn một cụm ("học sinh"), ứng viên ghép với nó thành cụm khác ("sinh viên") không còn được ưu tiên.
+- Từ điển cụm thêm 7.681 thành ngữ 4 âm tiết. Mỗi cụm kèm tần suất đếm trên Wikipedia tiếng Việt. Khi hai cụm cùng hợp lệ ("hải quân" / "hải quan"), tần suất chỉ đổi thứ tự gợi ý, không tự thay.
+- Sửa phụ âm đầu sai chính tả `k/c`, `g/gh`, `ng/ngh`, không cần ngữ cảnh. Ví dụ `kais` → "cái", `ngir` → "nghỉ", `gees` → "ghế", `ghaf` → "gà".
+- Sửa từ quên một phím dấu và từ gõ nhầm phím bên cạnh trên bàn QWERTY, chỉ khi từ sửa ghép đúng cụm với từ trước. Ví dụ `con` + `nguoif` → "người", `hanhj` + `phuc` → "phúc", `bạn` + `gef` → "bè". Không có cụm khớp thì giữ nguyên.
+- Chỉ sửa khi chữ gõ ra không phải âm tiết có thật. Từ tiếng Anh và từ đúng không bị đổi. ⌫ ngay sau vẫn hoàn tác như trước.
+- Sửa cả từ trước khi từ sau làm rõ cụm. Từ trước gõ hỏng (không phải âm tiết có thật) mà từ vừa gõ ghép thành cụm chắc chắn với một cách sửa của nó thì vkey thay cả hai từ. Ví dụ `lmaf vieecj` → "làm việc", `thnahf phoos` → "thành phố", VNI `lma2 vie65c` → "làm việc". ⌫ ngay sau trả lại cả hai từ như đã gõ. Không sửa từ có thật, tên riêng tự viết hoa, từ tiếng Anh, và không sửa ở terminal, Spotlight, thanh địa chỉ trình duyệt, hay khi đã click, đổi app, gõ dấu câu giữa hai từ.
+- Tab Chính tả › Tự sửa có thêm hai công tắc, cùng bật mặc định: "Sửa cả từ trước theo cụm" và "Sửa gõ nhầm phím bên cạnh". Sao lưu JSON có lưu hai công tắc này.
+- Bộ đo 179 ca (`TypoPhraseMeasurementTests`): 118 ca sửa đúng, 0 sai, 7 bỏ sót, 0 sửa nhầm trên 54 ca phải giữ. Trong đó 19/19 ca sửa ngược đúng, 10/10 ca sửa ngược phải giữ được giữ. Không tính sửa ngược: 99 / 0 / 7 như trước; bản 6.2 sửa đúng 26 ca.
+
 ## [6.2] - 2026-12-04 — "Trả từ Anh đúng"
 
 ### 🐞 Sửa lỗi

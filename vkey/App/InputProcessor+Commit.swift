@@ -9,14 +9,80 @@ import VKeyCore
 
 // MARK: - Spell Decision & Macro Commit
 
-/// Phím kết từ: macro, rồi quyết định chính tả (`CommitPolicy`) và thực thi hành động.
+/// Phím kết từ: macro, rồi quyết định chính tả (`CommitPolicy`) và thực thi hành động;
+/// ở phím Space thêm sửa ngược từ trước theo cụm.
 extension InputProcessor {
+  /// Từ đang gõ chụp lại ở phím kết từ, trước khi `newWord()` xoá bộ đệm.
+  struct PendingCommit {
+    let evaluation: CommitPolicy.Evaluation?
+    let rawKeys: String
+    /// Chữ trên màn hình (chưa gồm ký tự kết từ).
+    let shown: String
+    let firstLetterAutoCapitalized: Bool
+    /// Từ này được xét chính tả (bật kiểm chính tả, không "giữ nguyên từ", không vừa ⌫ hoàn
+    /// tác) và không bị coi là tiếng Anh — điều kiện để nó thành ứng viên sửa ngược.
+    let retroEligible: Bool
+  }
+
+  /// Chữ cuối sau khi thực thi quyết định ở phím kết từ.
+  struct CommitOutcome {
+    /// Chữ tiếng Việt cuối cùng; `nil` khi đã trả phím thô.
+    let word: String?
+    /// Chữ trên màn hình (không gồm ký tự kết từ).
+    let shown: String
+  }
+
+  func snapshotPendingCommit() -> PendingCommit {
+    let evaluation = pendingCommitAction()
+    var englishDecision = false
+    if let decision = evaluation?.decision {
+      switch decision {
+      case .restoreRawEnglish, .keepRaw: englishDecision = true
+      default: break
+      }
+    }
+    return PendingCommit(
+      evaluation: evaluation,
+      rawKeys: String(wordBuffer.keys),
+      shown: wordBuffer.transformed,
+      firstLetterAutoCapitalized: wordBuffer.firstLetterAutoCapitalized,
+      retroEligible: !wordBuffer.keys.isEmpty && Defaults[.spellCheckEnabled]
+        && !wordBuffer.keepsAsTyped && !typoUndo.suppressed && !englishDecision
+    )
+  }
+
   @discardableResult
   func applySpellDecisionAndAdvance(
     endingChar: Character,
     swallowEndingChar: Bool
   ) -> Bool {
-    guard let committed = applySpellDecisionOnCommit(
+    advance(snapshotPendingCommit(), endingChar: endingChar, swallowEndingChar: swallowEndingChar)
+  }
+
+  /// Phím Space (sau macro): sửa ngược / quyết định chính tả rồi xuống từ, giữ ngữ cảnh.
+  /// `true` = đã gửi thay thế (nuốt Space); `false` = Space đi tiếp tới app.
+  func commitWordOnSpace() -> Bool {
+    let pending = snapshotPendingCommit()
+    if advance(pending, endingChar: " ", swallowEndingChar: true) {
+      return true
+    }
+    // Không đụng màn hình: chữ trên màn hình chính là chữ xuống từ.
+    newWord(storePrevious: true, keepContext: true)
+    pushLeftContext(CommitOutcome(word: pending.shown, shown: pending.shown), from: pending)
+    return false
+  }
+
+  /// Thực thi ở phím kết từ; `false` = chưa đụng màn hình, chưa xuống từ.
+  private func advance(
+    _ pending: PendingCommit,
+    endingChar: Character,
+    swallowEndingChar: Bool
+  ) -> Bool {
+    if endingChar == " ", swallowEndingChar, applyRetroCorrectionAndAdvance(pending) {
+      return true
+    }
+    guard let outcome = applySpellDecisionOnCommit(
+      pending,
       endingChar: endingChar,
       swallowEndingChar: swallowEndingChar
     ) else {
@@ -24,7 +90,7 @@ extension InputProcessor {
     }
     let keepsContext = endingChar == " "
     newWord(storePrevious: false, keepContext: keepsContext)
-    if keepsContext { pushLeftContext(committed) }
+    if keepsContext { pushLeftContext(outcome, from: pending) }
     return true
   }
 
@@ -52,29 +118,36 @@ extension InputProcessor {
     )
   }
 
-  /// Thực thi quyết định ở phím kết từ. `nil` = không đụng màn hình (bên gọi tự xuống từ);
-  /// khác `nil` = đã gửi thay thế, giá trị bọc trong là chữ cuối trên màn hình nếu là
-  /// tiếng Việt (`nil` bên trong khi trả phím thô).
-  private func applySpellDecisionOnCommit(
-    endingChar: Character,
-    swallowEndingChar: Bool
-  ) -> String?? {
-    guard let (decision, action, needsRecovery) = pendingCommitAction() else {
-      return nil
-    }
-    let rawInput = String(wordBuffer.keys)
-    let current = wordBuffer.transformed
-
+  /// Ghi thống kê cho quyết định ở phím kết từ.
+  private func recordCommit(_ evaluation: CommitPolicy.Evaluation, _ pending: PendingCommit) {
+    let (decision, action, needsRecovery) = evaluation
     let typoCorrectionApplied = CommitPolicy.isTypoCorrection(decision: decision, action: action)
     UsageStatistics.shared.recordCommit(
       decision: decision,
-      rawInput: rawInput,
-      transformed: current,
+      rawInput: pending.rawKeys,
+      transformed: pending.shown,
       appBundleId: activeApp.isEmpty ? nil : activeApp,
       typoCorrectionApplied: typoCorrectionApplied,
       needsRecovery: needsRecovery,
       correctedTo: typoCorrectionApplied ? CommitPolicy.replacedWord(action)?.lowercased() : nil
     )
+  }
+
+  /// Thực thi quyết định ở phím kết từ. `nil` = không đụng màn hình (bên gọi tự xuống từ);
+  /// khác `nil` = đã gửi thay thế.
+  private func applySpellDecisionOnCommit(
+    _ pending: PendingCommit,
+    endingChar: Character,
+    swallowEndingChar: Bool
+  ) -> CommitOutcome? {
+    guard let evaluation = pending.evaluation else {
+      return nil
+    }
+    let (decision, action, _) = evaluation
+    let rawInput = pending.rawKeys
+    let current = pending.shown
+    let typoCorrectionApplied = CommitPolicy.isTypoCorrection(decision: decision, action: action)
+    recordCommit(evaluation, pending)
 
     switch action {
     case .none:
@@ -96,7 +169,7 @@ extension InputProcessor {
       } else {
         ReplacementSender.retypeWholeWord(target, plan: plan)
       }
-      return .some(nil)
+      return CommitOutcome(word: nil, shown: restoredWord)
 
     case .replace(let word):
       let target = MacroExpander.commitReplacementTarget(
@@ -110,7 +183,79 @@ extension InputProcessor {
         armTypoUndo(.init(
           shownBefore: current, rawKeys: rawInput, corrected: word.lowercased(), shownAfter: target))
       }
-      return .some(word)
+      return CommitOutcome(word: word, shown: word)
+    }
+  }
+
+  /// Phím Space: nếu từ trước (`leftContext.previous`) không có thật và từ đang xuống ghép
+  /// cụm chắc chắn với một cách sửa của nó, thay cả "trước␣nay" trên màn hình bằng MỘT lần
+  /// gửi (gồm cả quyết định của từ đang xuống), ghi ⌫ hoàn tác cho cả cặp rồi xuống từ.
+  /// `false` = không sửa ngược, chưa đụng gì.
+  private func applyRetroCorrectionAndAdvance(_ pending: PendingCommit) -> Bool {
+    guard let previous = leftContext.previous,
+          previous.appBundleId == activeApp,
+          !pending.rawKeys.isEmpty, pending.retroEligible,
+          Defaults[.phraseRetroCorrection]
+    else { return false }
+    // Chữ cuối của từ đang xuống: từ trả phím thô / tiếng Anh thì không sửa ngược.
+    let currentFinal: String
+    var currentCorrected = false
+    switch pending.evaluation?.action {
+    case nil, .some(.none), .some(.notify):
+      currentFinal = pending.shown
+    case .some(.replace(let word)):
+      currentFinal = word
+      currentCorrected = pending.evaluation.map {
+        CommitPolicy.isTypoCorrection(decision: $0.decision, action: $0.action)
+      } ?? false
+    case .some(.restoreRaw):
+      return false
+    }
+    let plan = emitPlan()
+    guard ReplacementSender.allowsMultiWordRewrite(plan, activeApp: activeApp),
+          let corrected = CommitPolicy.retroCorrection(
+            previous: previous,
+            current: currentFinal,
+            method: typingMethod,
+            env: .current,
+            config: .currentFromDefaults,
+            exceptions: TypoCorrectionExceptions.current,
+            lookup: { .current },
+            isEnglishWord: { LexiconManager.shared.isEnglishWord($0) })
+    else { return false }
+
+    if let evaluation = pending.evaluation {
+      recordCommit(evaluation, pending)
+      if case .notify(let word, let suggestions) = evaluation.action {
+        postUnknownSyllableNotice(word: word, suggestions: suggestions)
+      }
+    }
+    UsageStatistics.shared.recordRetroCorrection(raw: previous.rawKeys, corrected: corrected.lowercased())
+    let shownBefore = previous.shown + " " + pending.shown
+    let target = corrected + " " + currentFinal + " "
+    sendTypedReplacement(plan.replacement(from: shownBefore, to: target))
+    armTypoUndo(.init(
+      shownBefore: shownBefore, rawKeys: pending.rawKeys,
+      corrected: currentFinal.lowercased(), shownAfter: target,
+      currentCorrected: currentCorrected,
+      previous: .init(rawKeys: previous.rawKeys, corrected: corrected.lowercased())))
+    leftContext.replacePrevious(with: corrected)
+    newWord(storePrevious: false, keepContext: true)
+    pushLeftContext(CommitOutcome(word: currentFinal, shown: currentFinal), from: nil)
+    return true
+  }
+
+  /// Đẩy từ vừa xuống bằng Space vào ngữ cảnh trái; từ không có thật (và được xét chính tả)
+  /// thì giữ làm ứng viên sửa ngược cho từ kế tiếp.
+  func pushLeftContext(_ outcome: CommitOutcome, from pending: PendingCommit?) {
+    let broken = pending.flatMap { pending -> LeftContext.PreviousWord? in
+      guard pending.retroEligible, !outcome.shown.isEmpty else { return nil }
+      return LeftContext.PreviousWord(
+        rawKeys: pending.rawKeys, shown: outcome.shown,
+        firstLetterAutoCapitalized: pending.firstLetterAutoCapitalized, appBundleId: activeApp)
+    }
+    leftContext.push(outcome.word, brokenWord: broken) {
+      AutocorrectDictionary.shared.containsSyllable($0)
     }
   }
 

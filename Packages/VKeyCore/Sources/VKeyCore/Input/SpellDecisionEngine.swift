@@ -290,7 +290,7 @@ public final class SpellDecisionEngine {
         if needsRecovery || !cfg.allowsOutOfDictionarySyllables,
            let fixed = typoDecision(
              rawInput: rawInput, transformed: transformed, config: cfg, context: typo,
-             requireRepeatedKey: !needsRecovery) {
+             requireSafeEdit: !needsRecovery) {
           return fixed
         }
         return unknownSyllableDecision(
@@ -352,7 +352,7 @@ public final class SpellDecisionEngine {
        VietnameseText.hasDiacritic(transformedToken),
        let fixed = typoDecision(
          rawInput: rawInput, transformed: transformed, config: cfg, context: typo,
-         requireRepeatedKey: true)
+         requireSafeEdit: true)
     {
       return fixed
     }
@@ -394,7 +394,7 @@ public final class SpellDecisionEngine {
     transformed: String,
     config cfg: SpellDecisionConfig,
     context: TypoContext?,
-    requireRepeatedKey: Bool = false
+    requireSafeEdit: Bool = false
   ) -> SpellDecision? {
     guard let context, cfg.autoTypoCorrection, cfg.autoApplyTypoCorrection
     else { return nil }
@@ -403,7 +403,7 @@ public final class SpellDecisionEngine {
     let result = context.correction()
     guard result.isConfident, !result.originalIsWord, let best = result.best,
           best.word != transformed.nfcLowercased,
-          !requireRepeatedKey || best.edit.isRepeatedKey
+          !requireSafeEdit || best.isAutoApplicable
     else { return nil }
     return .correctTypo(best.word)
   }
@@ -413,8 +413,10 @@ public final class SpellDecisionEngine {
   /// …và phím thô ≥ 4 phím, trừ khi âm tiết rất phổ biến (Zipf ≥ mức này).
   private static let unmarkedShortRawMinZipf = 4.5
 
-  /// Màn hình vẫn là phím thô (engine dừng xử lý, vd `thhanhf`, `sinhh`): chỉ sửa khi lỗi là
-  /// gõ lặp phím (tiếng Việt không có phụ âm / nguyên âm đôi trơn như `nn`, `hh`, `uu`), cùng
+  /// Màn hình vẫn là phím thô (engine dừng xử lý, vd `thhanhf`, `sinhh`, `kais`, `gioi`): chỉ
+  /// sửa an toàn (`Candidate.isAutoApplicable`: gõ lặp phím — tiếng Việt không có phụ âm /
+  /// nguyên âm đôi trơn như `nn`, `hh`, `uu` —, phụ âm đầu sai luật, hoặc quên phím dấu /
+  /// phím kề đã khớp cụm với ngữ cảnh), cùng
   /// các cổng của `typoDecision`. Kết quả không dấu thì thêm: âm tiết phổ biến, phím thô đủ
   /// dài, và không viết hoa chữ đầu do người gõ (nhiều khả năng là tên riêng: `Ann`, `Kimm`).
   public func unchangedRawTypoDecision(
@@ -426,9 +428,12 @@ public final class SpellDecisionEngine {
     guard cfg.spellCheckEnabled, !rawInput.isEmpty else { return nil }
     guard case .correctTypo(let word)? = typoDecision(
       rawInput: rawInput, transformed: rawInput, config: cfg, context: typo,
-      requireRepeatedKey: true),
+      requireSafeEdit: true),
       let best = typo?.correction().best, best.word == word
     else { return nil }
+    // Sửa phỏng đoán (chèn phím dấu / phím kề) không áp cho chữ hoa đầu do người gõ — nhiều
+    // khả năng là tên riêng.
+    if best.edit.requiresContext, firstLetterUserCapitalized { return nil }
     if VietnameseText.hasDiacritic(word) { return .correctTypo(word) }
     guard !firstLetterUserCapitalized,
           best.zipf >= Self.unmarkedRawTypoMinZipf,

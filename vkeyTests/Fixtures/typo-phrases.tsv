@@ -1,0 +1,185 @@
+# vkey typo-phrase measurement fixture v1 (bộ ĐO, không phải bộ kiểm; xem Measurements/TypoPhraseMeasurementTests.swift)
+# Cột (TAB): method (telex|vni) · context (phím THÔ các từ đã gõ trước, cách nhau dấu cách; có thể rỗng) · raw (phím thô của từ đang xét) · expected (chữ NFC mong đợi sau Space) · category
+# category: repeat (lặp phím) · initial (c/k, g/gh, ng/ngh sai luật) · mark (thiếu một phím dấu) · adjacent (một chữ thay bằng phím kề QWERTY)
+#           overlap (cụm đóng + từ hỏng: KHÔNG được ưu tiên ứng viên chỉ vì bigram; expected = ứng viên tần suất cao hơn) · keep (KHÔNG được đổi; expected = chữ người gõ muốn giữ)
+#           retro (sửa ngược: từ ngữ cảnh CUỐI gõ hỏng, từ đang xét làm rõ cụm; expected = HAI từ cuối) · retrokeep (như retro nhưng KHÔNG được đổi; expected = hai từ cuối giữ nguyên)
+# Ngữ cảnh lấy từ vkey/Resources/autocorrect-phrases.txt, chữ mong đợi có trong autocorrect-syllables.tsv. Dòng bắt đầu bằng # là chú thích.
+telex		thhanhf	thành	repeat
+telex		khoongg	không	repeat
+telex		dduwowcjc	được	repeat
+telex	tieengs	vieetjj	việt	repeat
+telex		nhuwnggx	những	repeat
+telex		sooongs	sống	repeat
+telex	hocj	sinhh	sinh	repeat
+telex		ccon	con	repeat
+telex	ngooi	nnhaf	nhà	repeat
+telex		ngayyf	ngày	repeat
+telex		muoonns	muốn	repeat
+telex	nhaf	truwownggf	trường	repeat
+telex		ddangg	đang	repeat
+telex	thanhf	phooos	phố	repeat
+telex		gioirr	giỏi	repeat
+telex		nguwowiif	người	repeat
+telex		lamff	làm	repeat
+telex	lamf	vieeccj	việc	repeat
+telex		tiieengs	tiếng	repeat
+telex		truwowccs	trước	repeat
+telex		chuungs	chúng	repeat
+vni		kho6ngg	không	repeat
+vni		d9uo7c5c	được	repeat
+vni		tin11	tín	repeat
+vni	tie6ng1	vie6t55	việt	repeat
+vni		ngu7o7i22	người	repeat
+telex		kais	cái	initial
+telex		kuar	của	initial
+telex		koong	công	initial
+telex		kaanf	cần	initial
+telex		kungx	cũng	initial
+telex		cem	kem	initial
+telex		cieemr	kiểm	initial
+telex		ceets	kết	initial
+telex		cinh	kinh	initial
+telex		cieens	kiến	initial
+telex		cyf	kỳ	initial
+telex		ghaf	gà	initial
+telex		ghuwir	gửi	initial
+telex		ghaoj	gạo	initial
+telex		ghaanf	gần	initial
+telex	banf	gees	ghế	initial
+telex		nghayf	ngày	initial
+telex		nghooi	ngôi	initial
+telex		nghon	ngon	initial
+telex		ngir	nghỉ	initial
+telex		nge	nghe	initial
+telex		ngeef	nghề	initial
+telex		ngix	nghĩ	initial
+telex	doanh	ngieepj	nghiệp	initial
+telex		ngeof	nghèo	initial
+vni		kai1	cái	initial
+vni		ngi3	nghỉ	initial
+vni		ge61	ghế	initial
+telex	tieengs	vieet	việt	mark
+telex	truwowngf	hoc	học	mark
+telex	ddaats	nuwowc	nước	mark
+telex	lamf	vieec	việc	mark
+telex	phats	trienr	triển	mark
+telex	tinhf	yeu	yêu	mark
+telex	hanhj	phuc	phúc	mark
+telex	beenhj	vienj	viện	mark
+telex	thees	giowi	giới	mark
+telex	toor	chuwc	chức	mark
+telex	nuwowcs	mawt	mắt	mark
+telex	muaf	xuan	xuân	mark
+telex	cuoocj	hop	họp	mark
+telex	giair	phap	pháp	mark
+telex	doanh	nghieep	nghiệp	mark
+telex	giaos	duc	dục	mark
+telex	hocj	taap	tập	mark
+telex	baif	taap	tập	mark
+telex	ddaij	hoc	học	mark
+telex	nhaf	nuwowc	nước	mark
+telex	giaos	vien	viên	mark
+telex	sinh	vien	viên	mark
+vni	tie6ng1	vie6t	việt	mark
+vni	tru7o7ng2	hoc	học	mark
+vni	lam2	vie6c	việc	mark
+vni	giao1	duc	dục	mark
+vni	hanh5	phuc	phúc	mark
+telex	tieengs	vieegj	việt	adjacent
+telex	truwowngf	hovj	học	adjacent
+telex	ddaats	nuwowvs	nước	adjacent
+telex	lamf	cieecj	việc	adjacent
+telex	xin	vhaof	chào	adjacent
+telex	thowif	hian	gian	adjacent
+telex	ddieenj	tgoaij	thoại	adjacent
+telex	mays	ginhs	tính	adjacent
+telex	gia	ddingf	đình	adjacent
+telex	cuoocj	soohgs	sống	adjacent
+telex	banj	gef	bè	adjacent
+telex	buooir	zangs	sáng	adjacent
+telex	suwcs	kgoer	khoẻ	adjacent
+telex	thees	tiowis	giới	adjacent
+telex	ngayf	kai	mai	adjacent
+telex	trais	tih	tim	adjacent
+telex	kinh	gees	tế	adjacent
+telex	thanhf	pnoos	phố	adjacent
+telex	chuwowng	trinbf	trình	adjacent
+telex	khachs	habgf	hàng	adjacent
+telex	sanr	pbaamr	phẩm	adjacent
+vni	tie6ng1	cie6t5	việt	adjacent
+vni	lam2	cie6c5	việc	adjacent
+telex	quoocs gia	cooos	có	overlap
+telex	quoocs gia	hoooj	họ	overlap
+telex		string	string	keep
+telex		address	address	keep
+telex		github	github	keep
+telex		window	window	keep
+telex		hello	hello	keep
+telex		world	world	keep
+telex		class	class	keep
+telex		email	email	keep
+telex		docker	docker	keep
+telex		swift	swift	keep
+telex		linux	linux	keep
+telex		report	report	keep
+telex	hocj	python	python	keep
+telex	tooi	code	code	keep
+telex	cais	email	email	keep
+telex	ong	Tuan	Tuan	keep
+telex		Tran	Tran	keep
+telex		Pham	Pham	keep
+telex		Hoang	Hoang	keep
+telex	hocj sinh	Linh	Linh	keep
+telex		Minh	Minh	keep
+telex		Sinhh	Sinhh	keep
+telex		Hanoi	Hanoi	keep
+telex		Saigon	Saigon	keep
+telex	thanhf phoos	Cantho	Cantho	keep
+telex		qwerty	qwerty	keep
+telex		xyz	xyz	keep
+telex		api	api	keep
+telex		src	src	keep
+telex		npm	npm	keep
+telex		url	url	keep
+telex		json	json	keep
+telex		html	html	keep
+telex		hocj	học	keep
+telex	hocj	sinh	sinh	keep
+telex		lamf	làm	keep
+telex		tooi	tôi	keep
+telex		nguwowif	người	keep
+telex	cais	ban	ban	keep
+telex	thanhf	pho	pho	keep
+telex	hocj sinh	vieen	viên	keep
+vni		hoc5	học	keep
+vni		string	string	keep
+vni	tie6ng1	anh	anh	keep
+telex	lmaf	vieecj	làm việc	retro
+telex	thnahf	phoos	thành phố	retro
+telex	bnaf	ghees	bàn ghế	retro
+telex	kihn	tees	kinh tế	retro
+telex	hpcj	sinh	học sinh	retro
+telex	hcoj	sinh	học sinh	retro
+telex	tuong	lai	tương lai	retro
+telex	nguoif	ta	người ta	retro
+telex	gaios	ducj	giáo dục	retro
+telex	cnoog	vieecj	công việc	retro
+telex	snih	vieen	sinh viên	retro
+telex	hnahj	phucs	hạnh phúc	retro
+telex	gnayf	mai	ngày mai	retro
+telex	tooi lmaf	vieecj	làm việc	retro
+telex	thnahf	phooos	thành phố	retro
+vni	lma2	vie65c	làm việc	retro
+vni	thnah2	pho61	thành phố	retro
+vni	kihn	te61	kinh tế	retro
+vni	hco5	sinh	học sinh	retro
+telex	Lmaf	vieecj	Lmaf việc	retrokeep
+telex	bna	ghees	bna ghế	retrokeep
+telex	lmaf	github	lmaf github	retrokeep
+telex	lam	vieecj	lam việc	retrokeep
+telex	gaio	ducj	gaio dục	retrokeep
+telex	teh	sinh	teh sinh	retrokeep
+telex	Hnahj	phucs	Hnahj phúc	retrokeep
+telex	hello	world	hello world	retrokeep
+telex	api	sinh	api sinh	retrokeep
+vni	Lma2	vie65c	Lma2 việc	retrokeep

@@ -12,8 +12,12 @@ Từ điển này chỉ phục vụ xếp hạng ứng viên khi tự sửa từ
       lexicon-update.json (chỉ mục một token toàn chữ cái).
 
   vkey/Resources/autocorrect-phrases.txt
-      Một từ ghép 2–3 âm tiết mỗi dòng (vd "thành phố"), lấy từ
+      Một từ ghép / thành ngữ 2–4 âm tiết mỗi dòng (vd "thành phố"), lấy từ
       undertheseanlp/dictionary, giữ mục mà MỌI âm tiết có trong tập trên.
+      Script này chỉ ghi cụm TRẦN (không cột tần suất); `Tools/count_phrase_freq.py`
+      đọc tệp đó rồi ghi lại thành `cụm<TAB>Zipf×100` theo Wikipedia tiếng Việt.
+      Cờ `--phrases-only`: chỉ dựng lại tệp cụm, không đụng `autocorrect-syllables.tsv`
+      (không cần wordfreq).
 
 Nguồn & giấy phép:
   - undertheseanlp/dictionary (GPL-3.0), Vũ Anh — tổng hợp Hồ Ngọc Đức,
@@ -25,6 +29,11 @@ Dùng:
     python3 -m venv <venv> && <venv>/bin/pip install wordfreq
     <venv>/bin/python Tools/build_autocorrect_dict.py \\
         --underthesea <dir>/dictionary/words.txt
+
+Dựng lại cụm rồi gắn tần suất:
+    <venv>/bin/python Tools/build_autocorrect_dict.py --phrases-only \\
+        --underthesea <dir>/dictionary/dictionary/words.txt
+    <venv>/bin/python -I Tools/count_phrase_freq.py --parquet-dir <thư mục parquet>
 
 Kết quả tất định: cùng đầu vào → cùng tệp (sắp xếp ổn định).
 
@@ -41,7 +50,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 FLOOR_ZIPF = 1.0
-MAX_PHRASE_SYLLABLES = 3
+MAX_PHRASE_SYLLABLES = 4
 
 
 def nfc_lower(text: str) -> str:
@@ -109,21 +118,25 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--syllables", type=Path, default=REPO / "vkey/Resources/syllables.txt")
     ap.add_argument("--package", type=Path, default=REPO / "lexicon-update.json")
     ap.add_argument("--out-dir", type=Path, default=REPO / "vkey/Resources")
+    ap.add_argument("--phrases-only", action="store_true",
+                    help="chỉ ghi lại autocorrect-phrases.txt (không đụng autocorrect-syllables.tsv)")
     args = ap.parse_args(argv)
 
     syllables = load_syllables(args.syllables, args.package)
-    freq_rows = syllable_frequencies(syllables)
     phrases = load_phrases(args.underthesea, set(syllables))
 
-    syl_out = args.out_dir / "autocorrect-syllables.tsv"
     phr_out = args.out_dir / "autocorrect-phrases.txt"
-    syl_out.write_text("".join(f"{s}\t{f}\n" for s, f in freq_rows), encoding="utf-8")
     phr_out.write_text("".join(f"{p}\n" for p in phrases), encoding="utf-8")
 
-    two = sum(1 for p in phrases if p.count(" ") == 1)
-    print(f"{syl_out.name}: {len(freq_rows)} âm tiết, {syl_out.stat().st_size} byte")
-    print(f"{phr_out.name}: {len(phrases)} cụm ({two} hai âm tiết, {len(phrases) - two} ba âm tiết), "
-          f"{phr_out.stat().st_size} byte")
+    if not args.phrases_only:
+        freq_rows = syllable_frequencies(syllables)
+        syl_out = args.out_dir / "autocorrect-syllables.tsv"
+        syl_out.write_text("".join(f"{s}\t{f}\n" for s, f in freq_rows), encoding="utf-8")
+        print(f"{syl_out.name}: {len(freq_rows)} âm tiết, {syl_out.stat().st_size} byte")
+
+    by_len = {n: sum(1 for p in phrases if p.count(" ") == n - 1) for n in range(2, MAX_PHRASE_SYLLABLES + 1)}
+    detail = ", ".join(f"{c} cụm {n} âm tiết" for n, c in by_len.items())
+    print(f"{phr_out.name}: {len(phrases)} cụm ({detail}), {phr_out.stat().st_size} byte")
     return 0
 
 

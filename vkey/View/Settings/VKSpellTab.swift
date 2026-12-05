@@ -11,6 +11,8 @@ struct VKSpellTab: View {
   @Default(.spellCheckEnabled) private var spellCheck
   @Default(.autoTypoCorrection) private var autoTypo
   @Default(.autoApplyHighConfidenceSuggestion) private var autoApply
+  @Default(.phraseRetroCorrection) private var retroCorrection
+  @Default(.adjacentKeyCorrection) private var adjacentKey
   @Default(.personalDictionaryEnabled) private var personalDict
   @Default(.autoPersonalDictFeedback) private var weeklyFeedback
   @Default(.englishAutoRestoreEnabled) private var spaceRestore
@@ -76,6 +78,20 @@ struct VKSpellTab: View {
             : "Cần bật Kiểm tra chính tả.",
           isOn: $autoApply)
           .disabled(!spellCheck)
+        VKToggleRow(
+          icon: "arrow.uturn.backward", iconColor: VK.Color.info,
+          label: "Sửa cả từ trước theo cụm",
+          hint: "Từ trước gõ hỏng, từ sau làm rõ cụm: hojc sinh → học sinh. ⌫ ngay sau trả lại cả hai từ.",
+          isOn: $retroCorrection)
+          .disabled(!spellCheck || !autoApply)
+          .vkChildRow()
+        VKToggleRow(
+          icon: "keyboard", iconColor: VK.Color.info,
+          label: "Sửa gõ nhầm phím bên cạnh",
+          hint: "Chỉ khi chữ sửa ghép đúng cụm với từ trước: hanhj phuc → hạnh phúc · bạn gef → bạn bè.",
+          isOn: $adjacentKey)
+          .disabled(!spellCheck || !autoApply)
+          .vkChildRow()
         VKRow(label: "Chữ không tự sửa", hint: "Chữ bạn đã hoàn tác bằng ⌫ ngay sau khi tự sửa.") {
           VKButton(title: "Xem (\(typoExceptions.count))…", variant: .secondary, size: .sm) {
             showingTypoExceptions = true

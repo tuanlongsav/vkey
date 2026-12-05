@@ -36,10 +36,14 @@ The reverse map `vn_en_mapping` is reserved in the schema but not shipped.
   `vkey/Resources/`, chỉ dùng để xếp hạng ứng viên khi tự sửa từ gõ thừa / lặp phím:
   - `autocorrect-syllables.tsv` — tần suất âm tiết (Zipf × 100) theo
     [wordfreq](https://github.com/rspeer/wordfreq) ('vi').
-  - `autocorrect-phrases.txt` — ~57.900 từ ghép 2–3 âm tiết lấy từ
+  - `autocorrect-phrases.txt` — ~65.600 từ ghép / thành ngữ 2–4 âm tiết lấy từ
     [@undertheseanlp / dictionary](https://github.com/undertheseanlp/dictionary)
-    (GPL-3.0, Vũ Anh; tổng hợp Hồ Ngọc Đức + tudientv + Wiktionary VN).
-  Build script: [Tools/build_autocorrect_dict.py](Tools/build_autocorrect_dict.py).
+    (GPL-3.0, Vũ Anh; tổng hợp Hồ Ngọc Đức + tudientv + Wiktionary VN), mỗi cụm kèm
+    tần suất (Zipf × 100) đếm trên [Wikipedia tiếng Việt](https://vi.wikipedia.org/)
+    (bản `wikimedia/wikipedia` 20231101.vi, CC BY-SA 4.0 — chỉ nhúng số đếm, không nhúng
+    văn bản; từ 6.3).
+  Build script: [Tools/build_autocorrect_dict.py](Tools/build_autocorrect_dict.py),
+  tần suất cụm: [Tools/count_phrase_freq.py](Tools/count_phrase_freq.py).
 
 GPL-3.0 cannot relicense CC BY-SA 4.0 data — the two licences are
 incompatible for joint redistribution **as a single artifact**. The
