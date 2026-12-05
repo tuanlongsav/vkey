@@ -6,6 +6,29 @@
     <description>Most recent changes for vkey.</description>
     <language>vi</language>
     <item>
+      <title>Version 6.3 — Tự sửa theo cụm</title>
+      <sparkle:version>60300</sparkle:version>
+      <sparkle:shortVersionString>6.3</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <pubDate>Sat, 05 Dec 2026 10:10:00 +0700</pubDate>
+      <enclosure
+        url="https://github.com/tuanlongsav/vkey/releases/download/v6.3/vkey-6.3.dmg"
+        sparkle:edSignature="mIYSVU9DDRfe3n631wa/noBproKD6p1rTexekNljN02YQbS0pSVs2aeGi4q9S1cQxr7MM53HDk4Oo3m4Kj4iCg=="
+        length="7245845"
+        type="application/octet-stream"
+      />
+      <description><![CDATA[
+        <h2>v6.3 — Tự sửa theo cụm</h2>
+        <ul>
+          <li>Tự sửa xét cả cụm từ vừa gõ (2–4 âm tiết): <code>hocj sibh gioi</code> → "học sinh giỏi". Từ điển cụm thêm thành ngữ 4 âm tiết và cụm hay đi với nhau, kèm tần suất đếm trên Wikipedia tiếng Việt.</li>
+          <li>Sửa phụ âm đầu sai chính tả (<code>kais</code> → "cái"); sửa quên một phím dấu và gõ nhầm phím bên cạnh khi ghép đúng cụm với từ trước (<code>con nguoif</code> → "con người").</li>
+          <li>Sửa cả từ trước gõ hỏng khi từ sau làm rõ cụm (<code>lmaf vieecj</code> → "làm việc"); ⌫ ngay sau trả lại cả hai từ.</li>
+          <li>Hai công tắc mới trong Chính tả › Tự sửa: "Sửa cả từ trước theo cụm", "Sửa gõ nhầm phím bên cạnh".</li>
+        </ul>
+        <p>668 test đạt, 2 bỏ qua.</p>
+      ]]></description>
+    </item>
+    <item>
       <title>Version 6.2 — Trả từ Anh đúng</title>
       <sparkle:version>60200</sparkle:version>
       <sparkle:shortVersionString>6.2</sparkle:shortVersionString>
