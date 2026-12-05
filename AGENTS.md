@@ -119,7 +119,7 @@ Quick check: `swift build --package-path Packages/VKeyCore` builds the core alon
 - `FloatingHUDPanel.swift` / `ToggleHUDWindow.swift` / `NoticeHUDWindow.swift` - Borderless floating HUDs · `AccessibilityPermissionPane.swift` · `InputSourceMonitor.swift`
 - `ModifierFormatting.swift` - Canonical macOS modifier glyph formatting (`⌃⌥⇧⌘`, AppKit — kept out of the core)
 
-**Lexicon/** - Embedded word lists (`Resources/syllables.txt`) + GitHub `lexicon-update.json` fetch path; `AutocorrectDictionary.swift` reads the autocorrect-only data (`Resources/autocorrect-syllables.tsv`, `autocorrect-phrases.txt`, built by `Tools/build_autocorrect_dict.py`)
+**Lexicon/** - Embedded word lists (`Resources/syllables.txt`) + GitHub `lexicon-update.json` fetch path; `AutocorrectDictionary.swift` reads the autocorrect-only data (`Resources/autocorrect-syllables.tsv`, `autocorrect-phrases.txt`, built by `Tools/build_autocorrect_dict.py` → `Tools/count_phrase_freq.py` (Wikipedia frequency) → `Tools/mine_collocations.py` (adds Wikipedia collocations such as "học sinh giỏi"; rerun it after the first two, which rebuild the file))
 **Stats/** - Local-only usage statistics (`UsageStatistics.swift`, `StatsModels.swift`, `StatsStore.swift`, `PhraseTracker.swift`, `PersonalDictMiner.swift`, `SmartSwitchLearner.swift`)
 **View/** - SwiftUI organized by role: `DesignSystem/`, `MenuBar/`, `Settings/`, `Sheets/`, `HUD/`, `Onboarding/`, `DonateView.swift`
 **Marketing/** - `--export-marketing` screenshot exporter (dev tool, Debug builds only)

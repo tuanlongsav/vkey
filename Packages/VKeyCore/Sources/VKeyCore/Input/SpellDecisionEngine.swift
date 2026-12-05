@@ -435,9 +435,11 @@ public final class SpellDecisionEngine {
     // khả năng là tên riêng.
     if best.edit.requiresContext, firstLetterUserCapitalized { return nil }
     if VietnameseText.hasDiacritic(word) { return .correctTypo(word) }
+    // Phím thô ngắn (3 phím) dễ là viết tắt / mã: chỉ sửa khi âm tiết rất phổ biến, hoặc
+    // ứng viên đã ghép trọn cụm với ngữ cảnh trái (`ngày` + `kai` → "mai").
     guard !firstLetterUserCapitalized,
           best.zipf >= Self.unmarkedRawTypoMinZipf,
-          rawInput.count >= 4 || best.zipf >= Self.unmarkedShortRawMinZipf
+          rawInput.count >= 4 || best.zipf >= Self.unmarkedShortRawMinZipf || best.context >= .bigram
     else { return nil }
     return .correctTypo(word)
   }

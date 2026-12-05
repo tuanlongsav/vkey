@@ -115,6 +115,41 @@ final class ExtendedTypoEditTests: SpellResetTestCase {
     XCTAssertEqual(action("sibh", after: ["hocj"]), .replace("sinh"), "học sinh")
   }
 
+  func testCollocationCompletesClosedPhrase() {
+    // "học sinh" đã trọn cụm; "gioi" (âm tiết chỉ ở mức sàn tần suất) được sửa nhờ cụm hay
+    // đi với nhau "học sinh giỏi" (Wikipedia, `Tools/mine_collocations.py`).
+    XCTAssertEqual(action("gioi", after: ["hocj", "sinh"]), .replace("giỏi"))
+    XCTAssertFalse(isReplace(action("gioi")), "không ngữ cảnh: giữ nguyên")
+  }
+
+  func testShortUnmarkedRawNeedsPhraseOrHighFrequency() {
+    let engine = SpellDecisionEngine.shared
+    var cfg = SpellDecisionConfig()
+    cfg.autoTypoCorrection = true
+    cfg.autoApplyTypoCorrection = true
+    func decide(_ context: TypoCorrector.ContextMatch) -> SpellDecision? {
+      let candidate = TypoCorrector.Candidate(
+        word: "mai", edit: .adjacentKey, context: context, zipf: 3.5, score: 5)
+      var result = TypoCorrector.Result(candidates: [candidate], isConfident: true)
+      result.originalIsWord = false
+      return engine.unchangedRawTypoDecision(
+        rawInput: "mqi", config: cfg, typo: TypoContext(correction: { result }))
+    }
+    // Phím thô 3 phím, chữ sửa không dấu, Zipf < 4,5: chỉ sửa khi đã khớp cụm.
+    XCTAssertEqual(decide(.bigram), .correctTypo("mai"))
+    XCTAssertNil(decide(.none))
+  }
+
+  func testShortCodesAfterVietnameseAreNotTouched() {
+    // Mã / viết tắt 3 chữ sau chữ Việt không được sửa theo cụm.
+    for (ctx, code) in [("tieenf", "vnd"), ("gias", "usd"), ("file", "pdf"), ("mas", "sku"),
+                        ("tinhr", "hcm"), ("bans", "tmp"), ("thuw", "mcu")] {
+      XCTAssertFalse(isReplace(action(code, after: [ctx])), "\(ctx) \(code)")
+    }
+    // Còn chữ Việt quên dấu thì vẫn sửa theo cụm.
+    XCTAssertEqual(action("hoc", after: ["ddaij"]), .replace("học"))
+  }
+
   func testRealWordsAndEnglishAreNotTouched() {
     // Chữ gõ ra đã là âm tiết có thật: không đổi dù ngữ cảnh gợi ý từ khác.
     XCTAssertFalse(isReplace(action("ngoi", after: ["nghir"])), "ngoi là âm tiết thật")

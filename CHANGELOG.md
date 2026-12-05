@@ -8,6 +8,8 @@
 
 - Tự sửa xét cả cụm từ vừa gõ. vkey chia các từ trước thành từ ghép hoặc thành ngữ 2–4 âm tiết, rồi chọn ứng viên ghép tiếp được với cụm. Ví dụ `hocj` + `sibh` → "học sinh". Khi từ trước đã trọn một cụm ("học sinh"), ứng viên ghép với nó thành cụm khác ("sinh viên") không còn được ưu tiên.
 - Từ điển cụm thêm 7.681 thành ngữ 4 âm tiết. Mỗi cụm kèm tần suất đếm trên Wikipedia tiếng Việt. Khi hai cụm cùng hợp lệ ("hải quân" / "hải quan"), tần suất chỉ đổi thứ tự gợi ý, không tự thay.
+- Từ điển cụm thêm 11.771 cụm hay đi với nhau đếm trên Wikipedia (2.714 cụm 2 âm tiết, 9.057 cụm 3 âm tiết), chọn theo số lần gặp và độ gắn kết (PMI), bỏ các mảnh nằm giữa hai từ ghép. Nhờ vậy `hocj sinh gioi` → "học sinh giỏi": "gioi" gần như không gặp nên được sửa theo cụm.
+- Phím thô 3 phím ra chữ không dấu (`kai`, `tih`) được sửa khi chữ sửa ghép trọn cụm với từ trước. Trước đây chỉ sửa khi chữ đó rất phổ biến.
 - Sửa phụ âm đầu sai chính tả `k/c`, `g/gh`, `ng/ngh`, không cần ngữ cảnh. Ví dụ `kais` → "cái", `ngir` → "nghỉ", `gees` → "ghế", `ghaf` → "gà".
 - Sửa từ quên một phím dấu và từ gõ nhầm phím bên cạnh trên bàn QWERTY, chỉ khi từ sửa ghép đúng cụm với từ trước. Ví dụ `con` + `nguoif` → "người", `hanhj` + `phuc` → "phúc", `bạn` + `gef` → "bè". Không có cụm khớp thì giữ nguyên.
 - Chỉ sửa khi chữ gõ ra không phải âm tiết có thật. Từ tiếng Anh và từ đúng không bị đổi. ⌫ ngay sau vẫn hoàn tác như trước.
