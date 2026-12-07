@@ -6,6 +6,29 @@
     <description>Most recent changes for vkey.</description>
     <language>vi</language>
     <item>
+      <title>Version 6.4 — Tự sửa theo thói quen</title>
+      <sparkle:version>60400</sparkle:version>
+      <sparkle:shortVersionString>6.4</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <pubDate>Mon, 07 Dec 2026 23:06:10 +0700</pubDate>
+      <enclosure
+        url="https://github.com/tuanlongsav/vkey/releases/download/v6.4/vkey-6.4.dmg"
+        sparkle:edSignature="JhG+4mDjhAT6X2IYW3iOCY4t9ZA8v3L3gVkQw6hxhzuYEtmPrzx4B/gu0dBVN/PJHaQvR6fqqFRnSpO5IG4NBw=="
+        length="7417874"
+        type="application/octet-stream"
+      />
+      <description><![CDATA[
+        <h2>v6.4 — Tự sửa theo thói quen</h2>
+        <ul>
+          <li><strong>Tự sửa chữ có thật theo thói quen cá nhân</strong>: sửa chữ lạc cụm khi cụm bạn hay gõ chỉ khác một phím và giữ nguyên dấu (<code>tương tuwju</code> → "tương tự", bật mặc định trong Chính tả › Tự sửa).</li>
+          <li><strong>Hoàn tác ⌫ thông minh hơn</strong>: đòi 2 lần ⌫ cùng chữ mới đưa vào "Chữ không tự sửa" (tránh chặn nhầm lỗi lặp phím như <code>suuwar</code>), đồng thời hồi tiếp âm trực tiếp vào mô hình thói quen.</li>
+          <li><strong>Từ điển Việt–Anh làm sạch &amp; dự phòng offline</strong>: thêm 5.283 từ ghép hiện đại (Wiktionary Kaikki + UD_Vietnamese-VTB), lọc bài bot Wikipedia &amp; khử trùng dấu cũ/mới (77.534 cụm), lọc từ điển tiếng Anh bằng SCOWL + Open English WordNet + wordfreq (10.948 từ, nhúng dự phòng offline) và đồng nhất dấu cũ/mới (<code>hòa</code> ≡ <code>hoà</code>).</li>
+          <li><strong>Thống kê từ có nghĩa &amp; hiệu năng nhanh hơn ~2,8×</strong>: ghi nhận đủ âm tiết không dấu và từ Anh thuần, phân đoạn cụm DP theo ranh giới mệnh đề/câu/Enter, ẩn cụm thuần hư từ, và tối ưu nạp/tra cứu không khoá trên đường gõ phím.</li>
+        </ul>
+        <p>717 test đạt, 2 bỏ qua.</p>
+      ]]></description>
+    </item>
+    <item>
       <title>Version 6.3 — Tự sửa theo cụm</title>
       <sparkle:version>60300</sparkle:version>
       <sparkle:shortVersionString>6.3</sparkle:shortVersionString>
