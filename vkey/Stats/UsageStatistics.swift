@@ -11,6 +11,7 @@
 import Carbon  // IsSecureEventInputEnabled (HIToolbox)
 import Defaults
 import Foundation
+import os
 import os.log
 import VKeyCore
 
@@ -20,23 +21,29 @@ final class UsageStatistics {
   typealias StatCategory = UsageStatCategory
   typealias PromotionResult = PersonalDictMiner.PromotionResult
 
-  /// Khi chạy test: ghi vào thư mục tạm, không đụng thống kê thật của máy.
+  /// Khi chạy test: ghi vào thư mục tạm và không phụ thuộc trạng thái khoá màn hình / Secure Input
+  /// của máy thật (bản chạy thật luôn kiểm `IsSecureEventInputEnabled()`).
   static let shared = UsageStatistics(
     storageDir: RuntimeEnvironment.isRunningTests
-      ? RuntimeEnvironment.testScratchDirectory("stats") : nil)
+      ? RuntimeEnvironment.testScratchDirectory("stats") : nil,
+    isSecureInput: RuntimeEnvironment.isRunningTests
+      ? { false } : UsageStatistics.isSecureInputActive)
 
   var counters = WeekBucket()
   var phraseTracker = PhraseTracker()
   /// Từ / cụm có nghĩa qua nhiều tuần (xem `MeaningfulUsageModel`).
   var meaningful = MeaningfulUsageModel()
-  /// Tối đa 2 âm tiết có nghĩa vừa ghi (cho cụm 2–3 âm tiết).
-  var meaningfulRecent: [String] = []
+  /// Mệnh đề âm tiết có nghĩa đang mở — sẽ được phân đoạn DP (`PhraseSegmenter.segments`)
+  /// khi kết mệnh đề / dấu câu / đổi app / quá 12 âm tiết / lưu xuống đĩa.
+  var meaningfulClause: [String] = []
   static let meaningfulModelName = "meaningful-usage"
   let store: StatsStore
   let queue = DispatchQueue(label: "dev.longht.vkey.stats", qos: .utility)
   private let isSecureInput: () -> Bool
   private var pendingFlushItem: DispatchWorkItem?
   private let promotionThreshold = 5
+  /// Cờ nhanh tránh đẩy tác vụ rỗng lên `queue` khi `breakPhraseContext()` gọi lặp.
+  private let phraseContextLock = OSAllocatedUnfairLock(initialState: false)
 
   var storageDir: URL { store.storageDir }
 
@@ -63,22 +70,77 @@ final class UsageStatistics {
     IsSecureEventInputEnabled()
   }
 
-  /// Lọc từ "sạch" để hiển thị trong bảng Top words.
+  /// Lọc từ "sạch" có nghĩa trong từ điển để hiển thị trong bảng Top words.
   static func isCleanTopWord(_ word: String, category: StatCategory) -> Bool {
-    let normalized = word.normalizedDictionaryToken
-    guard normalized.count >= 2 else { return false }
-    if LexiconManager.shared.personalDictionary().deny.contains(normalized) { return false }
+    let normalized = word.nfcDictionaryToken
+    guard !normalized.isEmpty else { return false }
+    let lexicon = LexiconManager.shared
+    let personal = lexicon.personalDictionary()
+    if Defaults[.personalDictionaryEnabled], personal.deny.contains(normalized) { return false }
     switch category {
     case .meaningfulPhrase:
       return true
     case .vietnamese, .vietnamesePhrase:
-      return LexiconManager.shared.isVietnameseWord(normalized)
-        || LexiconManager.shared.shouldKeepVietnamese(normalized)
+      guard normalized.count >= 2 || (normalized.count == 1 && VietnameseText.hasDiacritic(normalized)) else {
+        return false
+      }
+      return lexicon.isMeaningfulVietnameseSyllable(normalized)
+        || lexicon.shouldKeepVietnamese(normalized)
+        || (Defaults[.personalDictionaryEnabled]
+            && personal.allow.contains(normalized)
+            && VietnameseText.hasDiacritic(normalized))
     case .english, .englishPhrase:
-      return !LexiconManager.shared.isVietnameseWord(normalized)
+      guard normalized.count >= 2 else { return false }
+      if lexicon.hasFullEnglishDictionary {
+        return lexicon.isMeaningfulEnglishWord(normalized)
+      }
+      return normalized.isASCIIAlphabeticWord && !lexicon.isBaseVietnameseWord(normalized)
     case .app:
       return true
     }
+  }
+
+  /// Từ tiếng Anh có nghĩa đủ điều kiện vào thống kê từ / cụm tiếng Anh.
+  private static func isStatEnglishWord(_ token: String) -> Bool {
+    guard token.count >= 2, token.isASCIIAlphabeticWord else { return false }
+    let lexicon = LexiconManager.shared
+    if lexicon.hasFullEnglishDictionary {
+      return lexicon.isMeaningfulEnglishWord(token)
+    }
+    return !lexicon.isBaseVietnameseWord(token)
+  }
+
+  /// Từ tiếng Việt có nghĩa đủ điều kiện vào thống kê từ tiếng Việt tuần.
+  /// Tham số `prevalidatedMeaningful` tránh gọi lại `isMeaningfulVietnameseSyllable` khi
+  /// `applyCommit` đã kiểm tra cho `MeaningfulUsageModel`.
+  private static func isStatVietnameseWord(
+    _ token: String,
+    prevalidatedMeaningful: Bool? = nil
+  ) -> Bool {
+    guard !token.isEmpty, !token.contains(" ") else { return false }
+    let lexicon = LexiconManager.shared
+    let usePersonal = Defaults[.personalDictionaryEnabled]
+    let personal = usePersonal ? lexicon.personalDictionary() : nil
+    if let personal {
+      if personal.deny.contains(token) { return false }
+      if VietnameseText.hasDiacritic(token),
+         let canonical = VietnameseSyllableKey.canonicalKey(token),
+         personal.denyCanonical.contains(canonical) {
+        return false
+      }
+    }
+    if prevalidatedMeaningful ?? lexicon.isMeaningfulVietnameseSyllable(token) {
+      return true
+    }
+    if lexicon.shouldKeepVietnamese(token) {
+      return true
+    }
+    if let personal,
+       personal.allow.contains(token),
+       VietnameseText.hasDiacritic(token) {
+      return true
+    }
+    return false
   }
 
   // MARK: - Hot Path
@@ -90,10 +152,12 @@ final class UsageStatistics {
     appBundleId: String?,
     typoCorrectionApplied: Bool = false,
     needsRecovery: Bool = false,
-    correctedTo: String? = nil
+    correctedTo: String? = nil,
+    keepsPhraseContext: Bool = true
   ) {
     guard Defaults[.statisticsEnabled] else { return }
     guard !isSecureInput() else { return }
+    setHasActivePhraseContext(keepsPhraseContext)
     queue.async { [weak self] in
       self?.applyCommit(
         decision: decision,
@@ -102,9 +166,53 @@ final class UsageStatistics {
         appBundleId: appBundleId,
         typoCorrectionApplied: typoCorrectionApplied,
         needsRecovery: needsRecovery,
-        correctedTo: correctedTo
+        correctedTo: correctedTo,
+        keepsPhraseContext: keepsPhraseContext
       )
     }
+  }
+
+  /// Ghi nhận từ kết thúc mà `CommitPolicy.evaluate` trả `nil` (`current == rawInput` — từ
+  /// tiếng Việt không dấu như `anh`, `em`, `cho`, `sinh`, `ty`, `ban`, hoặc từ tiếng Anh thuần
+  /// không dính phím Telex như `hello`, `swift`, `git`). Phân loại theo từ điển Việt–Anh và
+  /// ngữ cảnh trái trên `queue` nền; không chạm luồng event tap.
+  func recordUnmarkedCommit(
+    word: String,
+    appBundleId: String?,
+    hasVietnameseLeftContext: Bool,
+    keepsPhraseContext: Bool = true
+  ) {
+    guard Defaults[.statisticsEnabled] else { return }
+    guard !isSecureInput() else { return }
+    setHasActivePhraseContext(keepsPhraseContext)
+    queue.async { [weak self] in
+      self?.applyUnmarkedCommit(
+        word: word,
+        appBundleId: appBundleId,
+        hasVietnameseLeftContext: hasVietnameseLeftContext,
+        keepsPhraseContext: keepsPhraseContext
+      )
+    }
+  }
+
+  /// Cắt chuỗi cụm đang mở (dấu câu, Enter/Tab, click chuột, đổi app, phím di chuyển, macro,
+  /// ⌫ lùi qua ranh giới từ) để chữ cuối câu/app trước không ghép nhầm với chữ đầu câu/app sau.
+  func breakPhraseContext() {
+    guard Defaults[.statisticsEnabled] else { return }
+    let active: Bool = phraseContextLock.withLock { flag in
+      let wasActive = flag
+      flag = false
+      return wasActive
+    }
+    guard active else { return }
+    queue.async { [weak self] in
+      self?.phraseTracker.resetAll()
+      self?.commitPendingMeaningfulClause()
+    }
+  }
+
+  private func setHasActivePhraseContext(_ active: Bool) {
+    phraseContextLock.withLock { $0 = active }
   }
 
   // MARK: - Public Reads & Backup
@@ -122,11 +230,15 @@ final class UsageStatistics {
 
   // MARK: - Tín hiệu cá nhân cho tự sửa (chỉ đọc)
 
-  let personalUsageLock = NSLock()
-  var personalUsageSnapshot = PersonalUsage.empty
-  var personalUsageBuiltAt = Date.distantPast
-  /// Dựng lại ảnh chụp tối đa mỗi chừng này giây (đọc lịch sử từ đĩa).
-  let personalUsageRefreshInterval: TimeInterval = 120
+  struct PersonalUsageState {
+    var snapshot = PersonalUsage.empty
+    var builtAt = Date.distantPast
+    var dirty = false
+  }
+
+  let personalUsageState = OSAllocatedUnfairLock(initialState: PersonalUsageState())
+  /// Dựng lại ảnh chụp từ `meaningful` trong RAM tối đa mỗi chừng này giây khi có ghi mới.
+  let personalUsageRefreshInterval: TimeInterval = 15
 
   func aggregatedTopVietnameseWords(threshold: Int = 10) -> [WordCount] {
     var totals: [String: Int] = [:]
@@ -142,21 +254,25 @@ final class UsageStatistics {
   }
 
   func aggregatedTopVietnamesePhrases(
-    minWords: Int = 2, maxWords: Int = 4, threshold: Int = 10
+    minWords: Int = 2, maxWords: Int = 4, threshold: Int = 10,
+    excludePureFunction: Bool = true
   ) -> [WordCount] {
     queue.sync {
       PhraseTracker.aggregatedVietnamesePhrases(
-        from: counters, minWords: minWords, maxWords: maxWords, threshold: threshold
+        from: counters, minWords: minWords, maxWords: maxWords, threshold: threshold,
+        excludePureFunction: excludePureFunction
       )
     }
   }
 
   func aggregatedTopEnglishPhrases(
-    minWords: Int = 2, maxWords: Int = 3, threshold: Int = 3
+    minWords: Int = 2, maxWords: Int = 3, threshold: Int = 3,
+    excludePureFunction: Bool = true
   ) -> [WordCount] {
     queue.sync {
       PhraseTracker.aggregatedEnglishPhrases(
-        from: counters, minWords: minWords, maxWords: maxWords, threshold: threshold
+        from: counters, minWords: minWords, maxWords: maxWords, threshold: threshold,
+        excludePureFunction: excludePureFunction
       )
     }
   }
@@ -196,8 +312,11 @@ final class UsageStatistics {
       self.rotateIfNeeded()
       switch category {
       case .vietnamese:
+        self.commitPendingMeaningfulClause()
         self.counters.vnWordCounts.removeValue(forKey: word)
         self.counters.vnKeepStreak.removeValue(forKey: word)
+        self.meaningful.remove(word)
+        self.rebuildPersonalUsage()
       case .english:
         self.counters.enWordCounts.removeValue(forKey: word)
         self.counters.enRestoreStreak.removeValue(forKey: word)
@@ -208,6 +327,7 @@ final class UsageStatistics {
       case .englishPhrase:
         PhraseTracker.removePhrase(word, kind: .english, from: &self.counters)
       case .meaningfulPhrase:
+        self.commitPendingMeaningfulClause()
         self.meaningful.remove(word)
         self.rebuildPersonalUsage()
       }
@@ -216,7 +336,7 @@ final class UsageStatistics {
   }
 
   func flushSynchronously() {
-    queue.sync { [weak self] in self?.flushNow() }
+    queue.sync { [weak self] in self?.flushNow(commitClause: true) }
   }
 
   func clearAll() {
@@ -227,11 +347,14 @@ final class UsageStatistics {
       counters = WeekBucket(weekId: counters.weekId, weekEnd: counters.weekEnd)
       phraseTracker.resetAll()
       meaningful = MeaningfulUsageModel(decayedWeekId: counters.weekId)
-      meaningfulRecent.removeAll()
+      meaningfulClause.removeAll()
     }
-    personalUsageLock.lock()
-    personalUsageSnapshot = .empty
-    personalUsageLock.unlock()
+    personalUsageState.withLock { state in
+      state.snapshot = .empty
+      state.builtAt = Date()
+      state.dirty = false
+    }
+    setHasActivePhraseContext(false)
   }
 
   // MARK: - Internal Bookkeeping
@@ -244,6 +367,66 @@ final class UsageStatistics {
     meaningful.decay(toWeek: current)
   }
 
+  /// Tần suất tối thiểu (Zipf × 100) để một âm tiết không dấu giao thoa Việt–Anh (vd `ban`,
+  /// `con`, `cho`, `tin`) đứng đầu câu không ngữ cảnh được tính là tiếng Việt thay vì tiếng Anh.
+  private static let ambiguousUnmarkedVnMinFreq = 350
+
+  private func applyUnmarkedCommit(
+    word: String,
+    appBundleId: String?,
+    hasVietnameseLeftContext: Bool,
+    keepsPhraseContext: Bool
+  ) {
+    let token = word.nfcDictionaryToken
+    guard !token.isEmpty, !token.contains(" ") else {
+      commitPendingMeaningfulClause()
+      phraseTracker.resetAll()
+      return
+    }
+    let dictionary = AutocorrectDictionary.shared
+    if !dictionary.isLoaded { dictionary.warmUp() }  // đang trên `queue`, không phải event tap
+
+    let lexicon = LexiconManager.shared
+    let isVN = lexicon.isMeaningfulVietnameseSyllable(token)
+    let isEN = lexicon.isMeaningfulEnglishWord(token)
+
+    let decision: SpellDecision?
+    if isVN && !isEN {
+      decision = .keepVietnamese
+    } else if !isVN && isEN {
+      decision = .keepRaw
+    } else if isVN && isEN {
+      if hasVietnameseLeftContext {
+        decision = .keepVietnamese
+      } else if !phraseTracker.isEnglishEmpty {
+        decision = .keepRaw
+      } else if dictionary.frequency(token) >= Self.ambiguousUnmarkedVnMinFreq {
+        decision = .keepVietnamese
+      } else {
+        decision = .keepRaw
+      }
+    } else {
+      // Từ không thuộc từ điển Việt lẫn Anh (mã, tên viết tắt, chuỗi gõ hỏng): cắt chuỗi cụm
+      // để hai từ đứng hai bên không dính thành cụm ma.
+      commitPendingMeaningfulClause()
+      phraseTracker.resetAll()
+      return
+    }
+
+    if let decision {
+      applyCommit(
+        decision: decision,
+        rawInput: word,
+        transformed: word,
+        appBundleId: appBundleId,
+        typoCorrectionApplied: false,
+        needsRecovery: false,
+        correctedTo: nil,
+        keepsPhraseContext: keepsPhraseContext
+      )
+    }
+  }
+
   private func applyCommit(
     decision: SpellDecision,
     rawInput: String,
@@ -251,30 +434,48 @@ final class UsageStatistics {
     appBundleId: String?,
     typoCorrectionApplied: Bool,
     needsRecovery: Bool,
-    correctedTo: String? = nil
+    correctedTo: String? = nil,
+    keepsPhraseContext: Bool = true
   ) {
     rotateIfNeeded()
     counters.wordsTotal += 1
 
-    let rawToken = rawInput.normalizedDictionaryToken
-    let vnToken = transformed.normalizedDictionaryToken
+    let rawToken = rawInput.nfcDictionaryToken
+    let vnToken = transformed.nfcDictionaryToken
     let trackPerToken = !needsRecovery
 
+    var isMeaningfulVn: Bool? = nil
     if case .keepVietnamese = decision, trackPerToken {
       let dictionary = AutocorrectDictionary.shared
       if !dictionary.isLoaded { dictionary.warmUp() }  // đang trên `queue`, không phải event tap
-      meaningful.record(vnToken, recent: &meaningfulRecent, isMeaningful: dictionary.containsSyllable)
+      let meaningfulHit = !vnToken.isEmpty
+        && !vnToken.contains(" ")
+        && LexiconManager.shared.isMeaningfulVietnameseSyllable(vnToken)
+      isMeaningfulVn = meaningfulHit
+      if meaningfulHit,
+         let recorded = meaningful.recordWord(vnToken, isMeaningful: { _ in true }) {
+        meaningfulClause.append(recorded)
+        meaningful.recordClausePrefix(&meaningfulClause) { dictionary.phraseFrequency($0) }
+        markPersonalUsageDirty()
+      } else {
+        commitPendingMeaningfulClause()
+      }
     } else {
-      meaningfulRecent.removeAll()
+      commitPendingMeaningfulClause()
     }
 
     switch decision {
     case .keepVietnamese:
       counters.wordsKeptVietnamese += 1
       if trackPerToken, !vnToken.isEmpty {
-        counters.vnWordCounts[vnToken, default: 0] += 1
+        // Streak giữ mọi từ để `PersonalDictMiner` phát hiện từ mới ngoài từ điển.
         counters.vnKeepStreak[vnToken, default: 0] += 1
-        phraseTracker.recordVietnamese(token: vnToken, into: &counters)
+        if Self.isStatVietnameseWord(vnToken, prevalidatedMeaningful: isMeaningfulVn) {
+          counters.vnWordCounts[vnToken, default: 0] += 1
+          phraseTracker.recordVietnamese(token: vnToken, into: &counters, prevalidated: true)
+        } else {
+          phraseTracker.resetVietnamese()
+        }
       } else {
         phraseTracker.resetVietnamese()
       }
@@ -282,16 +483,21 @@ final class UsageStatistics {
     case .restoreRawEnglish:
       counters.wordsRestoredEnglish += 1
       if trackPerToken, !rawToken.isEmpty {
-        counters.enWordCounts[rawToken, default: 0] += 1
+        // Streak giữ mọi từ khôi phục để `PersonalDictMiner` đề xuất thêm từ mới (vd `docker`).
         counters.enRestoreStreak[rawToken, default: 0] += 1
-        phraseTracker.recordEnglish(token: rawToken, into: &counters)
+        if Self.isStatEnglishWord(rawToken) {
+          counters.enWordCounts[rawToken, default: 0] += 1
+          phraseTracker.recordEnglish(token: rawToken, into: &counters)
+        } else {
+          phraseTracker.resetEnglish()
+        }
       } else {
         phraseTracker.resetEnglish()
       }
       phraseTracker.resetVietnamese()
     case .keepRaw:
       counters.wordsKeptRaw += 1
-      if trackPerToken, !rawToken.isEmpty {
+      if trackPerToken, !rawToken.isEmpty, Self.isStatEnglishWord(rawToken) {
         counters.enWordCounts[rawToken, default: 0] += 1
         phraseTracker.recordEnglish(token: rawToken, into: &counters)
       } else {
@@ -312,6 +518,11 @@ final class UsageStatistics {
       counters.wordsSuggested += 1
       phraseTracker.resetVietnamese()
       phraseTracker.resetEnglish()
+    }
+
+    if !keepsPhraseContext {
+      commitPendingMeaningfulClause()
+      phraseTracker.resetAll()
     }
 
     if typoCorrectionApplied {
@@ -359,14 +570,20 @@ final class UsageStatistics {
 
   func scheduleFlush() {
     pendingFlushItem?.cancel()
-    let item = DispatchWorkItem { [weak self] in self?.flushNow() }
+    let item = DispatchWorkItem { [weak self] in self?.flushNow(commitClause: false) }
     pendingFlushItem = item
     queue.asyncAfter(deadline: .now() + 10, execute: item)
   }
 
-  func flushNow() {
+  /// Lưu xuống đĩa. Khi gọi từ hẹn giờ nghỉ 10s (`commitClause: false`), chụp bản sao có
+  /// gồm mệnh đề đang mở mà KHÔNG xoá `meaningfulClause` để người dùng nghĩ giữa câu không bị
+  /// đứt cụm; khi đóng phiên / `flushSynchronously()` (`commitClause: true`) thì chốt hẳn.
+  func flushNow(commitClause: Bool = false) {
+    if commitClause {
+      commitPendingMeaningfulClause()
+    }
     store.saveCurrentWeek(counters)
-    store.saveModel(meaningful, name: Self.meaningfulModelName)
+    store.saveModel(meaningfulSnapshotWithPendingClause(), name: Self.meaningfulModelName)
   }
 
   private func appendToPendingSuggestions(_ new: [PendingDictSuggestion]) {

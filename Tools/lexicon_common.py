@@ -58,16 +58,12 @@ VN_DIACRITIC_CHARS = set(
 # entry không có diacritic nhưng vẫn là VN syllable.
 VN_INITIAL_CLUSTERS = {"ng", "ngh", "nh", "kh", "ph", "th", "tr", "ch", "gh", "gi", "qu"}
 
-# Loanword phổ biến trong tiếng Việt, ASCII và không có marker nào — không suy
-# ra được bằng luật, phải curate. Dùng chung giữa merge_underthesea_deep.py
-# (cổng nhận Tier C) và audit_lexicon.py (miễn trừ khỏi luật drop).
+# Loanword Việt hoá (KHÔNG phải từ tiếng Anh trong `english[]`), ASCII và không có marker —
+# không suy ra được bằng luật, phải curate. Các từ tiếng Anh thuần (`acid`, `alpha`, `beta`,
+# `diesel`, `internet`, `ion`, `logic`, `radio`, `video`…) nằm ở `english[]` để Space Restore
+# trả nguyên vẹn và không đầu độc từ điển / thống kê tiếng Việt.
 TIER_C_ASCII_LOANWORDS: set[str] = {
-    # Chemistry / units
-    "acid", "axit", "kali", "oxy", "ion", "clo", "nitrat", "kalium",
-    "celsius", "fahrenheit",
-    # Science / tech
-    "alpha", "beta", "logic", "euclid", "radio", "video", "internet",
-    "diesel", "cassette", "apacthai",
+    "axit", "clo", "kali", "nitrat", "oxy",
 }
 
 

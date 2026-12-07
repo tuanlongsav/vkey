@@ -17,7 +17,7 @@ final class UsageStatisticsTests: XCTestCase {
     super.setUp()
     tmpDir = URL(fileURLWithPath: NSTemporaryDirectory())
       .appendingPathComponent("vkey-stats-\(UUID().uuidString)", isDirectory: true)
-    stats = UsageStatistics(storageDir: tmpDir)
+    stats = UsageStatistics(storageDir: tmpDir, isSecureInput: { false })
     Defaults.reset(.userAllowWords)
     Defaults.reset(.userKeepWords)
     Defaults.reset(.userDenyWords)
@@ -199,19 +199,19 @@ final class UsageStatisticsTests: XCTestCase {
 
   func test_removeTopEntry_english_addsUserDeny() {
     stats.recordCommit(
-      decision: .restoreRawEnglish("lol"),
-      rawInput: "lol", transformed: "lol", appBundleId: nil
+      decision: .restoreRawEnglish("hello"),
+      rawInput: "hello", transformed: "hello", appBundleId: nil
     )
     drainStatsQueue(stats)
-    XCTAssertTrue(stats.currentWeekSummary().topEnglishWords.contains { $0.word == "lol" })
+    XCTAssertTrue(stats.currentWeekSummary().topEnglishWords.contains { $0.word == "hello" })
 
-    stats.removeTopEntry(word: "lol", category: .english)
+    stats.removeTopEntry(word: "hello", category: .english)
     drainStatsQueue(stats)
     XCTAssertTrue(
-      Defaults[.userDenyWords].contains { $0.normalizedDictionaryToken == "lol" },
+      Defaults[.userDenyWords].contains { $0.normalizedDictionaryToken == "hello" },
       "Xóa từ EN từ top phải thêm deny list để không hiện lại"
     )
-    XCTAssertFalse(stats.currentWeekSummary().topEnglishWords.contains { $0.word == "lol" })
+    XCTAssertFalse(stats.currentWeekSummary().topEnglishWords.contains { $0.word == "hello" })
   }
 
   func testOnlyIsoWeekIdsAreAcceptedAsStatsFileNames() {

@@ -40,6 +40,7 @@ enum StartupMigrations {
     migrateLaunchersKeepMode()
     migrateLegacySmartSwitchApps()
     foldSuggestionToggle()
+    TypoCorrectionExceptions.migrateToUndoOnce()
     removeObsoleteStoredValues()
   }
 

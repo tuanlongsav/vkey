@@ -1,4 +1,5 @@
 import XCTest
+@testable import VKeyCore
 @testable import vkey
 
 /// Bộ nạp cụm của `AutocorrectDictionary`: tần suất, dòng cũ, cụm 4 âm tiết, tiền tố.
@@ -92,5 +93,157 @@ final class AutocorrectDictionaryTests: XCTestCase {
     XCTAssertGreaterThan(d.phraseFrequency(["thành", "phố"]), 100)
     XCTAssertGreaterThan(d.phraseFrequency(["động", "vật", "có", "vú"]), 100)
     XCTAssertTrue(d.isPhrasePrefix(["động", "vật", "có"]))
+  }
+
+  func testOldAndNewToneStylesShareMaxFrequencyForSyllablesAndPhrases() {
+    let d = AutocorrectDictionary(
+      syllableTSV: "tụy\t393\ntuỵ\t100\nhòa\t579\nhoà\t485\n",
+      phraseText: "buổi hòa nhạc\t350\nbiên hoà\t288\nbiên hòa\t400\n"
+    )
+    d.warmUp()
+    XCTAssertEqual(d.frequency("tuỵ"), 393, "biến thể kiểu mới lấy tần suất cao nhất")
+    XCTAssertEqual(d.frequency("tụy"), 393)
+    XCTAssertEqual(d.frequency("hoà"), 579)
+    XCTAssertEqual(d.phraseFrequency(["buổi", "hoà", "nhạc"]), 350, "cụm chỉ lưu kiểu cũ vẫn khớp kiểu mới")
+    XCTAssertTrue(d.isPhrasePrefix(["buổi", "hoà"]))
+    XCTAssertEqual(d.phraseFrequency(["biên", "hoà"]), 400, "hai biến thể gộp lấy max")
+    XCTAssertEqual(d.phraseFrequency(["biên", "hòa"]), 400)
+  }
+
+  func testVniNumericTokenDoesNotCollideWithCanonicalToneKey() {
+    let d = AutocorrectDictionary(syllableTSV: "tín\t550\nhòa\t579\n", phraseText: "")
+    d.warmUp()
+    XCTAssertEqual(d.frequency("tín"), 550)
+    XCTAssertEqual(d.frequency("tin1"), 0, "chuỗi có số VNI không được đụng khoá 'tin1' của 'tín'")
+    XCTAssertEqual(d.frequency("hoa2"), 0)
+  }
+
+  func testBundledDictionaryUnifiesOldAndNewTone() {
+    let d = AutocorrectDictionary()
+    d.warmUp()
+    XCTAssertGreaterThan(d.frequency("tuỵ"), 100, "tuỵ không còn bị rớt sàn 100")
+    XCTAssertEqual(d.frequency("tuỵ"), d.frequency("tụy"))
+    XCTAssertGreaterThan(d.phraseFrequency(["bị", "đe", "doạ"]), 100, "khớp 'bị đe dọa' kiểu cũ")
+    XCTAssertEqual(d.phraseFrequency(["thuỵ", "sĩ"]), d.phraseFrequency(["thụy", "sĩ"]))
+    XCTAssertGreaterThan(d.phraseFrequency(["thuỵ", "sĩ"]), 100)
+    XCTAssertEqual(d.phraseFrequency(["biên", "thuỷ"]), d.phraseFrequency(["biên", "thủy"]))
+  }
+
+  func testBundledDictionaryHasNoCleanedGarbageOrEnglishLeaks() {
+    let d = AutocorrectDictionary()
+    d.warmUp()
+
+    let removedSyllables = [
+      "đuờng", "truờng", "thuơng", "thưọng", "hìinh", "sìi", "côống",
+      "aỏi", "biêt", "gièy", "gỵa", "lâp", "lŏàn", "têt",
+      "tươì",
+      "internet", "trust", "chocolate", "video", "radio", "trackpad", "transistor",
+      "ă", "â", "ỵ",
+    ]
+    for bad in removedSyllables {
+      XCTAssertFalse(d.containsSyllable(bad), "'\(bad)' không được còn trong autocorrect-syllables.tsv")
+    }
+
+    // Các lỗi đặt dấu sai vị trí có cùng khoá chuẩn với âm tiết thật (`gịa` ≡ `giạ`, `rià` ≡ `rìa`...)
+    // nên `d.containsSyllable` cố tình khớp qua khoá chuẩn; kiểm tra trực tiếp dạng viết thô trong tệp.
+    let rawSyllables = Set(
+      (Bundle.textResource("autocorrect-syllables", withExtension: "tsv") ?? "")
+        .utf8.split(separator: 0x0A)
+        .compactMap { line -> String? in
+          let s = Substring(line)
+          guard let tab = s.firstIndex(of: "\t") else { return nil }
+          return String(s[..<tab])
+        }
+    )
+    for badToneSpelling in ["gịa", "ngóeo", "ngươí", "rià", "sóoc", "tơì", "tươì"] {
+      XCTAssertFalse(rawSyllables.contains(badToneSpelling),
+                     "'\(badToneSpelling)' không được xuất hiện nguyên văn trong autocorrect-syllables.tsv")
+    }
+
+    let rawPhrases = Set(
+      (Bundle.textResource("autocorrect-phrases", withExtension: "txt") ?? "")
+        .utf8.split(separator: 0x0A)
+        .map { line -> String in
+          let s = Substring(line)
+          return String(s.firstIndex(of: "\t").map { s[..<$0] } ?? s)
+        }
+    )
+    for badTonePhrase in ["giặt gịa", "áo tơì", "ăn sống nuốt tươì"] {
+      XCTAssertFalse(rawPhrases.contains(badTonePhrase),
+                     "'\(badTonePhrase)' không được xuất hiện nguyên văn trong autocorrect-phrases.txt")
+    }
+
+    let removedPhrases: [[String]] = [
+      ["the", "internet"],
+      ["cam", "đuờng"],
+      ["chân", "gièy", "chân", "dép"],
+      ["giặt", "gỵa"],
+      ["hắc", "lŏàn"],
+      ["lâp", "tâm"],
+      ["phi", "truờng"],
+      ["siêu", "hìinh", "học"],
+      ["áo", "tơì"],
+      ["ăn", "sống", "nuốt", "tươì"],
+      // Cụm bot sinh học Wikipedia & mảnh cắt cụt đã bị lọc bằng Branching Entropy + C-value + biên hư từ.
+      ["hoa", "trong"],
+      ["cánh", "cứng", "trong"],
+      ["bướm", "đêm", "trong"],
+      ["nhện", "trong"],
+      ["rêu", "trong"],
+      ["quan", "đến"],
+      ["cả", "các"],
+      ["cho", "mượn", "tại"],
+      ["anh", "trai", "của"],
+    ]
+    for phrase in removedPhrases {
+      XCTAssertFalse(d.containsPhrase(phrase), "'\(phrase.joined(separator: " "))' không được còn trong autocorrect-phrases.txt")
+    }
+
+    // Các từ/cụm tiếng Việt hợp lệ có dạng biên và từ ghép hiện đại từ viwiktionary phải có mặt.
+    for valid in ["cứu", "lưu", "boong", "xoong", "huơ", "thuở", "axit", "oxy", "clo", "kali", "nitrat"] {
+      XCTAssertTrue(d.containsSyllable(valid), "'\(valid)' phải được giữ")
+    }
+    for validPhrase in [
+      ["ề", "à"], ["ồ", "ề"], ["ộ", "ệ"], ["y", "tế"], ["học", "sinh", "giỏi"],
+      ["an", "ninh", "mạng"], ["an", "sinh", "xã", "hội"], ["an", "toàn", "dữ", "liệu"],
+      ["an", "toàn", "giao", "thông"], ["nước", "mặt"],
+    ] {
+      XCTAssertTrue(d.containsPhrase(validPhrase), "'\(validPhrase.joined(separator: " "))' phải được giữ")
+    }
+  }
+
+  /// Tệp cụm đóng gói trong app không được chứa hai dòng trùng khoá chuẩn (biến thể dấu cũ/mới).
+  func testBundledPhraseFileHasNoCanonicalToneDuplicates() throws {
+    let raw = try XCTUnwrap(Bundle.textResource("autocorrect-phrases", withExtension: "txt"))
+    var seen = Set<String>()
+    seen.reserveCapacity(80_000)
+    var duplicates: [String] = []
+    for rawLine in raw.utf8.split(separator: 0x0A) {
+      let line = Substring(rawLine)
+      let phrasePart = line.firstIndex(of: "\t").map { line[..<$0] } ?? line
+      let key = VietnameseSyllableKey.phraseLookupKey(from: String(phrasePart))
+      guard !key.isEmpty else { continue }
+      if !seen.insert(key).inserted {
+        duplicates.append(String(phrasePart))
+        if duplicates.count >= 5 { break }
+      }
+    }
+    XCTAssertTrue(duplicates.isEmpty, "autocorrect-phrases.txt còn dòng trùng khoá chuẩn: \(duplicates)")
+  }
+
+  /// Tệp dùng xuống dòng CRLF (`\r\n`) vẫn phải tách dòng đúng cho cả âm tiết lẫn cụm.
+  func testHandlesCRLFLineEndingsForSyllablesAndPhrases() {
+    let d = AutocorrectDictionary(
+      syllableTSV: "không\t695\r\nhọc\t500\r\nsinh\t420\r\n",
+      phraseText: "học sinh\t480\r\nthành phố\t450\r\nnhà cửa\r\n"
+    )
+    d.warmUp()
+    XCTAssertEqual(d.frequency("không"), 695)
+    XCTAssertEqual(d.frequency("học"), 500)
+    XCTAssertEqual(d.frequency("sinh"), 420)
+    XCTAssertEqual(d.phraseFrequency(["học", "sinh"]), 480)
+    XCTAssertEqual(d.phraseFrequency(["thành", "phố"]), 450)
+    XCTAssertEqual(d.phraseFrequency(["nhà", "cửa"]), 100)
+    XCTAssertTrue(d.isPhrasePrefix(["thành"]))
   }
 }

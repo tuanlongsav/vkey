@@ -13,10 +13,95 @@ final class SpellDecisionEngineTests: SpellResetTestCase {
     XCTAssertTrue(manager.isVietnameseWord("việt"))
     XCTAssertTrue(manager.isEnglishWord("text"))
     XCTAssertTrue(manager.shouldApplyLegacyRestore(transformed: "ò", rawInput: "of"))
+    // Offline (chỉ có syllables.txt kiểu mới): âm tiết đặt dấu kiểu cũ vẫn phải hợp lệ.
+    XCTAssertTrue(manager.isVietnameseWord("khỏe"))
+    XCTAssertTrue(manager.isVietnameseWord("hòa"))
+    XCTAssertTrue(manager.isVietnameseWord("thủy"))
+    // Từ điển tiếng Anh dự phòng offline (Resources/english-common.txt) sẵn sàng ngay khi chưa tải gói.
+    XCTAssertTrue(manager.hasFullEnglishDictionary)
+    for word in ["hello", "swift", "internet", "trust", "gigabyte", "trackpad", "abnormal", "kubernetes", "usa"] {
+      XCTAssertTrue(manager.isEnglishWord(word), "offline fallback phải có '\(word)'")
+    }
+    // Rác 2 ký tự/Telex và tiếng lóng/tiếng Việt lọt từ wordfreq phải đã bị SCOWL+OEWN lọc sạch.
+    for junk in ["aa", "aw", "af", "ar", "ff", "ss", "ng", "th", "ch", "ph", "bb", "cc", "tinh", "didnt", "alot", "lmao"] {
+      XCTAssertFalse(manager.isEnglishWord(junk), "offline fallback không được chứa rác '\(junk)'")
+    }
+    // Instance cục bộ (`updatePackageURL != nil`) cô lập khỏi `EnVnReference.shared`.
+    EnVnReference.shared.load(en2vn: ["abide": ["tuân theo"]], vn2en: nil)
+    defer { LexiconManager.shared.reload() }
+    XCTAssertFalse(manager.isKnownEnglish("abide", useEnVnReference: true),
+                   "instance LexiconManager cục bộ không được đọc rò EnVnReference.shared")
+    XCTAssertFalse(manager.isMeaningfulVietnameseSyllable("internet"))
+    XCTAssertFalse(manager.isMeaningfulVietnameseSyllable("trust"))
+    // Danh sách instant-restore giữa từ phải giữ hẹp (~246 từ), không phình theo english-common.txt.
+    XCTAssertTrue(manager.isInstantRestoreEnglish("text"))
+    XCTAssertFalse(manager.isInstantRestoreEnglish("hello"))
+    XCTAssertFalse(manager.isInstantRestoreEnglish("internet"))
+  }
+
+  func testRepoLexiconUpdatePackagePassesValidationAndCleanup() throws {
+    let repoRoot = URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent()  // LexiconTests/
+      .deletingLastPathComponent()  // vkeyTests/
+      .deletingLastPathComponent()  // repo root
+    let packageURL = repoRoot.appendingPathComponent("lexicon-update.json")
+    let data = try Data(contentsOf: packageURL)
+    let pkg = try JSONDecoder().decode(LexiconUpdatePackage.self, from: data).validated()
+
+    XCTAssertGreaterThanOrEqual(pkg.version, 13)
+    let vn = Set(pkg.vietnamese)
+    let en = Set(pkg.english)
+    for bad in [
+      "đuờng", "truờng", "thuơng", "hìinh", "côống", "aỏi", "biêt", "lâp", "lŏàn", "têt",
+      "gịa", "ngóeo", "ngươí", "rià", "sóoc", "tơì", "tươì",
+      "internet", "trust", "chocolate", "trackpad",
+    ] {
+      XCTAssertFalse(vn.contains(bad), "'\(bad)' không được còn trong lexicon-update.json vietnamese[]")
+    }
+    for moved in ["gigabyte", "trackpad", "transistor", "celsius", "fahrenheit", "abnormal", "kubernetes"] {
+      XCTAssertTrue(en.contains(moved), "'\(moved)' phải nằm trong lexicon-update.json english[]")
+    }
+    for badEn in ["aa", "aw", "af", "ar", "ff", "ss", "ng", "th", "tinh", "didnt", "alot", "lmao"] {
+      XCTAssertFalse(en.contains(badEn), "'\(badEn)' không được còn trong lexicon-update.json english[]")
+    }
+    let mappingKeys = Set((pkg.enVnMapping ?? [:]).keys)
+    let overlap = en.intersection(mappingKeys)
+    XCTAssertTrue(overlap.isEmpty, "english[] và en_vn_mapping không được trùng nhau: \(overlap.sorted().prefix(10))")
+  }
+
+  func testLexiconManagerMeaningfulVietnameseAndKnownEnglish() {
+    let snapshot = DefaultsSnapshot(.personalDictionaryEnabled, .userAllowWords, .userDenyWords, .useEnVnReference)
+    defer { snapshot.restore() }
+    Defaults[.personalDictionaryEnabled] = true
+    Defaults[.userAllowWords] = ["docker", "krông"]
+    Defaults[.userDenyWords] = ["khỏe"]
+    Defaults[.useEnVnReference] = true
+
+    AutocorrectDictionary.shared.warmUp()
+    let mgr = LexiconManager.shared
+    XCTAssertFalse(mgr.isVietnameseWord("khoẻ"), "chặn 'khỏe' phải chặn cả biến thể 'khoẻ'")
+    XCTAssertFalse(mgr.isMeaningfulVietnameseSyllable("a"), "chữ đơn ASCII không phải âm tiết có nghĩa")
+    XCTAssertFalse(mgr.isMeaningfulVietnameseSyllable("ă"), "chữ 1 ký tự mức sàn không phải từ độc lập")
+    XCTAssertTrue(mgr.isMeaningfulVietnameseSyllable("ở"), "từ 1 chữ có dấu chuẩn trong syllables.txt")
+    XCTAssertTrue(mgr.isMeaningfulVietnameseSyllable("ý"))
+    XCTAssertTrue(mgr.isMeaningfulVietnameseSyllable("sinh"))
+    if mgr.hasFullEnglishDictionary {
+      XCTAssertFalse(mgr.isMeaningfulVietnameseSyllable("internet"), "từ Anh lọt gói không vào thống kê Việt")
+      XCTAssertFalse(mgr.isMeaningfulVietnameseSyllable("trust"))
+    }
+    XCTAssertTrue(mgr.isMeaningfulEnglishWord("docker"), "từ ASCII trong userAllowWords tính là từ Anh")
+
+    // Từ trong en_vn_mapping phải được `isKnownEnglish` nhận diện khi bật tham chiếu Anh–Việt.
+    EnVnReference.shared.load(en2vn: ["abide": ["tuân theo"]], vn2en: nil)
+    // Nạp lại từ điển gốc để không ảnh hưởng test khác kể cả khi assertion thất bại.
+    defer { mgr.reload() }
+    XCTAssertTrue(mgr.isKnownEnglish("abide", useEnVnReference: true))
+    XCTAssertFalse(mgr.isKnownEnglish("abide", useEnVnReference: false))
   }
 
   func testLexiconManagerHybridPrefersHigherVersionPackage() throws {
     let path = URL(fileURLWithPath: "/tmp/vkey-lexicon-update-test.json")
+    defer { try? FileManager.default.removeItem(at: path) }
     let manager = LexiconManager(updatePackageURL: path)
     let package = """
     {
@@ -35,6 +120,8 @@ final class SpellDecisionEngineTests: SpellResetTestCase {
     XCTAssertEqual(sources.vn, .updatePackage)
     XCTAssertTrue(manager.isVietnameseWord("thành"))
     XCTAssertTrue(manager.isEnglishWord("deploy"))
+    XCTAssertFalse(manager.hasFullEnglishDictionary, "gói cập nhật thay thế fallback offline")
+    XCTAssertFalse(manager.isEnglishWord("hello"))
   }
 
   /// Fix #2: gói ĐÃ LƯU trên đĩa cũng phải qua cổng kiểm tra khi load — gói vi

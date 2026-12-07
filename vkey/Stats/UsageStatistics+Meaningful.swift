@@ -16,36 +16,73 @@ extension UsageStatistics {
   /// nền khi đã cũ — an toàn gọi trên luồng event tap. Tắt thống kê → rỗng.
   func personalUsage(now: Date = Date()) -> PersonalUsage {
     guard Defaults[.statisticsEnabled] else { return .empty }
-    personalUsageLock.lock()
-    let snapshot = personalUsageSnapshot
-    let stale = now.timeIntervalSince(personalUsageBuiltAt) >= personalUsageRefreshInterval
-    if stale { personalUsageBuiltAt = now }
-    personalUsageLock.unlock()
+    let (snapshot, stale): (PersonalUsage, Bool) = personalUsageState.withLock { state in
+      let neverBuilt = state.builtAt == .distantPast
+      let needsRebuild = neverBuilt
+        || (state.dirty && now.timeIntervalSince(state.builtAt) >= personalUsageRefreshInterval)
+      if needsRebuild {
+        state.builtAt = now
+        state.dirty = false
+      }
+      return (state.snapshot, needsRebuild)
+    }
     if stale {
       queue.async { [weak self] in self?.rebuildPersonalUsage() }
     }
     return snapshot
   }
 
-  /// Dựng ảnh chụp ngay (đồng bộ). Dùng lúc khởi động ở nền và trong test.
-  func rebuildPersonalUsageNow() {
-    queue.sync { rebuildPersonalUsage() }
+  /// Chạy trên `queue`: trả bản chụp `meaningful` có tính cả `meaningfulClause` đang mở mà
+  /// KHÔNG làm đứt hay xoá `meaningfulClause` (dùng cho hàm đọc, hẹn giờ lưu 10s và dựng
+  /// `personalUsageSnapshot`).
+  func meaningfulSnapshotWithPendingClause() -> MeaningfulUsageModel {
+    guard meaningfulClause.count >= 2 else { return meaningful }
+    let dictionary = AutocorrectDictionary.shared
+    if !dictionary.isLoaded { dictionary.warmUp() }
+    var snapshot = meaningful
+    snapshot.recordClause(meaningfulClause) { dictionary.phraseFrequency($0) }
+    return snapshot
   }
 
-  /// Chạy trên `queue`. Đọc mô hình từ / cụm có nghĩa (nhiều tuần, đã suy giảm).
+  /// Chạy trên `queue`: chốt mệnh đề đang mở qua phân đoạn DP (`PhraseSegmenter.segments`).
+  func commitPendingMeaningfulClause() {
+    guard !meaningfulClause.isEmpty else { return }
+    let clause = meaningfulClause
+    meaningfulClause.removeAll()
+    guard clause.count >= 2 else { return }
+    let dictionary = AutocorrectDictionary.shared
+    if !dictionary.isLoaded { dictionary.warmUp() }
+    meaningful.recordClause(clause) { dictionary.phraseFrequency($0) }
+    markPersonalUsageDirty()
+  }
+
+  /// Dựng ảnh chụp ngay (đồng bộ). Dùng lúc khởi động ở nền và trong test.
+  func rebuildPersonalUsageNow() {
+    queue.sync {
+      rebuildPersonalUsage()
+    }
+  }
+
+  /// Chạy trên `queue`. Đọc mô hình từ / cụm có nghĩa (kèm mệnh đề đang mở, không làm đứt).
   func rebuildPersonalUsage() {
-    let usage = meaningful.personalUsage()
-    personalUsageLock.lock()
-    personalUsageSnapshot = usage
-    personalUsageLock.unlock()
+    let usage = meaningfulSnapshotWithPendingClause().personalUsage()
+    personalUsageState.withLock { state in
+      state.snapshot = usage
+      state.builtAt = Date()
+      state.dirty = false
+    }
+  }
+
+  func markPersonalUsageDirty() {
+    personalUsageState.withLock { $0.dirty = true }
   }
 
   // MARK: - Từ / cụm có nghĩa
 
-  /// Cụm có nghĩa hay dùng (điểm ≥ `minScore`), giảm dần.
+  /// Cụm có nghĩa hay dùng (điểm ≥ `minScore`), giảm dần (chỉ đọc, không cắt mệnh đề đang gõ).
   func meaningfulTopPhrases(minScore: Double = 2, limit: Int = 50) -> [WordCount] {
     queue.sync {
-      meaningful.topPhrases(minScore: minScore, limit: limit)
+      meaningfulSnapshotWithPendingClause().topPhrases(minScore: minScore, limit: limit)
         .map { WordCount(word: $0.phrase, count: Int($0.score.rounded())) }
     }
   }
@@ -53,6 +90,7 @@ extension UsageStatistics {
   func removeMeaningfulEntry(_ entry: String) {
     queue.async { [weak self] in
       guard let self else { return }
+      self.commitPendingMeaningfulClause()
       self.meaningful.remove(entry)
       self.rebuildPersonalUsage()
       self.scheduleFlush()
@@ -60,7 +98,9 @@ extension UsageStatistics {
   }
 
   func meaningfulUsageForExport() -> MeaningfulUsageModel {
-    queue.sync { meaningful }
+    queue.sync {
+      meaningfulSnapshotWithPendingClause()
+    }
   }
 
   /// Gộp mô hình từ bản sao lưu (lấy điểm lớn hơn từng mục).

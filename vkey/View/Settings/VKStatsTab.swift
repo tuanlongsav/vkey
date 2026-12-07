@@ -13,7 +13,6 @@ struct VKStatsTab: View {
 
   @State var summary: UsageSummary?
   @State var historical: [UsageSummary] = []
-  @State private var topVNPhrases: [WordCount] = []
   @State var meaningfulPhrases: [WordCount] = []
   @State var typoLog: [UsageStatistics.TypoLogEntry] = []
   @State var topENPhrases: [WordCount] = []
@@ -79,8 +78,6 @@ struct VKStatsTab: View {
     historical = UsageStatistics.shared.historicalSummaries()
     meaningfulPhrases = UsageStatistics.shared.meaningfulTopPhrases(minScore: 2, limit: 100)
     typoLog = UsageStatistics.shared.typoCorrectionLogThisWeek()
-    topVNPhrases = UsageStatistics.shared.aggregatedTopVietnamesePhrases(
-      minWords: 2, maxWords: 3, threshold: 3)
     topENPhrases = UsageStatistics.shared.aggregatedTopEnglishPhrases(
       minWords: 2, maxWords: 3, threshold: 3)
   }
@@ -89,7 +86,9 @@ struct VKStatsTab: View {
     switch category {
     case .vietnamese:        return topVN
     case .english:           return topEN
-    case .vietnamesePhrases: return topVNPhrases
+    case .vietnamesePhrases:
+      return UsageStatistics.shared.aggregatedTopVietnamesePhrases(
+        minWords: 2, maxWords: 3, threshold: 3)
     case .meaningfulPhrases: return meaningfulPhrases
     case .englishPhrases:    return topENPhrases
     }

@@ -8,6 +8,7 @@
 //
 
 import Foundation
+import os
 import VKeyCore
 
 final class SuggestionService {
@@ -15,42 +16,79 @@ final class SuggestionService {
 
   private let lexiconManager: LexiconManager
 
-  // L6: cache mảng snapshot từ điển thay vì copy cả Set → Array mỗi lần gọi.
-  // Invalidate theo version từ điển. Lock để an toàn nếu gọi từ nhiều thread.
-  private let cacheLock = NSLock()
-  private var cachedCandidates: [String] = []
-  /// `vietnameseFolded` của từng mục `cachedCandidates` (cùng chỉ số) — trước
-  /// đây gập dấu lại cho CẢ từ điển (~9k từ, mỗi từ hai `replacingOccurrences`
-  /// + `folding`) ở mỗi lần gợi ý.
-  private var cachedFolded: [String] = []
-  /// Dạng gập dấu → từ, chỉ giữ dạng gập dấu của đúng MỘT từ (đường gõ: `uniqueFoldedMatch`).
-  private var cachedUniqueByFolded: [String: String] = [:]
-  private var cachedVnVersion: Int = Int.min
+  private struct CacheKey: Equatable {
+    let version: Int
+    let source: LexiconSource
+  }
+
+  /// Snapshot bất biến của bảng gập dấu: đọc trên đường gõ chỉ cần 1 khoá `OSAllocatedUnfairLock`
+  /// cực ngắn rồi tra ngoài khoá, không giữ khoá trong lúc gập dấu cả từ điển.
+  private final class CacheSnapshot: @unchecked Sendable {
+    let key: CacheKey
+    let words: [String]
+    /// `vietnameseFolded` của từng mục `words` (cùng chỉ số).
+    let folded: [String]
+    /// Dạng gập dấu → từ, chỉ giữ dạng gập dấu của đúng MỘT từ (đường gõ: `uniqueFoldedMatch`).
+    let uniqueByFolded: [String: String]
+
+    init(key: CacheKey, words: [String], folded: [String], uniqueByFolded: [String: String]) {
+      self.key = key
+      self.words = words
+      self.folded = folded
+      self.uniqueByFolded = uniqueByFolded
+    }
+  }
+
+  private let snapshotLock = OSAllocatedUnfairLock<CacheSnapshot?>(initialState: nil)
 
   init(lexiconManager: LexiconManager = .shared) {
     self.lexiconManager = lexiconManager
   }
 
-  /// Snapshot từ điển VN, cache lại và chỉ dựng lại khi version đổi.
-  private func candidateSnapshot() -> (words: [String], folded: [String]) {
-    let version = lexiconManager.snapshotVersions().vn
-    cacheLock.lock()
-    defer { cacheLock.unlock() }
-    if version != cachedVnVersion {
-      cachedCandidates = lexiconManager.vietnameseWordsSnapshot()
-      cachedFolded = cachedCandidates.map(\.vietnameseFolded)
-      var unique: [String: String] = [:]
-      var ambiguous: Set<String> = []
-      for (word, folded) in zip(cachedCandidates, cachedFolded) where !ambiguous.contains(folded) {
-        if unique.updateValue(word, forKey: folded) != nil {
-          unique[folded] = nil
-          ambiguous.insert(folded)
+  /// Dựng sẵn bảng gập dấu ở nền lúc khởi động để lần tra đầu trên event tap không phải dựng.
+  func warmUp() {
+    _ = currentSnapshot()
+  }
+
+  /// Snapshot từ điển VN, cache lại theo `(version, source)` và dựng ngoài khoá khi đổi.
+  private func currentSnapshot() -> CacheSnapshot {
+    let header = lexiconManager.vietnameseVersionSource()
+    let headerKey = CacheKey(version: header.version, source: header.source)
+    if let existing = snapshotLock.withLock({ $0 }), existing.key == headerKey {
+      return existing
+    }
+    let meta = lexiconManager.vietnameseWordsSnapshotWithMeta()
+    let key = CacheKey(version: meta.version, source: meta.source)
+    let words = meta.words
+    var folded: [String] = []
+    folded.reserveCapacity(words.count)
+    var unique: [String: String] = [:]
+    unique.reserveCapacity(words.count / 3)
+    var ambiguous: Set<String> = []
+    ambiguous.reserveCapacity(words.count / 3)
+
+    for word in words {
+      let f = word.vietnameseFolded
+      folded.append(f)
+      if !ambiguous.contains(f) {
+        if unique.updateValue(word, forKey: f) != nil {
+          unique[f] = nil
+          ambiguous.insert(f)
         }
       }
-      cachedUniqueByFolded = unique
-      cachedVnVersion = version
     }
-    return (cachedCandidates, cachedFolded)
+
+    let next = CacheSnapshot(key: key, words: words, folded: folded, uniqueByFolded: unique)
+    let latest = lexiconManager.vietnameseVersionSource()
+    let latestKey = CacheKey(version: latest.version, source: latest.source)
+    if key == latestKey {
+      snapshotLock.withLock { current in
+        if current?.key != key {
+          current = next
+        }
+      }
+    }
+    return next
   }
 
   /// Từ duy nhất của từ điển VN có cùng dạng gập dấu với `word` (`nil` khi không có hoặc
@@ -60,10 +98,7 @@ final class SuggestionService {
   func uniqueFoldedMatch(for word: String) -> String? {
     let queryFolded = word.normalizedDictionaryToken.vietnameseFolded
     guard !queryFolded.isEmpty else { return nil }
-    _ = candidateSnapshot()
-    cacheLock.lock()
-    defer { cacheLock.unlock() }
-    return cachedUniqueByFolded[queryFolded]
+    return currentSnapshot().uniqueByFolded[queryFolded]
   }
 
   /// Gợi ý chính tả tiếng Việt cho `word` (từ điển VN đang dùng), xếp hạng Levenshtein trên
@@ -75,7 +110,7 @@ final class SuggestionService {
     let queryFolded = query.vietnameseFolded
     guard !queryFolded.isEmpty else { return [] }
 
-    let snapshot = candidateSnapshot()
+    let snapshot = currentSnapshot()
     let candidates = zip(snapshot.words, snapshot.folded)
       .map { candidate, foldedCandidate -> SuggestionCandidate in
         let distance = StringDistance.levenshtein(queryFolded, foldedCandidate)

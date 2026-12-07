@@ -54,8 +54,11 @@ public enum CommitPolicy {
       cfg.typingMethod = method
       return cfg
     }
+    // Một bảng tra cho cả xếp hạng lẫn tiền kiểm sửa từ có thật (dựng lười).
+    let table = LazyBox(lookup)
     let ranking = typoRanking(
-      rawInput: rawInput, method: method, env: env, leftContext: leftContext, lookup: lookup)
+      rawInput: rawInput, method: method, env: env, leftContext: leftContext,
+      lookup: { table.value() })
     let typoAllowed = allowsTypoCorrection(
       rawInput: rawInput, method: method, suppressed: typoSuppressed, exceptions: exceptions())
     let typo = typoAllowed ? TypoContext(correction: ranking.value) : nil
@@ -66,22 +69,35 @@ public enum CommitPolicy {
     }
 
     if current == rawInput {
-      // Màn hình đã là phím thô; chỉ còn xét sửa "an toàn": gõ lặp phím (`thhanhf` →
-      // "thành"), phụ âm đầu sai luật (`kais`), hoặc — khi có ngữ cảnh tiếng Việt bên trái —
-      // quên phím dấu / phím kề khớp cụm. Không có khả năng nào thì khỏi xếp hạng (mọi từ
-      // tiếng Anh / mã lạ đều qua đây).
+      // Màn hình đã là phím thô; xét sửa "an toàn": gõ lặp phím (`thhanhf` → "thành"), phụ âm
+      // đầu sai luật (`kais`), hoặc — khi có ngữ cảnh tiếng Việt bên trái — quên phím dấu /
+      // phím kề khớp cụm. Không có khả năng nào thì khỏi xếp hạng (mọi từ tiếng Anh / mã lạ
+      // đều qua đây).
       let rawChars = Array(rawInput)
-      guard typo != nil,
-            KeySpaceCorrector.hasRepeatedKey(rawChars, markKeys: KeySpaceCorrector.markKeys(for: method))
-              || KeySpaceCorrector.initialSpellingVariant(of: rawChars) != nil
-              || !leftContext.isEmpty
-      else { return nil }
-      guard let decision = engine.unchangedRawTypoDecision(
-        rawInput: rawInput, config: config(), typo: typo,
-        firstLetterUserCapitalized: firstLetterUserCapitalized(
-          rawInput: rawInput, autoCapitalized: word.firstLetterAutoCapitalized))
-      else { return nil }
-      return (decision, mapped(decision), true)
+      if typo != nil,
+         KeySpaceCorrector.hasRepeatedKey(rawChars, markKeys: KeySpaceCorrector.markKeys(for: method))
+           || KeySpaceCorrector.initialSpellingVariant(of: rawChars) != nil
+           || !leftContext.isEmpty,
+         let decision = engine.unchangedRawTypoDecision(
+           rawInput: rawInput, config: config(), typo: typo,
+           firstLetterUserCapitalized: firstLetterUserCapitalized(
+             rawInput: rawInput, autoCapitalized: word.firstLetterAutoCapitalized))
+      {
+        return (decision, mapped(decision), true)
+      }
+      // Chữ có thật không dấu nhưng hiếm và lạc cụm, còn cụm thói quen chỉ khác một phím:
+      // tiền kiểm rẻ (`habitualNextWords`) chặn ngay khi không có thói quen.
+      if typo != nil, !word.stopProcessing,
+         env.isRealSyllable(current.nfcDictionaryToken),
+         let fixedWord = realWordHabitCorrection(
+           rawInput: rawInput, current: current, leftContext: leftContext,
+           firstLetterAutoCapitalized: word.firstLetterAutoCapitalized, config: config(),
+           ranking: ranking, lookup: { table.value() }, isEnglishWord: isEnglishWord)
+      {
+        let fixed = SpellDecision.correctTypo(fixedWord)
+        return (fixed, mapped(fixed), false)
+      }
+      return nil
     }
 
     let needsRecovery = word.wordState.needsRecovery(options: env.options)
@@ -102,7 +118,44 @@ public enum CommitPolicy {
     if typoSuppressed, case .unknownVietnamese = decision, case .restoreRaw = commitAction {
       commitAction = .none
     }
+    if case .keepVietnamese = decision, commitAction == .none, typo != nil, !needsRecovery,
+       let fixedWord = realWordHabitCorrection(
+         rawInput: rawInput, current: current, leftContext: leftContext,
+         firstLetterAutoCapitalized: word.firstLetterAutoCapitalized, config: config(),
+         ranking: ranking, lookup: { table.value() }, isEnglishWord: isEnglishWord)
+    {
+      let fixed = SpellDecision.correctTypo(fixedWord)
+      return (fixed, mapped(fixed), needsRecovery)
+    }
     return (decision, commitAction, needsRecovery)
+  }
+
+  /// Chữ có thật nhưng lạc cụm, còn cụm người dùng hay gõ chỉ khác một phím (`tương` +
+  /// `tuwju` "tựu" → "tự"): chữ sửa (chữ thường), hoặc `nil`. Cổng: tự sửa khi xuống từ đang
+  /// bật, có ngữ cảnh trái, chữ đầu không do người gõ viết hoa (tên riêng), phím thô / chữ
+  /// không phải từ tiếng Anh; phần còn lại xem `TypoCorrector.realWordPhraseCorrection`.
+  /// Tiền kiểm rẻ (từ trước có cụm thói quen gần chữ gõ ra không) chạy trước khi xếp hạng.
+  static func realWordHabitCorrection(
+    rawInput: String,
+    current: String,
+    leftContext: [String],
+    firstLetterAutoCapitalized: Bool,
+    config cfg: @autoclosure () -> SpellDecisionConfig,
+    ranking: LazyBox<TypoCorrector.Result>,
+    lookup: () -> TypoCorrector.Lookup,
+    isEnglishWord: (String) -> Bool
+  ) -> String? {
+    guard let prev = leftContext.last?.nfcLowercased,
+          !firstLetterUserCapitalized(rawInput: rawInput, autoCapitalized: firstLetterAutoCapitalized)
+    else { return nil }
+    let table = lookup()
+    guard table.realWordHabitCorrection, table.personal.habitualNextWords(after: prev) != nil else { return nil }
+    let config = cfg()
+    guard config.autoTypoCorrection, config.autoApplyTypoCorrection,
+          !isEnglishWord(rawInput.lowercased()), !isEnglishWord(current.lowercased())
+    else { return nil }
+    return TypoCorrector.realWordPhraseCorrection(
+      original: current, ranked: { ranking.value() }, leftContext: leftContext, lookup: table)?.word
   }
 
   /// Hình dạng phím thô được phép tự sửa: ≥ 3 phím; Telex chỉ chữ cái, VNI chữ cái + số;
@@ -167,16 +220,17 @@ public enum CommitPolicy {
       var replayEnv = env
       replayEnv.unknownSyllablePolicy = .restoreRaw
       let table = lookup()
-      let basicVariants = KeySpaceCorrector.typedVariants(keys: rawInput, method: method, env: replayEnv)
-      let basic = TypoCorrector.rank(
-        keys: rawInput, method: method, env: replayEnv, leftContext: leftContext, lookup: table,
-        reusingBasic: basicVariants)
+      let (basicVariants, original) = KeySpaceCorrector.typedVariantsWithOriginal(
+        keys: rawInput, method: method, env: replayEnv)
+      var basic = TypoCorrector.rank(
+        typedVariants: basicVariants, leftContext: leftContext, lookup: table)
+      basic.originalIsWord = table.frequency(original.nfcLowercased) > TypoCorrector.floorFrequency
       guard !basic.originalIsWord, !leftContext.isEmpty else { return basic }
       // Tầng cơ bản đã chắc VÀ khớp cụm: không gì thay được.
       if basic.isConfident, let best = basic.best, best.context >= .bigram { return basic }
       let extended = TypoCorrector.rank(
         keys: rawInput, method: method, env: replayEnv, leftContext: leftContext, lookup: table,
-        extended: true, reusingBasic: basicVariants)
+        extended: true, reusingBasic: basicVariants, knownOriginal: original)
       guard basic.isConfident else { return extended.isConfident ? extended : basic }
       // Tầng cơ bản chắc nhưng không có bằng chứng cụm (vd phụ âm đầu `gef` → "ghè"): chỉ đổi
       // khi tầng mở rộng chắc chắn với một từ khác khớp cụm (`bạn` + `gef` → "bè").
@@ -227,7 +281,7 @@ public enum CommitPolicy {
     guard !next.isEmpty, table.frequency(next) > 0 else { return nil }
     let ranked = TypoCorrector.rank(
       keys: raw, method: method, env: replayEnv, leftContext: previous.contextBefore,
-      rightContext: next, lookup: table, extended: true)
+      rightContext: next, lookup: table, extended: true, knownOriginal: typed)
     guard !ranked.originalIsWord, ranked.isConfident, let best = ranked.best,
           best.context >= .bigram, best.word != typed.nfcLowercased,
           best.word != previous.shown.nfcLowercased

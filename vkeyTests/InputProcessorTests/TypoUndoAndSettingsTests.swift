@@ -11,9 +11,10 @@ final class TypoUndoAndSettingsTests: SpellResetTestCase {
   override func setUp() {
     super.setUp()
     snapshot = DefaultsSnapshot(
-      .typoCorrectionExceptions, .autoTypoCorrection, .suggestionEnabled,
+      .typoCorrectionExceptions, .typoUndoOnce, .autoTypoCorrection, .suggestionEnabled,
       .autoApplyHighConfidenceSuggestion, .statisticsEnabled)
     Defaults[.typoCorrectionExceptions] = []
+    Defaults[.typoUndoOnce] = []
     Defaults.reset(.autoTypoCorrection)
     // Không phụ thuộc / không ghi vào thống kê thật của máy.
     Defaults[.statisticsEnabled] = false
@@ -56,14 +57,20 @@ final class TypoUndoAndSettingsTests: SpellResetTestCase {
     XCTAssertEqual(p.transformed.precomposedStringWithCanonicalMapping, "khoongg")
     XCTAssertEqual(String(p.keys), "khoongg")
     XCTAssertTrue(p.typoUndo.suppressed)
-    XCTAssertEqual(Defaults[.typoCorrectionExceptions], ["khoongg"])
+    XCTAssertEqual(Defaults[.typoUndoOnce], ["khoongg"], "lần ⌫ đầu chỉ ghi tạm")
+    XCTAssertEqual(Defaults[.typoCorrectionExceptions], [])
     if case .replace = p.pendingCommitAction()?.action { XCTFail("không được sửa lại từ vừa hoàn tác") }
 
-    // Lần sau gõ lại đúng chuỗi phím đó: vẫn không tự sửa.
-    let again = InputProcessor(method: .Telex)
-    again.newWord()
-    for c in "khoongg" { again.push(char: c) }
-    if case .replace = again.pendingCommitAction()?.action { XCTFail("chữ đã hoàn tác không được sửa lại") }
+    // Một lần ⌫ (có thể chỉ để xoá dấu cách): lần sau gõ lại vẫn được sửa.
+    let again = typedThenSpace("khoongg")
+    XCTAssertNotNil(again.typoUndo.pending, "chưa cấm sau một lần ⌫")
+    // Hoàn tác lần thứ hai: từ đó không tự sửa nữa.
+    _ = press(again, Self.deleteKey)
+    XCTAssertEqual(Defaults[.typoCorrectionExceptions], ["khoongg"])
+    let third = InputProcessor(method: .Telex)
+    third.newWord()
+    for c in "khoongg" { third.push(char: c) }
+    if case .replace = third.pendingCommitAction()?.action { XCTFail("chữ đã hoàn tác hai lần không được sửa lại") }
   }
 
   func testUndoneUnknownWordIsKeptOnNextSpace() {

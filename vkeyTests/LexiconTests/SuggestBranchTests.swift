@@ -76,4 +76,30 @@ final class SuggestBranchTests: SpellResetTestCase {
     }
     XCTAssertGreaterThan(hits, 3, "mẫu phải có ca tự áp")
   }
+
+  /// Đường nhanh thuần Swift của `vietnameseFolded` phải khớp tuyệt đối bản `Foundation`
+  /// trên toàn bộ từ điển VN và các chuỗi biên (NFD, HOA, ký tự châu Âu, số, khoảng trắng).
+  func testVietnameseFoldedFastPathMatchesFoundationAcrossAllDictionaryWords() {
+    let locale = Locale(identifier: "vi_VN")
+    func referenceFold(_ s: String) -> String {
+      s.replacingOccurrences(of: "đ", with: "d")
+        .replacingOccurrences(of: "Đ", with: "d")
+        .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: locale)
+    }
+
+    let words = LexiconManager.shared.vietnameseWordsSnapshot()
+    XCTAssertGreaterThan(words.count, 7000)
+    for w in words {
+      XCTAssertEqual(w.vietnameseFolded, referenceFold(w), "lệch vietnameseFolded ở '\(w)'")
+    }
+
+    let extras = [
+      "", "Đường", "NGHIÊNG", "tiếng".decomposedStringWithCanonicalMapping,
+      "hòa".decomposedStringWithCanonicalMapping, "e\u{0301}\u{0302}",
+      "café", "naïve", "über", "hà nội", "tin1", "e-mail", "áà", "hello", "HELLO",
+    ]
+    for s in extras {
+      XCTAssertEqual(s.vietnameseFolded, referenceFold(s), "lệch vietnameseFolded ở '\(s)'")
+    }
+  }
 }

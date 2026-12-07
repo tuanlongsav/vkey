@@ -11,7 +11,12 @@ import Foundation
 import VKeyCore
 
 extension TypingEnvironment {
-  /// Đọc tuỳ chọn hiện tại + từ điển dùng chung. Dựng mỗi lời gọi `push`/`pop`.
+  private static let unknownSyllablePolicyCache = DefaultsDerivedCache<UnknownSyllablePolicy>(
+    .unknownSyllablePolicy
+  ) { Defaults[.unknownSyllablePolicy] }
+
+  /// Đọc tuỳ chọn hiện tại + từ điển dùng chung (mọi cờ `Defaults` đọc qua `DefaultsDerivedCache`).
+  /// Dựng mỗi lời gọi `push`/`pop`.
   static var current: TypingEnvironment {
     let lexicon = LexiconManager.shared
     let options = EngineOptions.currentFromDefaults
@@ -21,14 +26,17 @@ extension TypingEnvironment {
       isVietnameseWord: { lexicon.isVietnameseWord($0) },
       isRealSyllable: { lexicon.isRealSyllable($0) },
       canReachSyllable: { lexicon.canReachSyllable($0) },
-      unknownSyllablePolicy: Defaults[.unknownSyllablePolicy],
+      unknownSyllablePolicy: unknownSyllablePolicyCache.value,
       allowsOutOfDictionarySyllables: options.freeMarkModeEnabled
     )
   }
 }
 
 extension SpellDecisionConfig {
-  static var currentFromDefaults: SpellDecisionConfig {
+  private static let configCache = DefaultsDerivedCache<SpellDecisionConfig>(
+    .spellCheckEnabled, .englishAutoRestoreEnabled, .restorePolicy, .useEnVnReference,
+    .freeMarkModeEnabled, .autoTypoCorrection, .autoApplyHighConfidenceSuggestion, .typingMethod
+  ) {
     SpellDecisionConfig(
       spellCheckEnabled: Defaults[.spellCheckEnabled],
       englishAutoRestoreEnabled: Defaults[.englishAutoRestoreEnabled],
@@ -41,19 +49,37 @@ extension SpellDecisionConfig {
       typingMethod: Defaults[.typingMethod]
     )
   }
+
+  static var currentFromDefaults: SpellDecisionConfig { configCache.value }
 }
 
 extension TypoCorrector.Lookup {
+  private struct LookupFlags: Sendable {
+    let adjacentKeyCorrection: Bool
+    let realWordHabitCorrection: Bool
+  }
+
+  private static let flagsCache = DefaultsDerivedCache<LookupFlags>(
+    .adjacentKeyCorrection, .realWordHabitCorrection
+  ) {
+    LookupFlags(
+      adjacentKeyCorrection: Defaults[.adjacentKeyCorrection],
+      realWordHabitCorrection: Defaults[.realWordHabitCorrection]
+    )
+  }
+
   /// Từ điển tự sửa nhúng + tần suất từ / cụm có nghĩa người dùng hay gõ (thống kê cục bộ).
   static var current: TypoCorrector.Lookup {
     let dictionary = AutocorrectDictionary.shared
+    let flags = flagsCache.value
     return TypoCorrector.Lookup(
       frequency: { dictionary.frequency($0) },
       containsPhrase: { dictionary.containsPhrase($0) },
       personal: UsageStatistics.shared.personalUsage(),
       phraseFrequency: { dictionary.phraseFrequency($0) },
       isPhrasePrefix: { dictionary.isPhrasePrefix($0) },
-      adjacentKeyCorrection: Defaults[.adjacentKeyCorrection]
+      adjacentKeyCorrection: flags.adjacentKeyCorrection,
+      realWordHabitCorrection: flags.realWordHabitCorrection
     )
   }
 }

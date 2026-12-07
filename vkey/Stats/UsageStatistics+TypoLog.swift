@@ -35,8 +35,15 @@ extension UsageStatistics {
     }
   }
 
-  /// ⌫ hoàn tác ngay sau một lần tự sửa: bớt một lần trong nhật ký và bộ đếm tuần.
-  func recordTypoUndo(raw: String, corrected: String) {
+  /// ⌫ hoàn tác ngay sau một lần tự sửa (1 từ hoặc sửa ngược 2 từ): bớt một lần trong nhật
+  /// ký và bộ đếm tuần, đồng thời phản hồi âm vào `MeaningfulUsageModel` (giảm nhẹ cụm bị từ
+  /// chối và ghi nhận cụm chủ ý của người dùng nếu có).
+  func recordTypoUndo(
+    raw: String,
+    corrected: String,
+    rejectedPhrase: [String]? = nil,
+    intendedPhrase: [String]? = nil
+  ) {
     guard Defaults[.statisticsEnabled] else { return }
     queue.async { [weak self] in
       guard let self else { return }
@@ -46,6 +53,15 @@ extension UsageStatistics {
         self.counters.typoCorrectionLog[key] = n > 1 ? n - 1 : nil
       }
       self.counters.typoCorrectionsApplied = max(0, self.counters.typoCorrectionsApplied - 1)
+      if rejectedPhrase != nil || intendedPhrase != nil {
+        self.commitPendingMeaningfulClause()
+        self.meaningful.recordCorrectionRejected(
+          rejectedPhrase: rejectedPhrase,
+          intendedPhrase: intendedPhrase,
+          isMeaningful: { LexiconManager.shared.isMeaningfulVietnameseSyllable($0) }
+        )
+        self.rebuildPersonalUsage()
+      }
       self.scheduleFlush()
     }
   }

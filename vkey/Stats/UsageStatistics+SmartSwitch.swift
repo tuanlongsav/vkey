@@ -19,7 +19,7 @@ extension UsageStatistics {
         self.counters.appCounts[app, default: 0] += 1
       }
       self.phraseTracker.resetAll()
-      self.meaningfulRecent.removeAll()
+      self.commitPendingMeaningfulClause()
       self.scheduleFlush()
     }
   }

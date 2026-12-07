@@ -11,16 +11,139 @@
 import Foundation
 
 /// Tần suất các từ / cụm tiếng Việt CÓ NGHĨA người dùng hay gõ (chỉ đọc, từ thống kê
-/// cục bộ). Chỉ đổi thứ tự ứng viên, không bao giờ một mình quyết định có sửa hay không.
+/// cục bộ). Tần suất từ đơn chỉ đổi thứ tự ứng viên; cụm có nghĩa người dùng gõ nhiều
+/// (`≥ TypoCorrector.realWordMinPersonalCount`) mới đóng góp độ tin cậy để phá thế hoà
+/// giữa hai ứng viên hợp lệ theo đúng thói quen.
 public struct PersonalUsage: Equatable, Sendable {
   /// Âm tiết (chữ thường, NFC) → số lần.
-  public var words: [String: Int] = [:]
-  /// Cụm 2–3 âm tiết cách nhau một dấu cách (chữ thường, NFC) → số lần.
-  public var phrases: [String: Int] = [:]
+  public var words: [String: Int] {
+    didSet { canonicalWords = Self.buildCanonicalWords(words) }
+  }
+  /// Cụm 2–4 âm tiết cách nhau một dấu cách (chữ thường, NFC) → số lần.
+  public var phrases: [String: Int] {
+    didSet { rebuildPhraseIndexes() }
+  }
+  /// Âm tiết (NFC) → các âm tiết người dùng gõ ngay sau nó ≥ `TypoCorrector.realWordMinPersonalCount`
+  /// lần (cụm 2 âm tiết).
+  public private(set) var habitualNext: [String: [String]] = [:]
+
+  /// Chỉ mục theo khoá chuẩn không phân biệt dấu cũ/mới (`hòa` ≡ `hoà`, `khỏe` ≡ `khoẻ`):
+  /// cộng dồn các biến thể cùng âm tiết / cùng cụm để không phân mảnh thói quen.
+  private var canonicalWords: [String: Int] = [:]
+  private var canonicalPhrases: [String: Int] = [:]
+  private var canonicalHabitualNext: [String: [String]] = [:]
 
   public init(words: [String: Int] = [:], phrases: [String: Int] = [:]) {
     self.words = words
     self.phrases = phrases
+    self.canonicalWords = Self.buildCanonicalWords(words)
+    rebuildPhraseIndexes()
+  }
+
+  /// Số lần gõ âm tiết (không phân biệt dấu cũ/mới, hoa/thường, NFC/NFD).
+  public func wordCount(_ word: String) -> Int {
+    let key = VietnameseSyllableKey.lookupKey(word)
+    guard !key.isEmpty else { return 0 }
+    return canonicalWords[key] ?? 0
+  }
+
+  /// Số lần gõ cụm 2–4 âm tiết (không phân biệt dấu cũ/mới, hoa/thường, NFC/NFD).
+  public func phraseCount(_ words: [String]) -> Int {
+    guard words.count >= 2 else { return 0 }
+    let key = VietnameseSyllableKey.phraseLookupKey(words)
+    guard !key.isEmpty else { return 0 }
+    return canonicalPhrases[key] ?? 0
+  }
+
+  /// Các âm tiết người dùng hay gõ ngay sau `prev` (≥ `realWordMinPersonalCount` lần),
+  /// tra không phân biệt dấu cũ/mới.
+  public func habitualNextWords(after prev: String) -> [String]? {
+    let key = VietnameseSyllableKey.lookupKey(prev)
+    guard !key.isEmpty else { return nil }
+    return canonicalHabitualNext[key]
+  }
+
+  private mutating func rebuildPhraseIndexes() {
+    var canonPhrases: [String: Int] = [:]
+    canonPhrases.reserveCapacity(phrases.count)
+    var bigramDisplayByCanon: [String: (firstKey: String, firstDisplay: String, secondDisplay: String, bestCount: Int)] = [:]
+    bigramDisplayByCanon.reserveCapacity(phrases.count / 2)
+    var exactNext: [String: Set<String>] = [:]
+    var keyCache: [Substring: String] = [:]
+    keyCache.reserveCapacity(min(4096, phrases.count))
+    var partKeys: [String] = []
+    partKeys.reserveCapacity(4)
+    var rawParts: [Substring] = []
+    rawParts.reserveCapacity(4)
+
+    for (phrase, count) in phrases where count > 0 {
+      partKeys.removeAll(keepingCapacity: true)
+      rawParts.removeAll(keepingCapacity: true)
+      for raw in phrase.split(separator: " ") {
+        let key: String
+        if let cached = keyCache[raw] {
+          key = cached
+        } else {
+          let computed = VietnameseSyllableKey.lookupKey(raw)
+          keyCache[raw] = computed
+          key = computed
+        }
+        if !key.isEmpty {
+          partKeys.append(key)
+          rawParts.append(raw)
+        }
+      }
+      guard partKeys.count >= 2 else { continue }
+
+      var canonKey = partKeys[0]
+      for i in 1..<partKeys.count {
+        canonKey.append(" ")
+        canonKey.append(partKeys[i])
+      }
+      canonPhrases[canonKey, default: 0] += count
+
+      if partKeys.count == 2 {
+        let firstKey = partKeys[0]
+        let firstDisplay = String(rawParts[0]).nfcDictionaryToken
+        let secondDisplay = String(rawParts[1]).nfcDictionaryToken
+        if let existing = bigramDisplayByCanon[canonKey] {
+          if count > existing.bestCount
+            || (count == existing.bestCount
+                && (secondDisplay < existing.secondDisplay
+                    || (secondDisplay == existing.secondDisplay && firstDisplay < existing.firstDisplay))) {
+            bigramDisplayByCanon[canonKey] = (firstKey, firstDisplay, secondDisplay, count)
+          }
+        } else {
+          bigramDisplayByCanon[canonKey] = (firstKey, firstDisplay, secondDisplay, count)
+        }
+        if count >= TypoCorrector.realWordMinPersonalCount {
+          exactNext[firstDisplay, default: []].insert(secondDisplay)
+        }
+      }
+    }
+
+    var canonNext: [String: Set<String>] = [:]
+    for (canonKey, info) in bigramDisplayByCanon {
+      if (canonPhrases[canonKey] ?? 0) >= TypoCorrector.realWordMinPersonalCount {
+        canonNext[info.firstKey, default: []].insert(info.secondDisplay)
+        exactNext[info.firstDisplay, default: []].insert(info.secondDisplay)
+      }
+    }
+
+    self.canonicalPhrases = canonPhrases
+    self.canonicalHabitualNext = canonNext.mapValues { $0.sorted() }
+    self.habitualNext = exactNext.mapValues { $0.sorted() }
+  }
+
+  private static func buildCanonicalWords(_ words: [String: Int]) -> [String: Int] {
+    var out: [String: Int] = [:]
+    out.reserveCapacity(words.count)
+    for (word, count) in words where count > 0 {
+      let key = VietnameseSyllableKey.lookupKey(word)
+      guard !key.isEmpty else { continue }
+      out[key, default: 0] += count
+    }
+    return out
   }
 
   public static let empty = PersonalUsage()
@@ -42,6 +165,9 @@ public enum TypoCorrector {
     /// Tầng mở rộng có thử thay một chữ bằng phím kề QWERTY không (cài đặt "Sửa gõ nhầm phím
     /// kề"). Đọc trong `Lookup` vì bảng này dựng lười đúng lúc xếp hạng.
     public var adjacentKeyCorrection: Bool = true
+    /// Có sửa cả chữ CÓ THẬT theo thói quen cụm không (cài đặt "Sửa từ có thật theo thói
+    /// quen", xem `realWordPhraseCorrection`).
+    public var realWordHabitCorrection: Bool = true
 
     public init(
       frequency: @escaping (String) -> Int,
@@ -49,9 +175,11 @@ public enum TypoCorrector {
       personal: PersonalUsage = .empty,
       phraseFrequency: (([String]) -> Int)? = nil,
       isPhrasePrefix: @escaping ([String]) -> Bool = { _ in false },
-      adjacentKeyCorrection: Bool = true
+      adjacentKeyCorrection: Bool = true,
+      realWordHabitCorrection: Bool = true
     ) {
       self.adjacentKeyCorrection = adjacentKeyCorrection
+      self.realWordHabitCorrection = realWordHabitCorrection
       self.frequency = frequency
       self.containsPhrase = containsPhrase
       self.phraseFrequency = phraseFrequency ?? { containsPhrase($0) ? 100 : 0 }
@@ -127,7 +255,11 @@ public enum TypoCorrector {
   /// Ứng viên cùng từ ngay trước tạo thành tiền tố của một cụm dài hơn (cụm đang mở, chưa
   /// trọn): cộng nhẹ, không tính là khớp cụm.
   public static let openPhraseBonus = 0.5
-  public static let personalPhraseCap = 1.5
+  /// Trần thưởng cụm cá nhân (2.0 = đúng một cụm 2 âm tiết chuẩn của `PhraseSegmenter`):
+  /// `0.5 × log2(1 + count)` đạt 1.0 ở 3 lần, 1.5 ở 7 lần, chạm trần 2.0 ở 15 lần — đủ để
+  /// thói quen rõ rệt thắng cả cách biệt `collapseRun` (−1.0) vs `dropDuplicate` (0) khi
+  /// người dùng hay gõ cụm đó, nhưng không bao giờ áp đảo nhiều lớp lỗi.
+  public static let personalPhraseCap = 2.0
   public static let personalWordCap = 0.6
   /// Cách biệt điểm tối thiểu giữa hạng 1 và hạng 2 để coi là chắc chắn.
   public static let confidenceMargin = 1.0
@@ -135,6 +267,9 @@ public enum TypoCorrector {
   public static let floorFrequency = 100
   /// Ứng viên duy nhất từ sửa không phải phím trùng: cần Zipf tối thiểu này (hoặc khớp ngữ cảnh).
   public static let singleCandidateMinZipf = 3.0
+  /// Sửa chữ có thật theo thói quen: cụm sửa phải được người dùng gõ ít nhất chừng này lần
+  /// (điểm `MeaningfulUsageModel` đã suy giảm theo tuần).
+  public static let realWordMinPersonalCount = 3
 
   // MARK: API
 
@@ -150,14 +285,15 @@ public enum TypoCorrector {
     rightContext: String? = nil,
     lookup: Lookup,
     extended: Bool = false,
-    reusingBasic basic: [(word: String, edit: KeySpaceCorrector.Edit)]? = nil
+    reusingBasic basic: [(word: String, edit: KeySpaceCorrector.Edit)]? = nil,
+    knownOriginal: String? = nil
   ) -> Result {
-    let typed = KeySpaceCorrector.typedVariants(
+    let (typed, original) = KeySpaceCorrector.typedVariantsWithOriginal(
       keys: keys, method: method, env: env, extended: extended,
-      includeAdjacentKey: lookup.adjacentKeyCorrection, reusingBasic: basic)
+      includeAdjacentKey: lookup.adjacentKeyCorrection, reusingBasic: basic,
+      knownOriginal: knownOriginal)
     var result = rank(
       typedVariants: typed, leftContext: leftContext, rightContext: rightContext, lookup: lookup)
-    let original = KeySpaceCorrector.typed(Array(keys), method: method, env: env)
     result.originalIsWord = lookup.frequency(original.nfcLowercased) > floorFrequency
     return result
   }
@@ -177,15 +313,15 @@ public enum TypoCorrector {
     let right = rightContext.map { [$0.nfcLowercased] } ?? []
     let context = Array(leftContext.suffix(right.isEmpty ? contextWords : contextWords - 1))
       .map(\.nfcLowercased)
-    let personalContext = Array(context.suffix(2))
-    let contextScore = PhraseSegmenter.best(context, phraseFrequency: lookup.phraseFrequency).score
-    // Cùng phép chia nhưng mọi cụm ở mức sàn: điểm này quyết định "khớp cụm" và độ chắc
-    // chắn, nên tần suất cụm (Wikipedia) chỉ đổi thứ tự giữa hai cụm cùng hợp lệ ("hải quân"
-    // / "hải quan"), không một mình bật tự sửa.
-    let floorPhrase: ([String]) -> Int = { lookup.phraseFrequency($0) > 0 ? 100 : 0 }
-    let contextFloorScore = PhraseSegmenter.best(context, phraseFrequency: floorPhrase).score
+    // Dựng bảng tiền tố DP ngữ cảnh MỘT lần cho cả tần suất thật lẫn tần suất sàn (100):
+    // tần suất cụm (Wikipedia) chỉ đổi thứ tự giữa hai cụm cùng hợp lệ ("hải quân" / "hải quan"),
+    // không một mình bật tự sửa.
+    let phraseEvaluator = PhraseSegmenter.ContextGainEvaluator(
+      context: context, phraseFrequency: lookup.phraseFrequency)
     var seen: Set<String> = []
+    seen.reserveCapacity(typedVariants.count)
     var scored: [Candidate] = []
+    scored.reserveCapacity(typedVariants.count)
     for (rawWord, edit) in typedVariants {
       let word = rawWord.nfcLowercased
       guard !word.isEmpty, seen.insert(word).inserted else { continue }
@@ -195,41 +331,63 @@ public enum TypoCorrector {
       let zipf = Double(freq) / 100
       var score = editWeight(edit) + frequencyWeight * zipf
       var match = ContextMatch.none
-      /// Phần điểm không tính vào độ chắc chắn: cụm đang mở (tiền tố), và tần suất cụm (cộng
-      /// lại có điều kiện qua `phraseFrequencyBonus`).
+      /// Phần điểm không tính vào độ chắc chắn: cụm đang mở (tiền tố), tần suất cụm (cộng
+      /// lại có điều kiện qua `phraseFrequencyBonus`), và cụm cá nhân chưa đủ ngưỡng thói quen.
       var orderingOnly = 0.0
       var phraseFrequencyBonus = 0.0
       // Điểm biên khi chia cụm [ngữ cảnh + ứng viên] (xem `PhraseSegmenter`).
-      let full = PhraseSegmenter.gain(
-        of: word, after: context, before: right, contextScore: contextScore,
-        phraseFrequency: lookup.phraseFrequency)
-      let floor = PhraseSegmenter.gain(
-        of: word, after: context, before: right, contextScore: contextFloorScore,
-        phraseFrequency: floorPhrase)
-      if full.gain > 1e-9 || floor.gain > 1e-9 {
-        score += full.gain
-        phraseFrequencyBonus = max(0, full.gain - floor.gain)
-        orderingOnly = full.gain - floor.gain
-        if floor.gain >= PhraseSegmenter.minimumMatchGain, floor.phraseLength >= 2 {
-          match = floor.phraseLength >= 3 ? .trigram : .bigram
+      let seg = phraseEvaluator.gain(of: word, before: right, phraseFrequency: lookup.phraseFrequency)
+      if seg.fullGain > 1e-9 || seg.floorGain > 1e-9 {
+        score += seg.fullGain
+        phraseFrequencyBonus = max(0, seg.fullGain - seg.floorGain)
+        orderingOnly = seg.fullGain - seg.floorGain
+        if seg.floorGain >= PhraseSegmenter.minimumMatchGain, seg.floorPhraseLength >= 2 {
+          match = seg.floorPhraseLength >= 3 ? .trigram : .bigram
         }
       } else if right.isEmpty, let prev = context.last, lookup.isPhrasePrefix([prev, word]) {
         score += openPhraseBonus
         orderingOnly = openPhraseBonus
       }
-      if right.isEmpty, let prev = personalContext.last {
-        var personalCount = lookup.personal.phrases["\(prev) \(word)"] ?? 0
-        if personalContext.count == 2 {
-          personalCount += lookup.personal.phrases[(personalContext + [word]).joined(separator: " ")] ?? 0
-        }
-        if personalCount > 0 {
-          score += min(personalPhraseCap, 0.5 * log2(1 + Double(personalCount)))
+
+      // Tín hiệu cụm cá nhân: không cộng dồn bigram + trigram (trigram là tập con của bigram);
+      // cụm dài hơn chỉ cộng thưởng độ đặc hiệu khi bản thân cụm dài đạt ngưỡng thói quen.
+      // Dưới `realWordMinPersonalCount` (3 lần): chỉ đổi thứ tự (`orderingOnly`); từ ≥ 3 lần
+      // mới đóng góp độ tin cậy để phá thế hoà giữa hai ứng viên hợp lệ theo thói quen thật.
+      if right.isEmpty, let prev = context.last {
+        let biCount = lookup.personal.phraseCount([prev, word])
+        let triCount = context.count >= 2
+          ? lookup.personal.phraseCount(Array(context.suffix(2)) + [word]) : 0
+        let quadCount = context.count >= 3
+          ? lookup.personal.phraseCount(context + [word]) : 0
+        let effectiveCount = max(biCount, triCount, quadCount)
+        if effectiveCount > 0 {
+          let longerBonus: Double = quadCount >= realWordMinPersonalCount
+            ? 0.5 : (triCount >= realWordMinPersonalCount ? 0.3 : 0.0)
+          let bonus = min(personalPhraseCap, 0.5 * log2(1 + Double(effectiveCount)) + longerBonus)
+          score += bonus
+          if effectiveCount < realWordMinPersonalCount {
+            orderingOnly += bonus
+          }
           if match == .none { match = .personalPhrase }
+        }
+      } else if let next = right.first, match >= .bigram {
+        // Sửa ngược: chỉ cho thói quen cá nhân phân định giữa các ứng viên ĐÃ khớp cụm từ điển
+        // với từ sau (không tự dựng sửa ngược nếu không có cụm từ điển).
+        let biCount = lookup.personal.phraseCount([word, next])
+        let triCount = context.last.map { lookup.personal.phraseCount([$0, word, next]) } ?? 0
+        let effectiveCount = max(biCount, triCount)
+        if effectiveCount > 0 {
+          let bonus = min(personalPhraseCap, 0.5 * log2(1 + Double(effectiveCount)))
+          score += bonus
+          if effectiveCount < realWordMinPersonalCount {
+            orderingOnly += bonus
+          }
         }
       }
       let confidenceScore = score - orderingOnly
-      if let count = lookup.personal.words[word], count > 0 {
-        score += min(personalWordCap, 0.2 * log2(1 + Double(count)))
+      let wordCount = lookup.personal.wordCount(word)
+      if wordCount > 0 {
+        score += min(personalWordCap, 0.2 * log2(1 + Double(wordCount)))
       }
       scored.append(Candidate(
         word: word, edit: edit, context: match, zipf: zipf, score: score,
@@ -242,6 +400,96 @@ public enum TypoCorrector {
       return $0.word < $1.word
     }
     return Result(candidates: scored, isConfident: isConfident(scored))
+  }
+
+  /// Sửa chữ CÓ THẬT theo cụm + thói quen (`tương` + `tuwju` "tựu" → "tự"). Chữ gõ ra
+  /// (`original`) là âm tiết thật nên đường tự sửa thường không đụng tới; ở đây chỉ sửa khi đủ
+  /// mọi điều kiện:
+  /// - `original` không thành cụm từ điển với ngữ cảnh trái (cả cụm trọn lẫn cụm đang mở);
+  /// - trong `ranked` (xếp hạng tầng cơ bản của cùng chuỗi phím, cùng ngữ cảnh) có ĐÚNG MỘT
+  ///   ứng viên khác `original` khớp cụm từ điển (`context ≥ .bigram`), loại sửa không phải
+  ///   phỏng đoán (`requiresContext`), giữ nguyên dấu thanh và dấu mũ / móc / trăng / đ của
+  ///   `original` (`markSignature`);
+  /// - người dùng đã gõ cụm của ứng viên ít nhất `realWordMinPersonalCount` lần, và nhiều hơn
+  ///   số lần gõ cụm của `original` (lỗi gõ cũng được thống kê ghi lại).
+  /// Trả `nil` khi không sửa; tắt cài đặt hay thiếu thống kê thì luôn `nil`.
+  public static func realWordPhraseCorrection(
+    original: String,
+    ranked: () -> Result,
+    leftContext: [String],
+    lookup: Lookup
+  ) -> Candidate? {
+    guard lookup.realWordHabitCorrection else { return nil }
+    let context = Array(leftContext.suffix(contextWords)).map(\.nfcLowercased)
+    guard let prev = context.last,
+          let habitual = lookup.personal.habitualNextWords(after: prev)
+    else { return nil }
+    let word = original.nfcLowercased
+    guard !word.isEmpty else { return nil }
+    let wordKey = VietnameseSyllableKey.lookupKey(word)
+    // Tiền kiểm rẻ trước khi xếp hạng (chạy ở mọi phím Space sau một từ hay đứng đầu cụm):
+    // có một từ quen sau `prev` cùng dấu và gần `word` (≤ 2 phép sửa chữ), và `word` chưa
+    // thành cụm với ngữ cảnh.
+    let marks = markSignature(word)
+    guard habitual.contains(where: {
+      let candKey = VietnameseSyllableKey.lookupKey($0)
+      return candKey != wordKey
+        && markSignature($0) == marks
+        && (StringDistance.levenshtein($0, word) <= 2
+            || StringDistance.levenshtein(candKey, wordKey) <= 2)
+    }) else { return nil }
+    func formsPhrase(_ w: String) -> Bool {
+      lookup.phraseFrequency([prev, w]) > 0
+        || (context.count >= 2 && lookup.phraseFrequency(Array(context.suffix(2)) + [w]) > 0)
+        || (context.count >= 3 && lookup.phraseFrequency(context + [w]) > 0)
+    }
+    guard !formsPhrase(word),
+          !lookup.isPhrasePrefix([prev, word]),
+          !(context.count >= 2 && lookup.isPhrasePrefix(Array(context.suffix(2)) + [word]))
+    else { return nil }
+    // Cùng dấu thanh và dấu mũ / móc / trăng / đ: chỉ sửa phím chữ thừa hay lệch (`tựu` →
+    // "tự"), không đổi dấu — "cho tối" ↔ "cho tôi" đều là chữ người ta chủ ý gõ.
+    let phraseCandidates = ranked().candidates.filter {
+      VietnameseSyllableKey.lookupKey($0.word) != wordKey
+        && $0.context >= .bigram
+        && !$0.edit.requiresContext
+    }
+    guard phraseCandidates.count == 1, let best = phraseCandidates.first,
+          markSignature(best.word) == marks
+    else { return nil }
+    // Với chữ KHÔNG DẤU có thật (`markSignature == []`): chỉ sửa khi chữ gốc là âm tiết ít
+    // gặp hơn hẳn chữ đích để tránh biến chữ phổ thông đầu mệnh đề (`công anh`, `công tay`)
+    // thành cụm (`công an`, `công ty`).
+    if marks.isEmpty {
+      let origFreq = lookup.frequency(word)
+      guard origFreq <= 450, best.zipf - Double(origFreq) / 100 >= 0.8 else { return nil }
+    }
+    func personalCount(_ w: String) -> Int {
+      let bi = lookup.personal.phraseCount([prev, w])
+      let tri = context.count >= 2
+        ? lookup.personal.phraseCount(Array(context.suffix(2)) + [w]) : 0
+      let quad = context.count >= 3
+        ? lookup.personal.phraseCount(context + [w]) : 0
+      return max(bi, tri, quad)
+    }
+    let habit = personalCount(best.word)
+    guard habit >= realWordMinPersonalCount, habit > personalCount(word)
+    else { return nil }
+    return best
+  }
+
+  /// Dấu thanh + dấu mũ / móc / trăng (dấu kết hợp NFD, đã sắp) và số chữ `đ` của `word`.
+  static func markSignature(_ word: String) -> [UInt32] {
+    if word.utf8.allSatisfy({ $0 < 0x80 }) { return [] }
+    var out: [UInt32] = []
+    for scalar in word.lowercased().decomposedStringWithCanonicalMapping.unicodeScalars {
+      switch scalar.value {
+      case 0x0300, 0x0301, 0x0303, 0x0309, 0x0323, 0x0302, 0x0306, 0x031B, 0x0111:
+        out.append(scalar.value)
+      default: break
+      }
+    }
+    return out.sorted()
   }
 
   private static func isConfident(_ ranked: [Candidate]) -> Bool {

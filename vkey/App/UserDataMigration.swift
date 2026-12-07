@@ -69,6 +69,8 @@ enum UserDataMigration {
       urlSchemeEnabled: Defaults[.urlSchemeEnabled],
       phraseRetroCorrection: Defaults[.phraseRetroCorrection],
       adjacentKeyCorrection: Defaults[.adjacentKeyCorrection],
+      realWordHabitCorrection: Defaults[.realWordHabitCorrection],
+      typoUndoOnce: Defaults[.typoUndoOnce],
       statistics: (includeStatistics && Defaults[.statisticsEnabled])
         ? UsageStatistics.shared.allWeekBucketsForExport() : nil
     )
@@ -190,8 +192,24 @@ enum UserDataMigration {
                 label: "Sửa cả từ trước theo cụm")
     applyScalar(.adjacentKeyCorrection, export.adjacentKeyCorrection,
                 label: "Sửa gõ nhầm phím bên cạnh")
-    mergeStringList(.typoCorrectionExceptions, export.typoCorrectionExceptions,
+    applyScalar(.realWordHabitCorrection, export.realWordHabitCorrection,
+                label: "Sửa từ có thật theo thói quen")
+    // Bản sao lưu trước 6.4 (không có `typoUndoOnce`): một lần ⌫ đã vào danh sách, nên lỗi
+    // lặp phím ở đó chỉ coi là đã hoàn tác một lần (như `migrateToUndoOnce`).
+    var exceptions = export.typoCorrectionExceptions
+    var undoOnce = export.typoUndoOnce?.map { $0.lowercased() }
+    if undoOnce == nil, let old = exceptions {
+      let lowered = old.map { $0.lowercased() }
+      undoOnce = lowered.filter(TypoCorrectionExceptions.looksLikeKeyRepeatTypo)
+      exceptions = lowered.filter { !TypoCorrectionExceptions.looksLikeKeyRepeatTypo($0) }
+    }
+    mergeStringList(.typoCorrectionExceptions, exceptions,
                     replace: replaceLists, label: "Chữ không tự sửa", into: &changes)
+    mergeStringList(.typoUndoOnce, undoOnce,
+                    replace: replaceLists, label: "Chữ mới hoàn tác một lần", into: &changes)
+    if Defaults[.typoUndoOnce].count > TypoCorrectionExceptions.maxUndoOnceCount {
+      Defaults[.typoUndoOnce] = Array(Defaults[.typoUndoOnce].suffix(TypoCorrectionExceptions.maxUndoOnceCount))
+    }
     applyScalar(.useEnVnReference, export.useEnVnReference,
                 label: "Từ điển tham chiếu Anh-Việt")
 

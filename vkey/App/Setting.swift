@@ -128,6 +128,12 @@ extension Defaults.Keys {
   /// Chuỗi phím thô người dùng đã hoàn tác tự sửa (⌫ ngay sau): không tự sửa lại. ≤ 500,
   /// chữ thường. Danh sách riêng của bộ tự sửa, không thuộc từ điển cá nhân.
   static let typoCorrectionExceptions = Key<[String]>("typo-correction-exceptions", default: [])
+  /// 6.4: phím thô vừa ⌫ hoàn tác tự sửa LẦN ĐẦU — phải hoàn tác lần nữa mới vào
+  /// `typoCorrectionExceptions` (⌫ ngay sau Space hay chỉ để xoá dấu cách / thêm dấu câu).
+  /// ≤ 200, chữ thường.
+  static let typoUndoOnce = Key<[String]>("typo-undo-once", default: [])
+  /// 6.4: đã chuyển danh sách "Chữ không tự sửa" cũ (nhớ sau một lần ⌫) sang `typoUndoOnce`.
+  static let didMigrateTypoUndoOnce = Key<Bool>("did-migrate-typo-undo-once", default: false)
   static let autoApplyHighConfidenceSuggestion = Key<Bool>(
     "auto-apply-high-confidence-suggestion",
     default: true
@@ -137,6 +143,9 @@ extension Defaults.Keys {
   static let phraseRetroCorrection = Key<Bool>("phrase-retro-correction", default: true)
   /// Tự sửa thử thay một chữ bằng phím kề QWERTY (chỉ khi khớp cụm với từ trước).
   static let adjacentKeyCorrection = Key<Bool>("adjacent-key-correction", default: true)
+  /// Sửa cả chữ CÓ THẬT khi nó không thành cụm với từ trước, còn một cách sửa một phím của
+  /// nó thì thành cụm người dùng hay gõ (`tương` + `tuwju` "tựu" → "tự"). Cần thống kê.
+  static let realWordHabitCorrection = Key<Bool>("real-word-habit-correction", default: true)
   static let useEnVnReference = Key<Bool>("use-en-vn-reference", default: true)
   static let personalDictionaryEnabled = Key<Bool>("personal-dictionary-enabled", default: true)
   static let userAllowWords = Key<[String]>("user-allow-words", default: [])

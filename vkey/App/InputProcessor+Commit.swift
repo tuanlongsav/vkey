@@ -19,6 +19,10 @@ extension InputProcessor {
     /// Chữ trên màn hình (chưa gồm ký tự kết từ).
     let shown: String
     let firstLetterAutoCapitalized: Bool
+    /// Người gõ đã chạm phím "giữ nguyên từ" cho từ này.
+    let keepsAsTyped: Bool
+    /// Ngữ cảnh trái ngay trước từ này có phải tiếng Việt không (phân loại từ không dấu).
+    let hadVietnameseLeftContext: Bool
     /// Từ này được xét chính tả (bật kiểm chính tả, không "giữ nguyên từ", không vừa ⌫ hoàn
     /// tác) và không bị coi là tiếng Anh — điều kiện để nó thành ứng viên sửa ngược.
     let retroEligible: Bool
@@ -46,6 +50,8 @@ extension InputProcessor {
       rawKeys: String(wordBuffer.keys),
       shown: wordBuffer.transformed,
       firstLetterAutoCapitalized: wordBuffer.firstLetterAutoCapitalized,
+      keepsAsTyped: wordBuffer.keepsAsTyped,
+      hadVietnameseLeftContext: !leftContext.words.isEmpty,
       retroEligible: !wordBuffer.keys.isEmpty && Defaults[.spellCheckEnabled]
         && !wordBuffer.keepsAsTyped && !typoUndo.suppressed && !englishDecision
     )
@@ -81,14 +87,17 @@ extension InputProcessor {
     if endingChar == " ", swallowEndingChar, applyRetroCorrectionAndAdvance(pending) {
       return true
     }
+    let keepsContext = endingChar == " "
     guard let outcome = applySpellDecisionOnCommit(
       pending,
       endingChar: endingChar,
       swallowEndingChar: swallowEndingChar
     ) else {
+      if pending.evaluation == nil {
+        recordUnmarkedCommit(pending, keepsPhraseContext: keepsContext)
+      }
       return false
     }
-    let keepsContext = endingChar == " "
     newWord(storePrevious: false, keepContext: keepsContext)
     if keepsContext { pushLeftContext(outcome, from: pending) }
     return true
@@ -114,12 +123,16 @@ extension InputProcessor {
       exceptions: TypoCorrectionExceptions.current,
       lookup: { .current },
       autoApplySuggestion: { Defaults[.autoApplyHighConfidenceSuggestion] },
-      isEnglishWord: { LexiconManager.shared.isEnglishWord($0) }
+      isEnglishWord: { LexiconManager.shared.isKnownEnglish($0) }
     )
   }
 
   /// Ghi thống kê cho quyết định ở phím kết từ.
-  private func recordCommit(_ evaluation: CommitPolicy.Evaluation, _ pending: PendingCommit) {
+  private func recordCommit(
+    _ evaluation: CommitPolicy.Evaluation,
+    _ pending: PendingCommit,
+    keepsPhraseContext: Bool
+  ) {
     let (decision, action, needsRecovery) = evaluation
     let typoCorrectionApplied = CommitPolicy.isTypoCorrection(decision: decision, action: action)
     UsageStatistics.shared.recordCommit(
@@ -129,8 +142,71 @@ extension InputProcessor {
       appBundleId: activeApp.isEmpty ? nil : activeApp,
       typoCorrectionApplied: typoCorrectionApplied,
       needsRecovery: needsRecovery,
-      correctedTo: typoCorrectionApplied ? CommitPolicy.replacedWord(action)?.lowercased() : nil
+      correctedTo: typoCorrectionApplied ? CommitPolicy.replacedWord(action)?.lowercased() : nil,
+      keepsPhraseContext: keepsPhraseContext
     )
+  }
+
+  /// Ghi thống kê cho từ không qua nhánh đánh giá (đặc biệt từ không dấu `current == rawInput`:
+  /// `anh`, `em`, `cho`, `sinh`, `ty`, `hello`, `swift`…) để không bị đứt chuỗi cụm và đẻ cụm ma.
+  private func recordUnmarkedCommit(_ pending: PendingCommit, keepsPhraseContext: Bool) {
+    guard Defaults[.statisticsEnabled] else { return }
+    guard !pending.rawKeys.isEmpty, !pending.shown.isEmpty, !pending.keepsAsTyped else {
+      UsageStatistics.shared.breakPhraseContext()
+      return
+    }
+    let app = activeApp.isEmpty ? nil : activeApp
+    if pending.shown == pending.rawKeys {
+      UsageStatistics.shared.recordUnmarkedCommit(
+        word: pending.shown,
+        appBundleId: app,
+        hasVietnameseLeftContext: pending.hadVietnameseLeftContext,
+        keepsPhraseContext: keepsPhraseContext
+      )
+    } else if !Defaults[.spellCheckEnabled],
+              LexiconManager.shared.isMeaningfulVietnameseSyllable(pending.shown) {
+      UsageStatistics.shared.recordCommit(
+        decision: .keepVietnamese,
+        rawInput: pending.rawKeys,
+        transformed: pending.shown,
+        appBundleId: app,
+        keepsPhraseContext: keepsPhraseContext
+      )
+    } else {
+      UsageStatistics.shared.breakPhraseContext()
+    }
+  }
+
+  /// Ghi nhẹ từ cuối dòng trước phím Enter (chỉ thống kê từ sạch có nghĩa, không đụng màn hình).
+  func recordWordBeforeEnterIfEligible() {
+    guard Defaults[.statisticsEnabled],
+          !wordBuffer.keys.isEmpty,
+          !wordBuffer.transformed.isEmpty,
+          !wordBuffer.keepsAsTyped
+    else { return }
+    let options = EngineOptions.currentFromDefaults
+    let needsRecovery = wordBuffer.wordState.needsRecovery(options: options)
+      || (wordBuffer.stopProcessing && !wordBuffer.stoppedByEnglishWord)
+    guard !needsRecovery else { return }
+    let rawKeys = String(wordBuffer.keys)
+    let shown = wordBuffer.transformed
+    let app = activeApp.isEmpty ? nil : activeApp
+    if shown == rawKeys {
+      UsageStatistics.shared.recordUnmarkedCommit(
+        word: shown,
+        appBundleId: app,
+        hasVietnameseLeftContext: !leftContext.words.isEmpty,
+        keepsPhraseContext: false
+      )
+    } else if LexiconManager.shared.isMeaningfulVietnameseSyllable(shown) {
+      UsageStatistics.shared.recordCommit(
+        decision: .keepVietnamese,
+        rawInput: rawKeys,
+        transformed: shown,
+        appBundleId: app,
+        keepsPhraseContext: false
+      )
+    }
   }
 
   /// Thực thi quyết định ở phím kết từ. `nil` = không đụng màn hình (bên gọi tự xuống từ);
@@ -147,7 +223,7 @@ extension InputProcessor {
     let rawInput = pending.rawKeys
     let current = pending.shown
     let typoCorrectionApplied = CommitPolicy.isTypoCorrection(decision: decision, action: action)
-    recordCommit(evaluation, pending)
+    recordCommit(evaluation, pending, keepsPhraseContext: endingChar == " ")
 
     switch action {
     case .none:
@@ -181,7 +257,8 @@ extension InputProcessor {
       if typoCorrectionApplied, endingChar == " ", swallowEndingChar {
         // `newWord(keepContext: true)` của đường Space giữ trạng thái này tới phím kế tiếp.
         armTypoUndo(.init(
-          shownBefore: current, rawKeys: rawInput, corrected: word.lowercased(), shownAfter: target))
+          shownBefore: current, rawKeys: rawInput, corrected: word.lowercased(), shownAfter: target,
+          leftWord: leftContext.words.last))
       }
       return CommitOutcome(word: word, shown: word)
     }
@@ -221,14 +298,16 @@ extension InputProcessor {
             config: .currentFromDefaults,
             exceptions: TypoCorrectionExceptions.current,
             lookup: { .current },
-            isEnglishWord: { LexiconManager.shared.isEnglishWord($0) })
+            isEnglishWord: { LexiconManager.shared.isKnownEnglish($0) })
     else { return false }
 
     if let evaluation = pending.evaluation {
-      recordCommit(evaluation, pending)
+      recordCommit(evaluation, pending, keepsPhraseContext: true)
       if case .notify(let word, let suggestions) = evaluation.action {
         postUnknownSyllableNotice(word: word, suggestions: suggestions)
       }
+    } else {
+      recordUnmarkedCommit(pending, keepsPhraseContext: true)
     }
     UsageStatistics.shared.recordRetroCorrection(raw: previous.rawKeys, corrected: corrected.lowercased())
     let shownBefore = previous.shown + " " + pending.shown
@@ -238,7 +317,9 @@ extension InputProcessor {
       shownBefore: shownBefore, rawKeys: pending.rawKeys,
       corrected: currentFinal.lowercased(), shownAfter: target,
       currentCorrected: currentCorrected,
-      previous: .init(rawKeys: previous.rawKeys, corrected: corrected.lowercased())))
+      previous: .init(rawKeys: previous.rawKeys, corrected: corrected.lowercased()),
+      leftWord: corrected.lowercased(),
+      currentShownBefore: pending.shown))
     leftContext.replacePrevious(with: corrected)
     newWord(storePrevious: false, keepContext: true)
     pushLeftContext(CommitOutcome(word: currentFinal, shown: currentFinal), from: nil)

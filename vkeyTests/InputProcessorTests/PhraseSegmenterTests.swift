@@ -78,6 +78,67 @@ final class PhraseSegmenterTests: XCTestCase {
     XCTAssertEqual(r.best?.context, ContextMatch.none)
     XCTAssertFalse(r.isConfident, "tiền tố cụm chỉ đổi thứ tự, không đủ để tự thay")
   }
+
+  /// `ContextGainEvaluator` phải khớp tuyệt đối hai lần gọi `gain(full)` + `gain(floor)`
+  /// trên mọi độ dài ngữ cảnh (0–3 từ, có/không từ sau) và gọi `phraseFrequency` ít hơn hẳn.
+  func testContextGainEvaluatorMatchesTwoPassGainAndReducesLookups() {
+    let table: [String: Int] = [
+      "học sinh": 450,
+      "sinh viên": 410,
+      "học sinh giỏi": 320,
+      "động vật": 380,
+      "động vật có vú": 491,
+      "làm việc": 520,
+      "tôi làm": 180,
+      "bạn làm việc": 260,
+    ]
+    var twoPassCalls = 0
+    let fTwoPass: ([String]) -> Int = {
+      twoPassCalls += 1
+      return table[$0.joined(separator: " ")] ?? 0
+    }
+    let fFloor: ([String]) -> Int = { fTwoPass($0) > 0 ? 100 : 0 }
+
+    var evalCalls = 0
+    let fEval: ([String]) -> Int = {
+      evalCalls += 1
+      return table[$0.joined(separator: " ")] ?? 0
+    }
+
+    let contexts: [[String]] = [
+      [],
+      ["học"],
+      ["học", "sinh"],
+      ["động", "vật", "có"],
+      ["tôi"],
+      ["bạn"],
+    ]
+    let candidates = ["sinh", "viên", "giỏi", "vú", "làm", "lạ"]
+    let followings: [[String]] = [[], ["việc"]]
+
+    for ctx in contexts {
+      let fullCtx = PhraseSegmenter.best(ctx, phraseFrequency: fTwoPass).score
+      let floorCtx = PhraseSegmenter.best(ctx, phraseFrequency: fFloor).score
+      let evaluator = PhraseSegmenter.ContextGainEvaluator(context: ctx, phraseFrequency: fEval)
+
+      for cand in candidates {
+        for right in followings {
+          let refFull = PhraseSegmenter.gain(
+            of: cand, after: ctx, before: right, contextScore: fullCtx, phraseFrequency: fTwoPass)
+          let refFloor = PhraseSegmenter.gain(
+            of: cand, after: ctx, before: right, contextScore: floorCtx, phraseFrequency: fFloor)
+          let got = evaluator.gain(of: cand, before: right, phraseFrequency: fEval)
+
+          XCTAssertEqual(got.fullGain, refFull.gain, accuracy: 1e-9, "full \(ctx) + \(cand) + \(right)")
+          XCTAssertEqual(got.floorGain, refFloor.gain, accuracy: 1e-9, "floor \(ctx) + \(cand) + \(right)")
+          XCTAssertEqual(got.floorPhraseLength, refFloor.phraseLength, "len \(ctx) + \(cand) + \(right)")
+        }
+      }
+    }
+
+    XCTAssertLessThan(evalCalls, twoPassCalls / 2,
+                      "ContextGainEvaluator phải giảm >50% lượt gọi phraseFrequency (\(evalCalls) vs \(twoPassCalls))")
+  }
 }
 
 private typealias ContextMatch = TypoCorrector.ContextMatch

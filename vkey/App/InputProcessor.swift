@@ -91,6 +91,7 @@ class InputProcessor {
     activeApp = app
     if appChanged {
       resetSentenceCapitalizeState()
+      UsageStatistics.shared.breakPhraseContext()
     }
   }
 
@@ -105,6 +106,7 @@ class InputProcessor {
     if !keepContext {
       leftContext.removeAll()
       typoUndo.cancel()
+      UsageStatistics.shared.breakPhraseContext()
     }
     typoUndo.suppressed = false
     wordBuffer.newWord(storePrevious: storePrevious)
@@ -228,6 +230,9 @@ class InputProcessor {
       if taskKey == .Space {
         if commitWordOnSpace() { return nil }
       } else {
+        if taskKey == .Enter {
+          recordWordBeforeEnterIfEligible()
+        }
         newWord()
       }
     } else if taskKey == .Escape {
@@ -242,7 +247,10 @@ class InputProcessor {
       newWord()
     } else if taskKey == .Delete {
       // Lùi qua ranh giới từ → từ trước thành từ đang sửa: ngữ cảnh không còn đúng.
-      if wordBuffer.keys.isEmpty { leftContext.removeAll() }
+      if wordBuffer.keys.isEmpty {
+        leftContext.removeAll()
+        UsageStatistics.shared.breakPhraseContext()
+      }
       let plan = emitPlan()
       if ReplacementSender.sendsViaAXDirect(plan, activeApp: activeApp), Focused.focusedTextHasSelection() {
         return passThrough(event)
@@ -319,19 +327,40 @@ class InputProcessor {
 
   /// ⌫ ngay sau khi tự sửa: thay chữ đã sửa (kèm dấu cách) bằng đúng chữ cũ — sửa ngược thì
   /// trả cả hai từ như đã gõ —, dựng lại từ đang gõ từ phím thô và không tự sửa lại từ đó;
-  /// nhớ chuỗi phím của từ đã bị sửa để lần sau khỏi sửa.
+  /// ghi chuỗi phím của từ đã bị sửa (hoàn tác lần thứ hai thì lần sau khỏi sửa).
   private func performAutoCorrectUndo(_ undo: TypoUndoTracker.Undo) {
     sendTypedReplacement(emitPlan().replacement(from: undo.shownAfter, to: undo.shownBefore))
     newWord()
     for c in undo.rawKeys { push(char: c) }
     typoUndo.suppressed = true
     if let previous = undo.previous {
-      TypoCorrectionExceptions.remember(previous.rawKeys)
-      UsageStatistics.shared.recordTypoUndo(raw: previous.rawKeys, corrected: previous.corrected)
+      TypoCorrectionExceptions.recordUndo(previous.rawKeys)
+      // Sửa ngược 2 từ: giảm nhẹ cụm `(previous.corrected, currentFinal)` vừa bị từ chối.
+      UsageStatistics.shared.recordTypoUndo(
+        raw: previous.rawKeys,
+        corrected: previous.corrected,
+        rejectedPhrase: [previous.corrected, undo.corrected]
+      )
     }
     if undo.currentCorrected {
-      TypoCorrectionExceptions.remember(undo.rawKeys)
-      UsageStatistics.shared.recordTypoUndo(raw: undo.rawKeys, corrected: undo.corrected)
+      TypoCorrectionExceptions.recordUndo(undo.rawKeys)
+      // Nếu vừa sửa ngược 2 từ thì khối `undo.previous` phía trên đã giảm cụm 2 từ rồi;
+      // chỉ truyền `rejectedPhrase` ở nhánh 1 từ để tránh giảm hai lần (×0.49).
+      let rejected = undo.previous == nil ? undo.leftWord.map { [$0, undo.corrected] } : nil
+      let origWord = undo.currentShownBefore ?? (undo.previous == nil ? undo.shownBefore : nil)
+      let intended: [String]? = if let left = undo.leftWord,
+                                   let orig = origWord,
+                                   !orig.isEmpty, !orig.contains(" ") {
+        [left, orig]
+      } else {
+        nil
+      }
+      UsageStatistics.shared.recordTypoUndo(
+        raw: undo.rawKeys,
+        corrected: undo.corrected,
+        rejectedPhrase: rejected,
+        intendedPhrase: intended
+      )
     }
   }
 

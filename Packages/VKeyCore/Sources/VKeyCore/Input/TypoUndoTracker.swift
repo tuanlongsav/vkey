@@ -36,10 +36,15 @@ public struct TypoUndoTracker {
     public let currentCorrected: Bool
     /// Từ trước, khi lần thay là sửa ngược.
     public let previous: Previous?
+    /// Từ ngữ cảnh liền trái của từ đang gõ tại thời điểm tự sửa (cho hồi tiếp âm khi ⌫).
+    public let leftWord: String?
+    /// Chữ hiển thị của RIÊNG từ đang gõ trước khi sửa (khác `shownBefore` khi sửa ngược 2 từ).
+    public let currentShownBefore: String?
 
     public init(
       shownBefore: String, rawKeys: String, corrected: String, shownAfter: String,
-      currentCorrected: Bool = true, previous: Previous? = nil
+      currentCorrected: Bool = true, previous: Previous? = nil,
+      leftWord: String? = nil, currentShownBefore: String? = nil
     ) {
       self.shownBefore = shownBefore
       self.rawKeys = rawKeys
@@ -47,6 +52,8 @@ public struct TypoUndoTracker {
       self.shownAfter = shownAfter
       self.currentCorrected = currentCorrected
       self.previous = previous
+      self.leftWord = leftWord
+      self.currentShownBefore = currentShownBefore
     }
   }
 

@@ -3,15 +3,19 @@
 //  vkey
 //
 //  Vietnamese (7,184 syllables loaded from Resources/syllables.txt),
-//  hand-curated English conflict list, OU typo guard, keep-word, and legacy
-//  restore datasets shipped inside the app bundle.
+//  offline English fallback (~10.9k common words loaded from Resources/english-common.txt),
+//  hand-curated English conflict list, keep-word, and legacy restore datasets
+//  shipped inside the app bundle.
 //
 //  Attribution (kept here so it travels with the data):
 //  - Vietnamese syllables: @hieuthi / common-vietnamese-syllables
 //    https://github.com/vietnameselanguage/syllable
 //    https://gist.github.com/hieuthi/1f5d80fca871f3642f61f7e3de883f3a
+//  - English common words (Resources/english-common.txt): SCOWL (Kevin Atkinson,
+//    permissive), Open English WordNet (CC BY 4.0) and wordfreq by Robyn Speer
+//    (Apache-2.0 code; CC BY-SA 4.0 data), synced from `lexicon-update.json["english"]`.
 //  - 1.5.0 extensions credit Wiktionary / Kaikki.org and wordfreq —
-//    see CHANGELOG.md and README.md "Ghi công" section.
+//    see LICENSE-DATA.md, CHANGELOG.md and README.md "Ghi công" section.
 //
 
 import Foundation
@@ -27,10 +31,14 @@ struct EmbeddedLexiconData {
     guard let raw = Bundle.textResource("syllables", withExtension: "txt") else {
       return []
     }
-    let list = raw.components(separatedBy: "\n")
-      .map { $0.normalizedDictionaryToken }
-      .filter { !$0.isEmpty }
-    return Set(list)
+    var words = Set<String>()
+    words.reserveCapacity(max(64, raw.utf8.count / 5))
+    // Tách theo byte LF (0x0A) để hỗ trợ cả LF lẫn CRLF (`split("\n")` không tách `\r\n` trong Swift).
+    for line in raw.utf8.split(separator: 0x0A) {
+      let token = String(Substring(line)).normalizedDictionaryToken
+      if !token.isEmpty { words.insert(token) }
+    }
+    return words
   }()
 
   static let englishWords: Set<String> = Set([
@@ -89,6 +97,25 @@ struct EmbeddedLexiconData {
     "source", "sources", "count", "counts", "double", "soup", "sound", "sounds",
     "your", "yours", "you", "young", "youth",
   ])
+
+  /// Từ điển tiếng Anh phổ biến dự phòng khi chạy offline (~10.9k từ, đọc một lần từ
+  /// `Resources/english-common.txt`, đồng bộ từ `lexicon-update.json["english"]`), hợp với
+  /// danh sách xung đột `englishWords`.
+  /// CHỈ dùng làm từ điển commit-time (`LexiconManager.enLexicon`), KHÔNG dùng cho
+  /// `isInstantRestoreEnglish` (gõ giữa từ phải giữ danh sách hẹp `englishWords`).
+  static let fallbackEnglishWords: Set<String> = {
+    guard let raw = Bundle.textResource("english-common", withExtension: "txt") else {
+      return englishWords
+    }
+    var words = Set<String>()
+    words.reserveCapacity(max(englishWords.count, raw.utf8.count / 7 + englishWords.count))
+    for line in raw.utf8.split(separator: 0x0A) {
+      let token = String(Substring(line)).normalizedDictionaryToken
+      if !token.isEmpty { words.insert(token) }
+    }
+    words.formUnion(englishWords)
+    return words
+  }()
 
   static let keepVietnameseWords: Set<String> = Set([
     "lisa", "maria", "para", "sara"

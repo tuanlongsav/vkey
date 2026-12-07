@@ -28,4 +28,10 @@ struct InMemoryLexicon {
   func contains(_ word: String) -> Bool {
     words.contains(word.normalizedDictionaryToken)
   }
+
+  /// Đường nhanh khi caller đã chuẩn hoá sẵn `normalizedDictionaryToken` / `nfcDictionaryToken`
+  /// (tránh chạy lại `trimmingCharacters` + `lowercased` qua cầu Foundation cho mỗi từ Việt).
+  func containsNormalized(_ normalizedToken: String) -> Bool {
+    words.contains(normalizedToken)
+  }
 }

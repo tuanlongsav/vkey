@@ -249,7 +249,7 @@ public final class SpellDecisionEngine {
       // `ass` → "as") thì người gõ dùng phím đúp để huỷ dấu: giữ.
       if cfg.englishAutoRestoreEnabled, rawToken.isASCIIAlphabeticWord,
          isKnownEnglish(rawInput, config: cfg),
-         !lexicon.isEnglishWord(transformed), !lexicon.isVietnameseWord(transformed) {
+         !isKnownEnglish(transformed, config: cfg), !lexicon.isVietnameseWord(transformed) {
         return .restoreRawEnglish(rawInput)
       }
       if let fixed = typoDecision(rawInput: rawInput, transformed: transformed, config: cfg, context: typo) {
@@ -299,7 +299,7 @@ public final class SpellDecisionEngine {
       }
 
       if !isVietnameseWord {
-        if lexicon.isEnglishWord(transformed) {
+        if isKnownEnglish(transformed, config: cfg) {
           return .keepRaw
         }
         if !rawIsEnglish,

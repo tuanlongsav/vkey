@@ -47,10 +47,10 @@ extension VKStatsTab {
       wordListSection("Từ tiếng Việt dùng nhiều", words: topVN, detail: .vietnamese)
       wordListSection("Cụm từ bạn hay dùng", words: meaningfulPhrases,
                       detail: .meaningfulPhrases,
-                      hint: "Cụm 2–3 âm tiết có nghĩa, tính qua nhiều tuần; giúp tự sửa chọn đúng từ. ◆ = từ ghép trong từ điển.",
+                      hint: "Cụm 2–4 âm tiết có nghĩa, tính qua nhiều tuần; giúp tự sửa chọn đúng từ. ◆ = từ ghép trong từ điển.",
                       badge: { AutocorrectDictionary.shared.containsPhrase($0.split(separator: " ").map(String.init)) ? "◆" : nil })
-      wordListSection("Từ ngoài tiếng Việt dùng nhiều", words: topEN, detail: .english)
-      wordListSection("Cụm từ ngoài tiếng Việt dùng nhiều", words: topENPhrases,
+      wordListSection("Từ tiếng Anh dùng nhiều", words: topEN, detail: .english)
+      wordListSection("Cụm từ tiếng Anh dùng nhiều", words: topENPhrases,
                       detail: .englishPhrases)
       typoLogSection
       topAppsSection

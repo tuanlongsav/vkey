@@ -1,6 +1,6 @@
 //
 //  TypoExceptionsSheet.swift
-//  vkey — Danh sách chữ không tự sửa (đã ⌫ hoàn tác hoặc người dùng chọn "Không sửa nữa").
+//  vkey — Danh sách chữ không tự sửa (đã ⌫ hoàn tác hai lần hoặc người dùng chọn "Không sửa nữa").
 //
 
 import Defaults
@@ -13,7 +13,7 @@ struct TypoExceptionsSheet: View {
   var body: some View {
     VKSheetScaffold(
       title: "Chữ không tự sửa",
-      subtitle: "Chuỗi phím bạn đã hoàn tác bằng ⌫ ngay sau khi tự sửa. vkey không tự sửa lại chúng.",
+      subtitle: "Chuỗi phím bạn đã hai lần hoàn tác bằng ⌫ ngay sau khi tự sửa, hoặc đã chọn “Không sửa nữa”. vkey không tự sửa lại chúng.",
       width: 420,
       height: 480,
       headerExtra: {
@@ -26,7 +26,7 @@ struct TypoExceptionsSheet: View {
         VKEmptyState(
           systemImage: "checkmark.circle",
           title: "Chưa có chữ nào",
-          message: "Khi vkey tự sửa sai, nhấn ⌫ ngay sau đó để trả lại chữ cũ; chữ ấy sẽ hiện ở đây.")
+          message: "Khi vkey tự sửa sai, nhấn ⌫ ngay sau đó để trả lại chữ cũ; hoàn tác cùng chữ ấy lần thứ hai thì nó hiện ở đây.")
       } else {
         List {
           ForEach(exceptions.reversed(), id: \.self) { raw in
@@ -46,7 +46,10 @@ struct TypoExceptionsSheet: View {
       }
     } footer: {
       if !exceptions.isEmpty {
-        Button("Xoá hết") { exceptions = [] }
+        Button("Xoá hết") {
+          exceptions = []
+          Defaults[.typoUndoOnce] = []
+        }
       }
       Spacer()
       Button("Đóng") { dismiss() }

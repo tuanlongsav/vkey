@@ -43,6 +43,30 @@ public enum PhraseSegmenter {
   /// không phải cụm.
   public static func best(_ words: [String], phraseFrequency: ([String]) -> Int) -> Segmentation {
     guard !words.isEmpty else { return Segmentation(score: 0, lastSegmentLength: 0) }
+    let (score, lastLength) = solve(words, phraseFrequency: phraseFrequency)
+    return Segmentation(score: score[words.count], lastSegmentLength: lastLength[words.count])
+  }
+
+  /// Trả về danh sách các đoạn (1–4 âm tiết) theo cách chia DP tối ưu của `words` (trái → phải).
+  /// Dùng cho `MeaningfulUsageModel` để chỉ ghi nhận cụm theo ranh giới từ ghép/cụm có nghĩa,
+  /// tránh đẻ cặp xuyên ranh giới (`"học sinh giỏi môn toán"` → `["học sinh giỏi", "môn toán"]`).
+  public static func segments(_ words: [String], phraseFrequency: ([String]) -> Int) -> [[String]] {
+    guard !words.isEmpty else { return [] }
+    let (_, lastLength) = solve(words, phraseFrequency: phraseFrequency)
+    var out: [[String]] = []
+    var end = words.count
+    while end > 0 {
+      let len = max(1, min(end, lastLength[end]))
+      out.append(Array(words[(end - len)..<end]))
+      end -= len
+    }
+    return out.reversed()
+  }
+
+  private static func solve(
+    _ words: [String],
+    phraseFrequency: ([String]) -> Int
+  ) -> (score: [Double], lastLength: [Int]) {
     var score = [Double](repeating: 0, count: words.count + 1)
     var lastLength = [Int](repeating: 1, count: words.count + 1)
     for end in 1...words.count {
@@ -61,7 +85,7 @@ public enum PhraseSegmenter {
         }
       }
     }
-    return Segmentation(score: score[words.count], lastSegmentLength: lastLength[words.count])
+    return (score, lastLength)
   }
 
   /// Điểm biên của `candidate` sau `context` (cũ → mới), kèm độ dài đoạn cuối của cách chia.
@@ -79,5 +103,100 @@ public enum PhraseSegmenter {
     guard !context.isEmpty || !following.isEmpty else { return (0, 1) }
     let seg = best(context + [candidate] + following, phraseFrequency: phraseFrequency)
     return (max(0, seg.score - contextScore), seg.lastSegmentLength)
+  }
+
+  /// Bộ chấm điểm biên tái sử dụng tiền tố ngữ cảnh (`context`) cho nhiều ứng viên liên tiếp:
+  /// chỉ giải DP phần `context` MỘT lần (đồng thời cho tần suất thật và tần suất sàn), rồi với
+  /// mỗi ứng viên chỉ chạy thêm `1 + following.count` bước DP và gọi `phraseFrequency` MỘT lần
+  /// mỗi lát cắt — khớp tuyệt đối với hai lần gọi `gain(full)` + `gain(floor)`.
+  public struct ContextGainEvaluator {
+    private let context: [String]
+    private let fullPrefix: [Double]
+    private let floorPrefix: [Double]
+
+    public init(context: [String], phraseFrequency: ([String]) -> Int) {
+      self.context = context
+      let n = context.count
+      var full = [Double](repeating: 0, count: n + 1)
+      var floor = [Double](repeating: 0, count: n + 1)
+      if n >= 2 {
+        for end in 1...n {
+          full[end] = full[end - 1]
+          floor[end] = floor[end - 1]
+          var lastFull = 1
+          var lastFloor = 1
+          let longest = min(PhraseSegmenter.maxPhraseLength, end)
+          guard longest >= 2 else { continue }
+          for length in 2...longest {
+            let freq = phraseFrequency(Array(context[(end - length)..<end]))
+            guard freq > 0 else { continue }
+            let fullTotal = full[end - length] + PhraseSegmenter.phraseValue(length: length, frequency: freq)
+            if fullTotal > full[end] + 1e-9 || abs(fullTotal - full[end]) <= 1e-9 && length > lastFull {
+              full[end] = fullTotal
+              lastFull = length
+            }
+            let floorTotal = floor[end - length] + PhraseSegmenter.phraseValue(length: length, frequency: 100)
+            if floorTotal > floor[end] + 1e-9 || abs(floorTotal - floor[end]) <= 1e-9 && length > lastFloor {
+              floor[end] = floorTotal
+              lastFloor = length
+            }
+          }
+        }
+      }
+      self.fullPrefix = full
+      self.floorPrefix = floor
+    }
+
+    public func gain(
+      of candidate: String,
+      before following: [String] = [],
+      phraseFrequency: ([String]) -> Int
+    ) -> (fullGain: Double, floorGain: Double, floorPhraseLength: Int) {
+      let n = context.count
+      guard n > 0 || !following.isEmpty else { return (0, 0, 1) }
+      let totalCount = n + 1 + following.count
+      var words = context
+      words.reserveCapacity(totalCount)
+      words.append(candidate)
+      words.append(contentsOf: following)
+
+      var full = fullPrefix
+      full.reserveCapacity(totalCount + 1)
+      var floor = floorPrefix
+      floor.reserveCapacity(totalCount + 1)
+
+      var lastFloor = 1
+      for end in (n + 1)...totalCount {
+        var bestFull = full[end - 1]
+        var bestFloor = floor[end - 1]
+        var lastFull = 1
+        lastFloor = 1
+        let longest = min(PhraseSegmenter.maxPhraseLength, end)
+        if longest >= 2 {
+          for length in 2...longest {
+            let freq = phraseFrequency(Array(words[(end - length)..<end]))
+            guard freq > 0 else { continue }
+            let fullTotal = full[end - length] + PhraseSegmenter.phraseValue(length: length, frequency: freq)
+            if fullTotal > bestFull + 1e-9 || abs(fullTotal - bestFull) <= 1e-9 && length > lastFull {
+              bestFull = fullTotal
+              lastFull = length
+            }
+            let floorTotal = floor[end - length] + PhraseSegmenter.phraseValue(length: length, frequency: 100)
+            if floorTotal > bestFloor + 1e-9 || abs(floorTotal - bestFloor) <= 1e-9 && length > lastFloor {
+              bestFloor = floorTotal
+              lastFloor = length
+            }
+          }
+        }
+        full.append(bestFull)
+        floor.append(bestFloor)
+      }
+
+      return (
+        fullGain: max(0, full[totalCount] - full[n]),
+        floorGain: max(0, floor[totalCount] - floor[n]),
+        floorPhraseLength: lastFloor
+      )
+    }
   }
 }

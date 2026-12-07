@@ -13,6 +13,7 @@ struct VKSpellTab: View {
   @Default(.autoApplyHighConfidenceSuggestion) private var autoApply
   @Default(.phraseRetroCorrection) private var retroCorrection
   @Default(.adjacentKeyCorrection) private var adjacentKey
+  @Default(.realWordHabitCorrection) private var realWordHabit
   @Default(.personalDictionaryEnabled) private var personalDict
   @Default(.autoPersonalDictFeedback) private var weeklyFeedback
   @Default(.englishAutoRestoreEnabled) private var spaceRestore
@@ -92,7 +93,16 @@ struct VKSpellTab: View {
           isOn: $adjacentKey)
           .disabled(!spellCheck || !autoApply)
           .vkChildRow()
-        VKRow(label: "Chữ không tự sửa", hint: "Chữ bạn đã hoàn tác bằng ⌫ ngay sau khi tự sửa.") {
+        VKToggleRow(
+          icon: "person.text.rectangle", iconColor: VK.Color.info,
+          label: "Sửa từ có thật theo thói quen",
+          hint: statsEnabled
+            ? "Từ gõ ra có thật nhưng lạc cụm, còn cụm bạn hay gõ chỉ khác một phím: tương tựu → tương tự."
+            : "Cần bật Thống kê (vkey học cụm bạn hay gõ từ đó).",
+          isOn: $realWordHabit)
+          .disabled(!spellCheck || !autoApply || !statsEnabled)
+          .vkChildRow()
+        VKRow(label: "Chữ không tự sửa", hint: "Chữ bạn đã hai lần hoàn tác bằng ⌫ ngay sau khi tự sửa.") {
           VKButton(title: "Xem (\(typoExceptions.count))…", variant: .secondary, size: .sm) {
             showingTypoExceptions = true
           }

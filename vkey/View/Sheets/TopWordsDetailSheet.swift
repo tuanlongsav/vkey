@@ -19,9 +19,9 @@ enum TopWordsDetailCategory: Identifiable {
   var title: String {
     switch self {
     case .vietnamese:        return "Top từ tiếng Việt"
-    case .english:           return "Top từ tiếng Anh / ký tự đặc biệt"
+    case .english:           return "Top từ tiếng Anh"
     case .vietnamesePhrases: return "Top cụm 2-3 từ tiếng Việt"
-    case .englishPhrases:    return "Top cụm ngoài tiếng Việt"
+    case .englishPhrases:    return "Top cụm tiếng Anh"
     case .meaningfulPhrases: return "Cụm từ bạn hay dùng"
     }
   }

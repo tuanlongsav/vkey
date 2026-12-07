@@ -67,7 +67,7 @@ enum PersonalDictMiner {
       guard n.count >= 2, n.isASCIIAlphabeticWord else { continue }
       if personal.allow.contains(n) || personal.deny.contains(n) { continue }
       if lexicon.isVietnameseWord(n) { continue }
-      if lexicon.isEnglishWord(n) { continue }
+      if lexicon.isKnownEnglish(n) { continue }
       if looksLikeKeyboardMashing(n, enWordsByLen: enWordsByLen) { continue }
       out.append(PendingDictSuggestion(word: n, count: count, kind: .allow, suggestedAt: now))
     }

@@ -116,6 +116,10 @@ struct UserDataExport: Codable {
   /// Tự sửa theo cụm: sửa ngược từ trước, sửa phím kề.
   var phraseRetroCorrection: Bool?
   var adjacentKeyCorrection: Bool?
+  /// 6.4: sửa từ có thật theo thói quen; chuỗi phím mới hoàn tác một lần. Bản sao lưu cũ
+  /// không có `typoUndoOnce` (lúc đó một lần ⌫ đã vào "Chữ không tự sửa").
+  var realWordHabitCorrection: Bool?
+  var typoUndoOnce: [String]?
 
   private var _statistics: StatisticsExportPayload?
   var statistics: [WeekBucketExport]? { _statistics?.buckets }
@@ -143,6 +147,7 @@ struct UserDataExport: Codable {
     case typoCorrectionExceptions, meaningfulUsage
     case quickInitialDoubles, quickConsonants, keepWordModifier, urlSchemeEnabled
     case phraseRetroCorrection, adjacentKeyCorrection
+    case realWordHabitCorrection, typoUndoOnce
     case _statistics = "statistics"
   }
 
@@ -195,6 +200,8 @@ struct UserDataExport: Codable {
     urlSchemeEnabled: Bool? = nil,
     phraseRetroCorrection: Bool? = nil,
     adjacentKeyCorrection: Bool? = nil,
+    realWordHabitCorrection: Bool? = nil,
+    typoUndoOnce: [String]? = nil,
     statistics: [WeekBucketExport]? = nil
   ) {
     self._schemaVersion = schemaVersion
@@ -245,6 +252,8 @@ struct UserDataExport: Codable {
     self.urlSchemeEnabled = urlSchemeEnabled
     self.phraseRetroCorrection = phraseRetroCorrection
     self.adjacentKeyCorrection = adjacentKeyCorrection
+    self.realWordHabitCorrection = realWordHabitCorrection
+    self.typoUndoOnce = typoUndoOnce
     self._statistics = statistics.map { StatisticsExportPayload($0) }
   }
 }

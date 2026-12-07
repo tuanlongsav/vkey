@@ -12,10 +12,11 @@ final class PhraseRetroCorrectionTests: SpellResetTestCase {
   override func setUp() {
     super.setUp()
     snapshot = DefaultsSnapshot(
-      .typoCorrectionExceptions, .autoTypoCorrection, .autoApplyHighConfidenceSuggestion,
+      .typoCorrectionExceptions, .typoUndoOnce, .autoTypoCorrection, .autoApplyHighConfidenceSuggestion,
       .statisticsEnabled, .phraseRetroCorrection, .adjacentKeyCorrection, .macroEnabled,
       .newStyleTonePlacement, .freeMarkModeEnabled, .allowedZWJF, .autoCapitalizeEnabled)
     Defaults[.typoCorrectionExceptions] = []
+    Defaults[.typoUndoOnce] = []
     Defaults.reset(.autoTypoCorrection)
     Defaults.reset(.phraseRetroCorrection)
     Defaults.reset(.adjacentKeyCorrection)
@@ -170,7 +171,8 @@ final class PhraseRetroCorrectionTests: SpellResetTestCase {
     XCTAssertEqual(line.text, "lmaf việc", "trả lại cả hai từ như đã gõ, bỏ dấu cách")
     XCTAssertEqual(String(line.p.keys), "vieecj", "từ sau thành từ đang sửa")
     XCTAssertTrue(line.p.typoUndo.suppressed)
-    XCTAssertEqual(Defaults[.typoCorrectionExceptions], ["lmaf"], "chỉ nhớ từ đã bị sửa")
+    XCTAssertEqual(Defaults[.typoUndoOnce], ["lmaf"], "chỉ ghi từ đã bị sửa")
+    XCTAssertEqual(Defaults[.typoCorrectionExceptions], [], "một lần ⌫ chưa cấm sửa")
     XCTAssertNil(line.p.leftContext.previous, "ngữ cảnh đã cắt: Space không sửa ngược lại")
     line.space()
     XCTAssertEqual(line.text, "lmaf việc ")
@@ -181,6 +183,12 @@ final class PhraseRetroCorrectionTests: SpellResetTestCase {
     line.type("thnahf phooos")
     line.backspace()
     XCTAssertEqual(line.text, "thnahf " + telex("phooos").precomposedStringWithCanonicalMapping)
+    XCTAssertEqual(Set(Defaults[.typoUndoOnce]), ["thnahf", "phooos"])
+    XCTAssertEqual(Defaults[.typoCorrectionExceptions], [])
+    // Hoàn tác cùng cặp lần thứ hai mới vào "Chữ không tự sửa".
+    let second = Line()
+    second.type("thnahf phooos")
+    second.backspace()
     XCTAssertEqual(Set(Defaults[.typoCorrectionExceptions]), ["thnahf", "phooos"])
     // Gõ lại đúng cặp đó: không sửa ngược nữa.
     let again = Line()

@@ -205,9 +205,9 @@ public struct WeekBucket: Codable {
     func top(_ counts: [String: Int], n: Int) -> [WordCount] {
       sortedEntries(counts).prefix(n).map { WordCount(word: $0.key, count: $0.value) }
     }
-    func topPercent(_ counts: [String: Int], percent: Double) -> [WordCount] {
+    func topPercent(_ counts: [String: Int], percent: Double, minimum: Int = 30) -> [WordCount] {
       let sorted = sortedEntries(counts)
-      let cap = Int(ceil(Double(sorted.count) * percent))
+      let cap = min(sorted.count, max(minimum, Int(ceil(Double(sorted.count) * percent))))
       return sorted.prefix(cap).map { WordCount(word: $0.key, count: $0.value) }
     }
     return UsageSummary(

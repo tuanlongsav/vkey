@@ -158,6 +158,11 @@ def verify(path: Path) -> int:
     if empty:
         problems.append(f"{len(empty)} entry không có nghĩa nào")
 
+    english_set = {w.strip().lower() for w in (pkg.get("english") or [])}
+    overlap = sorted(k for k in mapping if k in english_set)
+    if overlap:
+        problems.append(f"{len(overlap)} key trùng giữa english[] và en_vn_mapping, vd {overlap[:8]}")
+
     print(f"[verify] {path}: en_vn_mapping={len(mapping):,} "
           f"version={pkg.get('version')} "
           f"vietnamese={len(vietnamese):,} english={len(pkg.get('english') or []):,}",

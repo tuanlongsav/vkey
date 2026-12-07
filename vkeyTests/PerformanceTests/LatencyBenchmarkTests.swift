@@ -134,4 +134,92 @@ final class LatencyBenchmarkTests: SpellResetTestCase {
       }
     }
   }
+
+  /// Đo nạp nguội `AutocorrectDictionary` từ bundle (8,8k âm tiết + 77,5k cụm + tiền tố).
+  /// Trước tối ưu (~223 ms Debug); khoá ngưỡng hồi quy ở Debug.
+  func test_benchmark_autocorrectDictionary_warmUp() {
+    let start = DispatchTime.now().uptimeNanoseconds
+    let dict = AutocorrectDictionary()
+    dict.warmUp()
+    let elapsedMs = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6
+    XCTAssertGreaterThan(dict.phraseFrequency(["thành", "phố"]), 100)
+    print(String(format: "[bench] autocorrectDictionary warmUp %.1f ms", elapsedMs))
+    XCTAssertLessThan(elapsedMs, 200.0, "nạp AutocorrectDictionary quá chậm (Debug)")
+  }
+
+  /// Đo dựng `SyllableIndex` từ từ điển nhúng (7,2k âm tiết → ~75k khoá tiền tố).
+  func test_benchmark_syllableIndex_build() {
+    let start = DispatchTime.now().uptimeNanoseconds
+    let index = SyllableIndex(
+      words: EmbeddedLexiconData.vietnameseWords,
+      extra: EmbeddedLexiconData.keepVietnameseWords
+    )
+    let elapsedMs = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6
+    XCTAssertGreaterThan(index.syllableCount, 7000)
+    print(String(format: "[bench] syllableIndex build %.1f ms (%d real, %d reach)",
+                 elapsedMs, index.syllableCount, index.reachKeyCount))
+    XCTAssertLessThan(elapsedMs, 250.0, "dựng SyllableIndex quá chậm (Debug)")
+  }
+
+  /// Đo đường nóng tra từ điển hỗn hợp (Việt/Anh/âm tiết thật/cụm/tiền tố).
+  func test_benchmark_dictionary_hotLookups() {
+    let lexicon = LexiconManager.shared
+    let auto = AutocorrectDictionary.shared
+    auto.warmUp()
+    let vnProbes = ["việt", "nam", "không", "người", "khỏe", "thành", "phố", "tiếng"]
+    let enProbes = ["hello", "swift", "world", "github", "docker", "function", "server", "async"]
+    let phraseProbes: [[String]] = [["thành", "phố"], ["học", "sinh"], ["an", "ninh", "mạng"], ["nhà", "nước"]]
+    let rounds = 2000
+
+    let start = DispatchTime.now().uptimeNanoseconds
+    var sink = 0
+    for r in 0..<rounds {
+      let vn = vnProbes[r % vnProbes.count]
+      let en = enProbes[r % enProbes.count]
+      let ph = phraseProbes[r % phraseProbes.count]
+      if lexicon.isVietnameseWord(vn) { sink += 1 }
+      if lexicon.isEnglishWord(en) { sink += 1 }
+      if lexicon.isKnownEnglish(en) { sink += 1 }
+      if lexicon.isRealSyllable(vn) { sink += 1 }
+      sink += auto.phraseFrequency(ph)
+      if auto.isPhrasePrefix([ph[0]]) { sink += 1 }
+    }
+    let elapsedUs = Double(DispatchTime.now().uptimeNanoseconds - start) / Double(rounds) / 1e3
+    XCTAssertGreaterThan(sink, 0)
+    print(String(format: "[bench] dictionary hotLookups %.2f µs / vòng (6 lần tra)", elapsedUs))
+    XCTAssertLessThan(elapsedUs, 150.0, "đường nóng tra từ điển quá chậm (Debug)")
+  }
+
+  /// Đo dựng nguội bảng gập dấu `SuggestionService` (toàn bộ từ điển VN → bảng tra `uniqueFoldedMatch`).
+  func test_benchmark_suggestionService_warmUp() {
+    let service = SuggestionService(lexiconManager: .shared)
+    let start = DispatchTime.now().uptimeNanoseconds
+    service.warmUp()
+    let elapsedMs = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6
+    XCTAssertEqual(service.uniqueFoldedMatch(for: "buyt"), "buýt")
+    print(String(format: "[bench] suggestionService warmUp %.1f ms", elapsedMs))
+    XCTAssertLessThan(elapsedMs, 80.0, "dựng bảng gập dấu SuggestionService quá chậm (Debug)")
+  }
+
+  /// Đo dựng chỉ mục `PersonalUsage` (2.000 cụm) — chạy định kỳ ở nền trên `UsageStatistics`.
+  func test_benchmark_personalUsage_rebuild() {
+    let words = ["thành", "phố", "học", "sinh", "giỏi", "công", "nghệ", "thông", "tin", "việt",
+                 "nam", "kiểm", "toán", "nhà", "nước", "hệ", "thống", "dữ", "liệu", "an",
+                 "ninh", "mạng", "giao", "phần", "mềm", "máy", "tính", "điện", "tử", "khoa",
+                 "kỹ", "thuật", "quản", "lý", "tài", "chính", "ngân", "sách", "đầu", "tư",
+                 "phát", "triển", "kinh", "tế", "xã", "hội", "giáo", "dục", "y", "làm"]
+    var phrases: [String: Int] = [:]
+    phrases.reserveCapacity(2000)
+    for i in 0..<2000 {
+      let a = words[i % words.count]
+      let b = words[(i / words.count + i * 7) % words.count]
+      phrases["\(a) \(b)"] = (i % 8) + 1
+    }
+    let start = DispatchTime.now().uptimeNanoseconds
+    let usage = PersonalUsage(words: ["thành": 10, "phố": 10], phrases: phrases)
+    let elapsedMs = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6
+    XCTAssertGreaterThan(usage.phraseCount(["thành", "thành"]), 0)
+    print(String(format: "[bench] personalUsage rebuild %.1f ms (%d phrases)", elapsedMs, phrases.count))
+    XCTAssertLessThan(elapsedMs, 100.0, "dựng PersonalUsage quá chậm (Debug)")
+  }
 }

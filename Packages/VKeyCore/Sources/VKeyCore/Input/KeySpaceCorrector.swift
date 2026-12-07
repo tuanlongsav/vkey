@@ -258,31 +258,58 @@ public enum KeySpaceCorrector {
     includeAdjacentKey: Bool = true,
     reusingBasic basic: [(word: String, edit: Edit)]? = nil
   ) -> [(word: String, edit: Edit)] {
+    if !extended, let basic { return basic }
+    return typedVariantsWithOriginal(
+      keys: keys, method: method, env: env, extended: extended,
+      includeAdjacentKey: includeAdjacentKey, reusingBasic: basic
+    ).variants
+  }
+
+  /// Như `typedVariants`, đồng thời trả luôn chữ gốc gõ từ `keys` (NFC) để `TypoCorrector`
+  /// và `CommitPolicy` không phải gõ lại `keys` nhiều lần.
+  static func typedVariantsWithOriginal(
+    keys: String,
+    method: TypingMethods,
+    env: TypingEnvironment,
+    extended: Bool = false,
+    includeAdjacentKey: Bool = true,
+    reusingBasic basic: [(word: String, edit: Edit)]? = nil,
+    knownOriginal: String? = nil
+  ) -> (variants: [(word: String, edit: Edit)], original: String) {
     let chars = Array(keys)
-    guard chars.count >= 2 else { return [] }
     // Engine không giữ trạng thái giữa các lần gõ (trạng thái nằm trong `WordBuffer`):
-    // dựng một lần cho mọi biến thể.
+    // dựng một lần và tái sử dụng một `WordBuffer` cho mọi biến thể.
     let engine = method.makeEngine()
-    let original = typed(chars, engine: engine, env: env)
+    var buffer = WordBuffer()
+    let original = knownOriginal ?? typed(chars, engine: engine, env: env, buffer: &buffer)
+    guard chars.count >= 2 else { return ([], original) }
+    if !extended, let basic { return (basic, original) }
+
     var indexByWord: [String: Int] = [:]
     var out: [(word: String, edit: Edit)] = []
     let classic = variants(of: chars, markKeys: markKeys(for: method))
     var all: [Variant] = classic
     if extended {
-      let classicKeys = Set(classic.map { String($0.keys) })
+      var classicKeys = Set<String>()
+      classicKeys.reserveCapacity(classic.count)
+      for item in classic { classicKeys.insert(String(item.keys)) }
       let extra = extendedVariants(of: chars, method: method, includeAdjacentKey: includeAdjacentKey)
         .filter { !classicKeys.contains(String($0.keys)) }
       if let basic {
         // Kết quả tầng cơ bản đã gõ sẵn (cùng `keys`): chỉ gõ thêm biến thể mở rộng.
         out = basic
+        indexByWord.reserveCapacity(basic.count + extra.count)
         for (i, item) in basic.enumerated() { indexByWord[item.word] = i }
         all = extra
       } else {
         all += extra
+        indexByWord.reserveCapacity(all.count)
       }
+    } else {
+      indexByWord.reserveCapacity(all.count)
     }
     for v in all {
-      let word = typed(v.keys, engine: engine, env: env)
+      let word = typed(v.keys, engine: engine, env: env, buffer: &buffer)
       guard !word.isEmpty, word != original else { continue }
       if let i = indexByWord[word] {
         if v.edit < out[i].edit { out[i].edit = v.edit }
@@ -291,18 +318,27 @@ public enum KeySpaceCorrector {
       indexByWord[word] = out.count
       out.append((word, v.edit))
     }
-    return out
+    return (out, original)
   }
 
   /// Gõ `keys` vào một `WordBuffer` mới, trả `transformed` (NFC).
   public static func typed(_ keys: [Character], method: TypingMethods, env: TypingEnvironment) -> String {
-    typed(keys, engine: method.makeEngine(), env: env)
+    var buffer = WordBuffer()
+    return typed(keys, engine: method.makeEngine(), env: env, buffer: &buffer)
   }
 
   static func typed(_ keys: [Character], engine: TypingMethod, env: TypingEnvironment) -> String {
     var buffer = WordBuffer()
+    return typed(keys, engine: engine, env: env, buffer: &buffer)
+  }
+
+  static func typed(
+    _ keys: [Character], engine: TypingMethod, env: TypingEnvironment, buffer: inout WordBuffer
+  ) -> String {
     buffer.newWord()
     for c in keys { buffer.push(char: c, engine: engine, env: env) }
-    return buffer.transformed.precomposedStringWithCanonicalMapping
+    let t = buffer.transformed
+    if t.utf8.allSatisfy({ $0 < 0x80 }) { return t }
+    return t.precomposedStringWithCanonicalMapping
   }
 }

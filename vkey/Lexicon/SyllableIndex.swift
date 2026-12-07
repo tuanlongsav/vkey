@@ -20,6 +20,7 @@
 //
 
 import Foundation
+import VKeyCore
 
 struct SyllableIndex: Sendable {
   /// Khoá chuẩn của mọi âm tiết thật.
@@ -50,47 +51,71 @@ struct SyllableIndex: Sendable {
   /// `words`: từ/âm tiết tiếng Việt; từ nhiều âm tiết (cách bởi khoảng trắng
   /// hoặc `-`) được tách lấy từng âm tiết. Mục không phải âm tiết chữ cái bị bỏ.
   init(words: some Sequence<String>) {
-    self.init(words: words, denying: [String]())
+    self.init(words: words, extra: [String](), denying: [String]())
   }
 
   /// Như `init(words:)` nhưng loại các âm tiết có khoá trùng một mục `denying`
   /// gồm đúng một âm tiết (từ điển cá nhân "chặn"); mục chặn nhiều âm tiết không
   /// loại các âm tiết thành phần.
   init(words: some Sequence<String>, denying denied: some Sequence<String>) {
+    self.init(words: words, extra: [String](), denying: denied)
+  }
+
+  /// Dựng chỉ mục từ hai nguồn nối tiếp nhau (tránh tạo `Set.union` sao chép toàn bộ
+  /// từ điển chính chỉ để cộng vài mục `keep`), đồng thời loại các âm tiết trong `denying`.
+  init(
+    words: some Sequence<String>,
+    extra: some Sequence<String>,
+    denying denied: some Sequence<String> = [String]()
+  ) {
     var deniedKeys = Set<String>()
     for entry in denied {
       let parts = Self.syllables(in: entry)
-      if parts.count == 1, let key = Self.canonicalKey(String(parts[0])) {
+      if parts.count == 1, let key = VietnameseSyllableKey.canonicalKey(parts[0]) {
         deniedKeys.insert(key)
       }
     }
 
+    let estWords = words.underestimatedCount + extra.underestimatedCount
     var real = Set<String>()
     var reach = Set<String>()
-    for word in words {
-      for part in Self.syllables(in: word) {
-        guard let (letters, tone) = Self.decodeToArray(String(part)) else { continue }
-        let key = Self.key(letters[...], tone: tone)
-        guard !deniedKeys.contains(key), real.insert(key).inserted else { continue }
-        Self.insertReachKeys(letters: letters, tone: tone, into: &reach)
+    if estWords > 0 {
+      real.reserveCapacity(estWords)
+      // Đo thực tế trên từ điển Việt: 7,2k âm tiết → ~13,0k khoá tiền tố duy nhất (~1,8×).
+      reach.reserveCapacity(min(32_000, estWords * 2))
+    }
+
+    var scratchBytes = [UInt8](repeating: 0, count: 16)
+    var modifiedPositions: [Int] = []
+    modifiedPositions.reserveCapacity(8)
+
+    func ingest(_ source: some Sequence<String>) {
+      for word in source {
+        for part in Self.syllables(in: word) {
+          guard let (letters, tone) = VietnameseSyllableKey.decodeToArray(part) else { continue }
+          let key = VietnameseSyllableKey.key(letters[...], tone: tone)
+          guard !deniedKeys.contains(key), real.insert(key).inserted else { continue }
+          Self.insertReachKeys(
+            letters: letters,
+            tone: tone,
+            scratchBytes: &scratchBytes,
+            modifiedPositions: &modifiedPositions,
+            into: &reach
+          )
+        }
       }
     }
+
+    ingest(words)
+    ingest(extra)
     self.init(realKeys: real, reachKeys: reach)
   }
 
   // MARK: - Tra
 
-  /// Khoá chuẩn, `nil` nếu `syllable` không phải một âm tiết chữ cái (rỗng, có
-  /// chữ số/khoảng trắng/dấu câu, chữ ngoài bảng tiếng Việt, hai dấu thanh…).
+  /// Khoá chuẩn (uỷ quyền về `VietnameseSyllableKey` trong `VKeyCore`).
   static func canonicalKey(_ syllable: String) -> String? {
-    var ok = false
-    let key = String(unsafeUninitializedCapacity: syllable.utf8.count + 1) { out in
-      guard let (count, tone) = decode(syllable, into: out), count < out.count else { return 0 }
-      out[count] = 0x30 &+ tone
-      ok = true
-      return count + 1
-    }
-    return ok ? key : nil
+    VietnameseSyllableKey.canonicalKey(syllable)
   }
 
   /// `syllable` là âm tiết thật (không phân biệt kiểu dấu cũ/mới, NFC/NFD,
@@ -122,180 +147,70 @@ struct SyllableIndex: Sendable {
     word.split(whereSeparator: { $0.isWhitespace || $0 == "-" })
   }
 
-  private static func decodeToArray(_ syllable: String) -> ([UInt8], UInt8)? {
-    var buffer = [UInt8](repeating: 0, count: syllable.utf8.count)
-    let result = buffer.withUnsafeMutableBufferPointer { decode(syllable, into: $0) }
-    guard let (count, tone) = result else { return nil }
-    buffer.removeSubrange(count...)
-    return (buffer, tone)
-  }
-
-  private static func key(_ letters: ArraySlice<UInt8>, tone: UInt8) -> String {
-    var bytes = Array(letters)
-    bytes.append(0x30 &+ tone)
-    return String(decoding: bytes, as: UTF8.self)
-  }
-
   /// Số dấu phụ tối đa trong một tiền tố được liệt kê mọi tập con (âm tiết tiếng
   /// Việt có nhiều nhất 3: `đường`); vượt ngưỡng (mục lạ từ từ điển cá nhân) chỉ
   /// thêm hai biến thể đủ dấu phụ / không dấu phụ.
   private static let maxEnumeratedModifiers = 4
 
-  private static func insertReachKeys(letters: [UInt8], tone: UInt8, into reach: inout Set<String>) {
+  private static func insertReachKeys(
+    letters: [UInt8],
+    tone: UInt8,
+    scratchBytes: inout [UInt8],
+    modifiedPositions: inout [Int],
+    into reach: inout Set<String>
+  ) {
+    if scratchBytes.count < letters.count {
+      scratchBytes = [UInt8](repeating: 0, count: letters.count)
+    }
+    for i in 0..<letters.count {
+      scratchBytes[i] = letters[i]
+    }
+    modifiedPositions.removeAll(keepingCapacity: true)
+    var hasVowel = false
+
     for length in 1...letters.count {
-      let prefix = letters[0..<length]
-      let modified = prefix.indices.filter { isModified(prefix[$0]) }
-      let hasVowel = prefix.contains { isVowel($0) }
-      let full = (1 << modified.count) - 1
-      let masks = modified.count <= maxEnumeratedModifiers ? Array(0...full) : [0, full]
-      for mask in masks {
-        var bytes = Array(prefix)
-        for (bit, position) in modified.enumerated() where mask & (1 << bit) == 0 {
-          bytes[position] = baseLetter(bytes[position])
-        }
-        reach.insert(key(bytes[...], tone: 0))
-        if tone != 0, hasVowel {
-          reach.insert(key(bytes[...], tone: tone))
-        }
+      let idx = length - 1
+      let ch = letters[idx]
+      if VietnameseSyllableKey.isModified(ch) {
+        modifiedPositions.append(idx)
       }
-    }
-  }
-
-  // MARK: - Giải mã chữ
-
-  /// Ghi các chữ (đã gắn mũ/móc/trăng/đ, theo bảng mã ở đầu tệp) vào `out`, trả
-  /// số chữ và thanh. `nil` nếu không phải âm tiết chữ cái. Nhận cả NFC lẫn NFD
-  /// (dấu kết hợp theo sau chữ gốc, theo bất kỳ thứ tự nào).
-  private static func decode(
-    _ s: String, into out: UnsafeMutableBufferPointer<UInt8>
-  ) -> (count: Int, tone: UInt8)? {
-    var count = 0
-    var tone: UInt8 = 0
-    for scalar in s.unicodeScalars {
-      let value = scalar.value
-      if value < 0x80 {
-        let byte: UInt8
-        if value >= 0x61, value <= 0x7A {
-          byte = UInt8(value)
-        } else if value >= 0x41, value <= 0x5A {
-          byte = UInt8(value + 0x20)
-        } else {
-          return nil
-        }
-        guard count < out.count else { return nil }
-        out[count] = byte
-        count += 1
-      } else if let mark = combiningTone(value) {
-        guard count > 0, tone == 0 else { return nil }
-        tone = mark
-      } else if value == 0x0302 || value == 0x0306 || value == 0x031B {
-        guard count > 0, let modified = applyModifier(value, to: out[count - 1]) else { return nil }
-        out[count - 1] = modified
-      } else if value >= tableStart, value < tableEnd {
-        let entry = precomposedTable[Int(value - tableStart)]
-        guard entry != 0, count < out.count else { return nil }
-        let entryTone = UInt8(truncatingIfNeeded: entry >> 8)
-        if entryTone != 0 {
-          guard tone == 0 else { return nil }
-          tone = entryTone
-        }
-        out[count] = UInt8(truncatingIfNeeded: entry)
-        count += 1
-      } else {
-        return nil
+      if !hasVowel && VietnameseSyllableKey.isVowel(ch) {
+        hasVowel = true
       }
-    }
-    return count > 0 ? (count, tone) : nil
-  }
 
-  private static func combiningTone(_ value: UInt32) -> UInt8? {
-    switch value {
-    case 0x0301, 0x0341: return 1  // sắc
-    case 0x0300, 0x0340: return 2  // huyền
-    case 0x0309: return 3  // hỏi
-    case 0x0303: return 4  // ngã
-    case 0x0323: return 5  // nặng
-    default: return nil
-    }
-  }
-
-  private static func applyModifier(_ value: UInt32, to letter: UInt8) -> UInt8? {
-    switch (value, letter) {
-    case (0x0302, UInt8(ascii: "a")): return UInt8(ascii: "A")
-    case (0x0302, UInt8(ascii: "e")): return UInt8(ascii: "E")
-    case (0x0302, UInt8(ascii: "o")): return UInt8(ascii: "O")
-    case (0x0306, UInt8(ascii: "a")): return UInt8(ascii: "B")
-    case (0x031B, UInt8(ascii: "o")): return UInt8(ascii: "P")
-    case (0x031B, UInt8(ascii: "u")): return UInt8(ascii: "U")
-    default: return nil
-    }
-  }
-
-  /// Chữ mang mũ/móc/trăng/đ được mã hoá HOA.
-  private static func isModified(_ letter: UInt8) -> Bool {
-    letter >= UInt8(ascii: "A") && letter <= UInt8(ascii: "Z")
-  }
-
-  private static func baseLetter(_ letter: UInt8) -> UInt8 {
-    switch letter {
-    case UInt8(ascii: "A"), UInt8(ascii: "B"): return UInt8(ascii: "a")
-    case UInt8(ascii: "E"): return UInt8(ascii: "e")
-    case UInt8(ascii: "O"), UInt8(ascii: "P"): return UInt8(ascii: "o")
-    case UInt8(ascii: "U"): return UInt8(ascii: "u")
-    case UInt8(ascii: "D"): return UInt8(ascii: "d")
-    default: return letter
-    }
-  }
-
-  private static func isVowel(_ letter: UInt8) -> Bool {
-    switch baseLetter(letter) {
-    case UInt8(ascii: "a"), UInt8(ascii: "e"), UInt8(ascii: "i"),
-      UInt8(ascii: "o"), UInt8(ascii: "u"), UInt8(ascii: "y"):
-      return true
-    default:
-      return false
-    }
-  }
-
-  // MARK: - Bảng chữ dựng sẵn
-
-  private static let tableStart: UInt32 = 0x00C0
-  private static let tableEnd: UInt32 = 0x1EFA  // sau `ỹ` U+1EF9
-
-  /// Chữ tiếng Việt dựng sẵn (U+00C0…U+1EF9) → `mã chữ | thanh << 8`; 0 = không
-  /// phải chữ tiếng Việt. Sinh từ NFC của (nguyên âm + dấu phụ + thanh), hoa và
-  /// thường, cộng `đ`/`Đ` — không chép tay để khỏi sót.
-  private static let precomposedTable: [UInt16] = {
-    var table = [UInt16](repeating: 0, count: Int(tableEnd - tableStart))
-    func set(_ scalar: Unicode.Scalar, letter: UInt8, tone: UInt8) {
-      let value = scalar.value
-      guard value >= tableStart, value < tableEnd else { return }
-      table[Int(value - tableStart)] = UInt16(letter) | UInt16(tone) << 8
-    }
-    let vowels: [(base: String, letter: UInt8)] = [
-      ("a", UInt8(ascii: "a")), ("a\u{0302}", UInt8(ascii: "A")), ("a\u{0306}", UInt8(ascii: "B")),
-      ("e", UInt8(ascii: "e")), ("e\u{0302}", UInt8(ascii: "E")),
-      ("i", UInt8(ascii: "i")),
-      ("o", UInt8(ascii: "o")), ("o\u{0302}", UInt8(ascii: "O")), ("o\u{031B}", UInt8(ascii: "P")),
-      ("u", UInt8(ascii: "u")), ("u\u{031B}", UInt8(ascii: "U")),
-      ("y", UInt8(ascii: "y")),
-    ]
-    let tones: [(mark: String, tone: UInt8)] = [
-      ("", 0), ("\u{0301}", 1), ("\u{0300}", 2), ("\u{0309}", 3), ("\u{0303}", 4), ("\u{0323}", 5),
-    ]
-    for (base, letter) in vowels {
-      for (mark, tone) in tones {
-        let lower = (base + mark).precomposedStringWithCanonicalMapping
-        for form in [lower, lower.uppercased()] {
-          let scalars = form.unicodeScalars
-          if scalars.count == 1, let scalar = scalars.first {
-            set(scalar, letter: letter, tone: tone)
+      let modCount = modifiedPositions.count
+      if modCount <= maxEnumeratedModifiers {
+        let full = (1 << modCount) - 1
+        for mask in 0...full {
+          for bit in 0..<modCount {
+            let pos = modifiedPositions[bit]
+            scratchBytes[pos] = (mask & (1 << bit)) == 0
+              ? VietnameseSyllableKey.baseLetter(letters[pos])
+              : letters[pos]
+          }
+          reach.insert(VietnameseSyllableKey.key(bytes: scratchBytes, count: length, tone: 0))
+          if tone != 0, hasVowel {
+            reach.insert(VietnameseSyllableKey.key(bytes: scratchBytes, count: length, tone: tone))
           }
         }
+      } else {
+        // Không liệt kê mọi tập con: phát biến thể bỏ mọi dấu phụ rồi khôi phục đủ dấu phụ
+        // (khôi phục về `letters` đảm bảo bất biến `scratchBytes[0..<length] == letters[0..<length]`).
+        for pos in modifiedPositions {
+          scratchBytes[pos] = VietnameseSyllableKey.baseLetter(letters[pos])
+        }
+        reach.insert(VietnameseSyllableKey.key(bytes: scratchBytes, count: length, tone: 0))
+        if tone != 0, hasVowel {
+          reach.insert(VietnameseSyllableKey.key(bytes: scratchBytes, count: length, tone: tone))
+        }
+        for pos in modifiedPositions {
+          scratchBytes[pos] = letters[pos]
+        }
+        reach.insert(VietnameseSyllableKey.key(bytes: scratchBytes, count: length, tone: 0))
+        if tone != 0, hasVowel {
+          reach.insert(VietnameseSyllableKey.key(bytes: scratchBytes, count: length, tone: tone))
+        }
       }
     }
-    set("\u{0111}", letter: UInt8(ascii: "D"), tone: 0)  // đ
-    set("\u{0110}", letter: UInt8(ascii: "D"), tone: 0)  // Đ
-    return table
-  }()
+  }
 }

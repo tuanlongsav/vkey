@@ -23,6 +23,7 @@
 //
 
 import Foundation
+import os
 import VKeyCore
 
 /// Read-mostly bidirectional dictionary. Loads are infrequent (on app
@@ -30,27 +31,33 @@ import VKeyCore
 /// hot (every committed word the user types).
 final class EnVnReference {
 
-  private struct ReferenceSnapshot {
-    var enToVn: [String: [String]] = [:]
-    var vnToEn: [String: [String]] = [:]
+  private final class ReferenceSnapshot: @unchecked Sendable {
+    let enToVn: [String: [String]]
+    let vnToEn: [String: [String]]
+
+    static let empty = ReferenceSnapshot(enToVn: [:], vnToEn: [:])
+
+    init(enToVn: [String: [String]], vnToEn: [String: [String]]) {
+      self.enToVn = enToVn
+      self.vnToEn = vnToEn
+    }
   }
 
-  private let queue = DispatchQueue(
-    label: "dev.longht.vkey.en-vn-reference",
-    qos: .userInitiated,
-    attributes: .concurrent
-  )
-  private var snapshot = ReferenceSnapshot()
+  private let snapshotLock = OSAllocatedUnfairLock<ReferenceSnapshot>(initialState: .empty)
+
+  private var currentSnapshot: ReferenceSnapshot {
+    snapshotLock.withLock { $0 }
+  }
 
   /// English → Vietnamese candidate translations.
   var enToVn: [String: [String]] {
-    queue.sync { snapshot.enToVn }
+    currentSnapshot.enToVn
   }
 
   /// Vietnamese → English candidate translations. Reverse map for the
   /// Dictionary Browser; the spell engine doesn't read this hot path.
   var vnToEn: [String: [String]] {
-    queue.sync { snapshot.vnToEn }
+    currentSnapshot.vnToEn
   }
 
   /// Singleton instance shared with `LexiconManager`.
@@ -58,40 +65,55 @@ final class EnVnReference {
 
   /// Load a freshly-decoded package's bilingual maps into memory. Old
   /// content is fully replaced (idempotent). Safe to call from any thread —
-  /// callers go through `LexiconManager`'s queue.
+  /// swaps an immutable snapshot under a short unfair lock.
   func load(en2vn: [String: [String]]?, vn2en: [String: [String]]?) {
-    let enToVn = (en2vn ?? [:]).reduce(into: [String: [String]]()) { acc, pair in
-      let key = pair.key.normalizedDictionaryToken
-      guard !key.isEmpty else { return }
-      acc[key] = pair.value
+    var enToVn: [String: [String]] = [:]
+    if let en2vn {
+      enToVn.reserveCapacity(en2vn.count)
+      for (rawKey, value) in en2vn {
+        let key = rawKey.normalizedDictionaryToken
+        guard !key.isEmpty else { continue }
+        enToVn[key] = value
+      }
     }
-    let vnToEn = (vn2en ?? [:]).reduce(into: [String: [String]]()) { acc, pair in
-      let key = pair.key.normalizedDictionaryToken
-      guard !key.isEmpty else { return }
-      acc[key] = pair.value
+    var vnToEn: [String: [String]] = [:]
+    if let vn2en {
+      vnToEn.reserveCapacity(vn2en.count)
+      for (rawKey, value) in vn2en {
+        let key = rawKey.normalizedDictionaryToken
+        guard !key.isEmpty else { continue }
+        vnToEn[key] = value
+      }
     }
     let nextSnapshot = ReferenceSnapshot(enToVn: enToVn, vnToEn: vnToEn)
-    queue.sync(flags: .barrier) {
-      snapshot = nextSnapshot
-    }
+    snapshotLock.withLock { $0 = nextSnapshot }
   }
 
   /// English word → Vietnamese candidates, or nil if not present.
   /// Lookup is case-insensitive (token-normalised).
   func lookupEnglish(_ word: String) -> [String]? {
     let key = word.normalizedDictionaryToken
-    return queue.sync { snapshot.enToVn[key] }
+    guard !key.isEmpty else { return nil }
+    return currentSnapshot.enToVn[key]
+  }
+
+  /// Fast path khi caller đã chuẩn hoá `normalizedDictionaryToken`.
+  func lookupEnglishNormalized(_ normalizedToken: String) -> [String]? {
+    guard !normalizedToken.isEmpty else { return nil }
+    return currentSnapshot.enToVn[normalizedToken]
   }
 
   /// Vietnamese word → English candidates, or nil if not present.
   func lookupVietnamese(_ word: String) -> [String]? {
     let key = word.normalizedDictionaryToken
-    return queue.sync { snapshot.vnToEn[key] }
+    guard !key.isEmpty else { return nil }
+    return currentSnapshot.vnToEn[key]
   }
 
   /// Counts useful for the Diagnostics panel.
   var entryCount: (en: Int, vn: Int) {
-    queue.sync { (snapshot.enToVn.count, snapshot.vnToEn.count) }
+    let snap = currentSnapshot
+    return (snap.enToVn.count, snap.vnToEn.count)
   }
 
 }
