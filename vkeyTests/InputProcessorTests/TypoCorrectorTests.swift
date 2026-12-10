@@ -220,12 +220,14 @@ final class TypoCorrectorTests: SpellResetTestCase {
   // MARK: - Xếp hạng thuần (từ điển giả)
 
   private func lookup(
-    freq: [String: Int], phrases: Set<String> = [], personal: PersonalUsage = .empty
+    freq: [String: Int], phrases: Set<String> = [], personal: PersonalUsage = .empty,
+    bigrams: BigramTable = .empty
   ) -> TypoCorrector.Lookup {
     TypoCorrector.Lookup(
       frequency: { freq[$0] ?? 0 },
       containsPhrase: { phrases.contains($0.joined(separator: " ")) },
-      personal: personal)
+      personal: personal,
+      bigrams: { bigrams })
   }
 
   func testRankingPrefersRepeatedKeyEdits() {
@@ -362,5 +364,81 @@ final class TypoCorrectorTests: SpellResetTestCase {
       XCTAssertTrue(edit.requiresContext, "\(edit) chỉ tự áp khi khớp cụm")
       XCTAssertFalse(edit.isSafeWithoutContext)
     }
+  }
+
+  // MARK: - Cặp âm tiết (bigram Wikipedia)
+
+  /// 0 tôi, 1 không, 2 khong, 3 bóng, 4 bông, 5 đá. "tôi không" chiếm 7% lần xuất hiện của "tôi"
+  /// (PMI ≈ 2,8 bit, dưới mức sàn cộng điểm); "bóng đá" PMI ≈ 8,6; "bông đá" vắng dù kỳ vọng 50.
+  private static let pairTable: BigramTable = {
+    let data = BigramTableTests.makeTable(
+      vocabulary: ["tôi", "không", "khong", "bóng", "bông", "đá"],
+      unigram: [100_000, 1_000_000, 1_000, 50_000, 50_000, 100_000],
+      pairs: [(0, 1, 7_000), (3, 5, 20_000)],
+      totalTokens: 100_000_000, minCount: 5)
+    return BigramTable(data: data)!
+  }()
+
+  /// Bảng rỗng (thiếu tệp) cho đúng kết quả như khi chưa có bigram.
+  func testEmptyBigramTableChangesNothing() {
+    let variants: [(word: String, edit: KeySpaceCorrector.Edit)] = [("khong", .dropDuplicate), ("không", .repeatPlus)]
+    let freq = ["khong": 300, "không": 700]
+    let plain = TypoCorrector.rank(typedVariants: variants, leftContext: ["tôi"], lookup: lookup(freq: freq))
+    let empty = TypoCorrector.rank(
+      typedVariants: variants, leftContext: ["tôi"], lookup: lookup(freq: freq, bigrams: .empty))
+    XCTAssertEqual(plain, empty)
+    XCTAssertFalse(plain.isConfident, "sửa kép cần bằng chứng ngữ cảnh")
+  }
+
+  /// Kết hợp quen trên Wikipedia ("tôi không", 7% sau "tôi") là bằng chứng ngữ cảnh cho sửa kép,
+  /// và làm bản bỏ phím lặp không dấu ("khong") thành nửa đầu bị lấn át — kể cả khi bản đó
+  /// nhiều điểm hơn (`promoting`). PMI dưới mức sàn thì không cộng điểm.
+  func testCorpusCollocationIsContextEvidence() {
+    let variants: [(word: String, edit: KeySpaceCorrector.Edit)] = [("khong", .dropDuplicate), ("không", .repeatPlus)]
+    let freq = ["khong": 300, "không": 700]
+    let r = TypoCorrector.rank(
+      typedVariants: variants, leftContext: ["tôi"], lookup: lookup(freq: freq, bigrams: Self.pairTable))
+    XCTAssertEqual(r.best?.word, "không")
+    XCTAssertEqual(r.best?.corpusCollocation, true)
+    XCTAssertEqual(r.best?.context, TypoCorrector.ContextMatch.none, "không phải cụm từ điển")
+    XCTAssertTrue(r.isConfident)
+    let plain = TypoCorrector.rank(typedVariants: variants, leftContext: ["tôi"], lookup: lookup(freq: freq))
+    XCTAssertEqual(r.best?.score, plain.best?.score, "PMI 2,8 bit dưới mức sàn: không cộng điểm")
+
+    // Bản bỏ phím lặp đứng đầu: đưa ứng viên có bằng chứng lên, độ chắc chắn tính lại.
+    let high = TypoCorrector.rank(
+      typedVariants: variants, leftContext: ["tôi"],
+      lookup: lookup(freq: ["khong": 600, "không": 700], bigrams: Self.pairTable))
+    XCTAssertEqual(high.best?.word, "khong", "theo điểm, bản bỏ phím lặp đứng đầu")
+    let khong = high.candidates[0], khongDau = high.candidates[1]
+    XCTAssertTrue(TypoCorrector.isDominatedBase(khong, by: khongDau))
+    let promoted = TypoCorrector.promoting(khongDau, in: high)
+    XCTAssertEqual(promoted.words, ["không", "khong"])
+    XCTAssertTrue(promoted.isConfident)
+
+    // Không có từ trước, hay sửa ngược (từ sau): không tính kết hợp quen.
+    let noLeft = TypoCorrector.rank(
+      typedVariants: variants, leftContext: [], lookup: lookup(freq: freq, bigrams: Self.pairTable))
+    XCTAssertEqual(noLeft.candidates.contains { $0.corpusCollocation }, false)
+    let retro = TypoCorrector.rank(
+      typedVariants: variants, leftContext: ["tôi"], rightContext: "đá",
+      lookup: lookup(freq: freq, bigrams: Self.pairTable))
+    XCTAssertEqual(retro.candidates.contains { $0.corpusCollocation }, false, "sửa ngược: không")
+  }
+
+  /// Hai ứng viên cùng khớp cụm: độ gắn cặp hơn hẳn (≥ `phrasePairGapBits`) mới phân định.
+  func testPairGapDecidesBetweenTwoPhrases() {
+    let variants: [(word: String, edit: KeySpaceCorrector.Edit)] = [("bông", .repeatPlus), ("bóng", .repeatPlus)]
+    let freq = ["bóng": 500, "bông": 500]
+    let phrases: Set<String> = ["bóng đá", "bông đá"]
+    let plain = TypoCorrector.rank(
+      typedVariants: variants, leftContext: [], rightContext: "đá", lookup: lookup(freq: freq, phrases: phrases))
+    XCTAssertFalse(plain.isConfident, "hai cụm ngang nhau")
+    let r = TypoCorrector.rank(
+      typedVariants: variants, leftContext: [], rightContext: "đá",
+      lookup: lookup(freq: freq, phrases: phrases, bigrams: Self.pairTable))
+    XCTAssertEqual(r.best?.word, "bóng")
+    XCTAssertTrue(r.isConfident)
+    XCTAssertGreaterThan(r.candidates[0].pairScore - r.candidates[1].pairScore, 10)
   }
 }

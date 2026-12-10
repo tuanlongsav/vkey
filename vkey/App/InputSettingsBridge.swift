@@ -79,7 +79,8 @@ extension TypoCorrector.Lookup {
       phraseFrequency: { dictionary.phraseFrequency($0) },
       isPhrasePrefix: { dictionary.isPhrasePrefix($0) },
       adjacentKeyCorrection: flags.adjacentKeyCorrection,
-      realWordHabitCorrection: flags.realWordHabitCorrection
+      realWordHabitCorrection: flags.realWordHabitCorrection,
+      bigrams: { dictionary.bigramTable }
     )
   }
 }

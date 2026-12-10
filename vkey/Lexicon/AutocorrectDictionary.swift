@@ -29,13 +29,16 @@ final class AutocorrectDictionary {
     let phrases: [String: Int]
     /// Mọi tiền tố thực sự (1…n−1 âm tiết) của mỗi cụm, nối bằng dấu cách.
     let prefixes: Set<String>
+    /// Cặp âm tiết liền nhau trên Wikipedia (`Resources/autocorrect-bigrams.bin`).
+    let bigrams: BigramTable
 
-    static let empty = Tables(frequency: [:], phrases: [:], prefixes: [])
+    static let empty = Tables(frequency: [:], phrases: [:], prefixes: [], bigrams: .empty)
 
-    init(frequency: [String: Int], phrases: [String: Int], prefixes: Set<String>) {
+    init(frequency: [String: Int], phrases: [String: Int], prefixes: Set<String>, bigrams: BigramTable) {
       self.frequency = frequency
       self.phrases = phrases
       self.prefixes = prefixes
+      self.bigrams = bigrams
     }
   }
 
@@ -58,7 +61,8 @@ final class AutocorrectDictionary {
   /// Nạp từ bundle app (mặc định).
   convenience init() {
     self.init(syllableTSV: Bundle.textResource("autocorrect-syllables", withExtension: "tsv") ?? "",
-              phraseText: Bundle.textResource("autocorrect-phrases", withExtension: "txt") ?? "")
+              phraseText: Bundle.textResource("autocorrect-phrases", withExtension: "txt") ?? "",
+              bigramData: Bundle.dataResource("autocorrect-bigrams", withExtension: "bin"))
   }
 
   /// Khoá tạm 16 byte lưu trực tiếp tối đa 15 byte UTF-8 thô + độ dài, dùng riêng trong
@@ -90,8 +94,13 @@ final class AutocorrectDictionary {
   }
 
   /// Nạp từ nội dung tệp cho sẵn (test). Nội dung chỉ được phân tích ở lần tra đầu tiên.
-  init(syllableTSV: @escaping @autoclosure () -> String, phraseText: @escaping @autoclosure () -> String) {
+  init(
+    syllableTSV: @escaping @autoclosure () -> String,
+    phraseText: @escaping @autoclosure () -> String,
+    bigramData: @escaping @autoclosure () -> Data? = nil
+  ) {
     loader = {
+      let bigrams = bigramData().flatMap { BigramTable(data: $0) } ?? .empty
       var sylRaw = syllableTSV()
       var phrRaw = phraseText()
 
@@ -210,7 +219,7 @@ final class AutocorrectDictionary {
         }
       }
 
-      return Tables(frequency: frequency, phrases: phrases, prefixes: prefixes)
+      return Tables(frequency: frequency, phrases: phrases, prefixes: prefixes, bigrams: bigrams)
     }
   }
 
@@ -299,6 +308,9 @@ final class AutocorrectDictionary {
     guard !words.isEmpty, words.count < Self.phraseSyllableRange.upperBound else { return false }
     return loaded().prefixes.contains(Self.phraseKey(words))
   }
+
+  /// Bảng cặp âm tiết liền nhau trên Wikipedia (`BigramTable`); rỗng khi thiếu / hỏng tệp.
+  var bigramTable: BigramTable { loaded().bigrams }
 
   private static func phraseKey(_ words: [String]) -> String {
     VietnameseSyllableKey.phraseLookupKey(words)

@@ -267,14 +267,26 @@ public enum CommitPolicy {
           lookup: table, original: original, previous: extendedVariants, typer: typer)
         : nil
       let full = deep ?? extended
-      if full.isConfident, let top = full.best, top.context >= .bigram { return full }
-      // Có cụm cạnh tranh mà gộp không chắc: không đoán theo một sửa phỏng đoán, cũng không
+      if full.isConfident, let top = full.best, top.hasContextEvidence { return full }
+      // Có cụm (từ điển, hay kết hợp quen trên Wikipedia — `Candidate.hasContextEvidence`)
+      // cạnh tranh mà gộp không chắc: không đoán theo một sửa phỏng đoán, cũng không
       // theo một sửa lặp phím mà chính cụm cho thấy còn thiếu dấu (`lịch` + `ssuw`: "sử" /
       // "sự" đều thành cụm, "sư" thì không).
-      if let top = full.best, top.context >= .bigram,
-         let s = staged.best, staged.isConfident,
-         !s.edit.isDeterministic || TypoCorrector.isDominatedBase(s, by: top) {
-        return full
+      if let s = staged.best, staged.isConfident {
+        // Kết hợp quen trên Wikipedia trỏ đúng chữ tầng cơ bản đã chắc chắn thì là đồng thuận,
+        // không phải cạnh tranh (`bố` + `cuaar`: "của").
+        if let top = full.best, top.hasContextEvidence, !s.edit.isDeterministic,
+           top.context >= .bigram || top.word != s.word {
+          return full
+        }
+        // Ứng viên có bằng chứng ngữ cảnh đầu tiên (không nhất thiết đứng đầu: `trị` + `ccua`,
+        // "cua" nhiều điểm hơn "của") mà sửa lặp phím chỉ là nửa đầu của nó: đưa nó lên đầu,
+        // chắc chắn hay không tính lại so với các ứng viên còn lại.
+        if let t = full.candidates.first(where: \.hasContextEvidence),
+           TypoCorrector.isDominatedBase(s, by: t),
+           t == full.best || (t.corpusCollocation && t.pairScore > s.pairScore) {
+          return TypoCorrector.promoting(t, in: full)
+        }
       }
       return staged
     }

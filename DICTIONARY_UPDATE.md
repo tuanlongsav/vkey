@@ -131,6 +131,20 @@ python3 Tools/merge_underthesea_deep.py \
 python3 Tools/audit_lexicon.py
 ```
 
+### Bảng cặp âm tiết kề nhau (`autocorrect-bigrams.bin`)
+
+[`Tools/count_bigrams.py`](Tools/count_bigrams.py) đếm cặp âm tiết liền nhau trên Wikipedia tiếng Việt (đã lọc bot,
+như `count_phrase_freq.py` / `mine_collocations.py`) và ghi `vkey/Resources/autocorrect-bigrams.bin` (định dạng
+trong docstring của script). Index từ vựng lấy từ `autocorrect-syllables.tsv`, nên **phải chạy lại mỗi khi tệp đó
+đổi** (và sau khi chạy lại hai script trên nếu chúng đổi từ vựng). Tất định; mặc định tự chọn `minCount` nhỏ nhất ≥ 2
+sao cho tệp ≤ 1,5 MB (`--min-count`, `--max-bytes` để ghi đè):
+
+```bash
+python3 -m venv /tmp/vkey-venv && /tmp/vkey-venv/bin/pip install pyarrow
+/tmp/vkey-venv/bin/python -I Tools/count_bigrams.py \
+  --parquet-dir /Volumes/DATA/Claude/_du-lieu/wikipedia-vi-20231101
+```
+
 ### Bất biến: key `en_vn_mapping` không được trùng cách gõ Telex
 
 Mọi key trong `en_vn_mapping` được `SpellDecisionEngine` coi là **từ tiếng Anh**

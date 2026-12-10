@@ -2,6 +2,27 @@
 
 > **Lưu ý về Bản quyền và Đóng góp (Credits & Attribution)**: Kể từ phiên bản v1.3.9 đến v1.5.0, vkey đã học tập, cải tiến và tích hợp các ý tưởng thiết kế, giải pháp kỹ thuật xuất sắc từ các dự án mã nguồn mở **[Caffee](https://github.com/khanhicetea/Caffee)** của tác giả KhanhIceTea, **[XKey](https://github.com/xmannv/xkey)** của tác giả Xuan Manh Nguyen (@xmannv), **[GoNhanh.org](https://github.com/khaphanspace/gonhanh.org)** của tác giả Khaphan, và tích hợp bộ cơ sở dữ liệu từ điển 7.184 âm tiết tiếng Việt chuẩn từ dự án mã nguồn mở **[common-vietnamese-syllables](https://github.com/vietnameselanguage/syllable)** của tác giả Luông Hiếu Thi (@hieuthi). Từ **v1.5.0** ("Bilingual Reborn") còn tích hợp thêm nguồn dữ liệu Anh ↔ Việt từ **[English Wiktionary](https://en.wiktionary.org/)** qua [Wiktextract / Kaikki.org](https://kaikki.org) (CC BY-SA 4.0) và **[wordfreq](https://github.com/rspeer/wordfreq)** của Robyn Speer. Từ **v1.6.1** bổ sung **[undertheseanlp/dictionary](https://github.com/undertheseanlp/dictionary)** của tác giả Vũ Anh (GPL-3.0) — tổng hợp từ Hồ Ngọc Đức + tudientv + Wiktionary VN. Xem [`LICENSE-DATA.md`](LICENSE-DATA.md) để biết chi tiết license dữ liệu.
 
+## [Chưa phát hành]
+
+### ✨ Tự sửa theo cặp âm tiết trên Wikipedia
+
+- vkey nay biết hai âm tiết nào hay đứng cạnh nhau. Dữ liệu là số lần đếm 451.705 cặp âm tiết liền nhau trên Wikipedia tiếng Việt (đã lọc bài stub bot), nhúng trong app dưới dạng bảng nhị phân 1,5 MB (`autocorrect-bigrams.bin`). Không chép văn bản nào.
+- Lỗi kép ở hư từ được sửa dù cặp không có trong từ điển cụm. Ví dụ `tôi` + `khongg` → "không" (trước: "khong"). Điều kiện là cặp chiếm ít nhất 1% số lần xuất hiện của từ trước và đếm được ít nhất 300 lần. Cặp yếu hơn (`trị` + `ccua`: "của" hay "cua") thì vkey không đoán nữa, thay vì sửa ra chữ không dấu.
+- Hai cụm cùng có trong từ điển nay được phân định khi một cụm hầu như không ai viết trên Wikipedia (hiếm hơn ngẫu nhiên 4 lần) và cụm kia gắn hơn hẳn. Ví dụ sửa ngược `dann` + `số` → "dân số" ("danh số" cũng có trong từ điển cụm). Cụm hợp lệ mà chỉ ít gặp trên Wikipedia ("lịch sự", "hải quan") vẫn để thói quen của bạn quyết, như trước.
+- Độ gắn cặp mạnh (PMI trên 3 bit) cộng thêm điểm cho ứng viên chưa khớp cụm từ điển. Cặp vắng mặt không bị trừ điểm.
+
+### 🔬 Đo lường
+
+- Bộ đo mới trên câu thật, `TypoRealTextMeasurementTests`. Bộ đo lấy 2.000 câu báo chí từ UD_Vietnamese-VTB (CC BY-SA 4.0, không đóng gói vào app). Lỗi được tiêm vào từng từ với ngữ cảnh cả câu. Chính các câu gõ đúng làm tập không được đổi (`keep-câu`). Kết quả: sửa đúng 49,1% → 54,4%, sửa sai 10,5% → 9,0% (18.234 ca hợp lệ). So từng ca: 979 ca tốt lên, 15 ca kém đi. Lỗi kép sửa sai 49,6% → 41,0% (xuôi), 40,0% → 33,5% (ngược). Số âm tiết bị đổi ở câu gõ đúng giữ nguyên 11 / 40.572.
+- Bộ đo tổng hợp: đúng 91,8% → 92,0%, bỏ sót 6,7% → 6,5%, sai giữ 1,5%. Lỗi kép sửa sai giữ 6,2% (xuôi: đúng 111 ca cũ, bảng không chạm tới), 12,0% → 11,7% (ngược). `dup-lạc-cụm` sai giữ 12 / 902. Cụm gõ đúng 0 / 1.000, tiếng Anh 262 / 10.948, viết tắt 128 / 141 giữ nguyên như trước. Bộ 179 ca: đúng 118, sai 0, sửa nhầm 0.
+- Bộ đo tổng hợp và bộ đo câu thật dùng chung một bộ tiêm lỗi (`vkeyTests/Helpers/TypoInjection.swift`). Tệp ca của bộ tổng hợp không đổi dòng nào sau khi tách.
+- Xếp hạng tự sửa không chậm thêm (ba tầng ~2,5 ms mỗi từ hỏng ở bản Debug). Nạp từ điển tự sửa ở nền lâu thêm ~40 ms để dựng chỉ mục bảng cặp.
+
+### 🧪 Kiểm thử
+
+- `PeerRegressionTests` có thêm 12 ca lấy từ issue của OpenKey, PHTV, XKey, GoNhanh và bamboo-core (`did` → "đi", `chuyreen` → "chuyển", từ tiếng Anh giữ nguyên, VNI `o87`…). Không ca nào lộ ra lỗi thật. Chỗ vkey khác các bộ gõ kia (kéo dài nguyên âm, ⌫ huỷ một phím thay vì một ký tự) được ghi là lựa chọn thiết kế.
+- Ghi chép đối chiếu bộ gõ khác và thuật toán liên quan, kèm nguồn: [Tools/research/bo-go-khac-2026-12.md](Tools/research/bo-go-khac-2026-12.md).
+
 ## [6.5] - 2026-12-10 — "Tự sửa thiếu chữ và lỗi kép"
 
 ### ✨ Tự sửa giỏi hơn

@@ -48,6 +48,9 @@ The reverse map `vn_en_mapping` is reserved in the schema but not shipped.
     [Wikipedia tiếng Việt](https://vi.wikipedia.org/) (`wikimedia/wikipedia` `20231101.vi`, CC BY-SA 4.0,
     đã lọc 698k bài stub bot). Bổ sung collocation 2–3 âm tiết chọn bằng **NPMI + LLR ($G^2$)
     + Left/Right Branching Entropy + Accessor Variety + C-value + lọc biên hư từ** (0 dòng trùng biến thể dấu cũ/mới).
+  - `autocorrect-bigrams.bin`: số đếm cặp âm tiết kề nhau trên [Wikipedia tiếng Việt](https://vi.wikipedia.org/)
+    (`wikimedia/wikipedia` `20231101.vi`, CC BY-SA 4.0, đã lọc bài stub bot); chỉ nhúng số đếm tổng hợp,
+    không chép văn bản. Dựng bằng [Tools/count_bigrams.py](Tools/count_bigrams.py).
   Build script: [Tools/build_autocorrect_dict.py](Tools/build_autocorrect_dict.py),
   tần suất cụm & âm tiết: [Tools/count_phrase_freq.py](Tools/count_phrase_freq.py),
   khai phá collocation: [Tools/mine_collocations.py](Tools/mine_collocations.py),
@@ -109,6 +112,16 @@ vkey deliberately does **not** include data scraped from:
 If you're contributing to the lexicon, please only submit data you can
 attribute to a source we can legally redistribute under CC BY-SA 4.0 or a
 license compatible with it.
+
+---
+
+## Test fixtures
+
+`vkeyTests/Fixtures/real-sentences.txt` holds news sentences taken from the
+[UD_Vietnamese-VTB](https://github.com/UniversalDependencies/UD_Vietnamese-VTB) treebank
+(Universal Dependencies, **CC BY-SA 4.0**; regenerate with `Tools/extract_vtb_sentences.py`).
+It is used only by the opt-in measurement test `TypoRealTextMeasurementTests` and is **not**
+bundled into the app.
 
 ---
 

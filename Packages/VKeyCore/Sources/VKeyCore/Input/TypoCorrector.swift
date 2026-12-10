@@ -168,6 +168,9 @@ public enum TypoCorrector {
     /// Có sửa cả chữ CÓ THẬT theo thói quen cụm không (cài đặt "Sửa từ có thật theo thói
     /// quen", xem `realWordPhraseCorrection`).
     public var realWordHabitCorrection: Bool = true
+    /// Bảng cặp âm tiết liền nhau trên văn bản thật (`BigramTable`), đọc lười một lần mỗi lần
+    /// xếp hạng; mặc định rỗng (mọi cặp "không biết").
+    public var bigrams: () -> BigramTable
 
     public init(
       frequency: @escaping (String) -> Int,
@@ -176,8 +179,10 @@ public enum TypoCorrector {
       phraseFrequency: (([String]) -> Int)? = nil,
       isPhrasePrefix: @escaping ([String]) -> Bool = { _ in false },
       adjacentKeyCorrection: Bool = true,
-      realWordHabitCorrection: Bool = true
+      realWordHabitCorrection: Bool = true,
+      bigrams: @escaping () -> BigramTable = { .empty }
     ) {
+      self.bigrams = bigrams
       self.adjacentKeyCorrection = adjacentKeyCorrection
       self.realWordHabitCorrection = realWordHabitCorrection
       self.frequency = frequency
@@ -211,12 +216,23 @@ public enum TypoCorrector {
     /// Cùng các từ ngay trước tạo thành tiền tố của một cụm dài hơn (cụm đang mở, chưa trọn):
     /// "quan" sau "không" (→ "không quan trọng").
     public var opensPhrase = false
+    /// Độ gắn cặp âm tiết với từ kề (PMI, bit, tổng hai bên khi sửa ngược, đã kẹp): dương =
+    /// hay đi cùng nhau trên Wikipedia, âm = hiếm hơn ngẫu nhiên hoặc vắng hẳn dù cả hai đều
+    /// phổ biến, 0 = không biết.
+    public var pairScore: Double = 0
+    /// Cặp [từ trước + ứng viên] là kết hợp quen trên Wikipedia dù không có trong từ điển cụm
+    /// (`isCorpusCollocation`: "tôi không", "trị của"): đủ làm bằng chứng ngữ cảnh cho sửa phỏng
+    /// đoán, nhưng không phải "khớp cụm" ở các nhánh tiếng Anh và sửa ngược.
+    public var corpusCollocation = false
+
+    /// Có bằng chứng ngữ cảnh: khớp cụm từ điển hoặc kết hợp quen trên Wikipedia.
+    public var hasContextEvidence: Bool { context >= .bigram || corpusCollocation }
 
     /// Được tự áp ở những nhánh chỉ cho sửa "an toàn": sửa tất định (gõ lặp phím, chính tả
     /// phụ âm đầu) hay bỏ phím đúp dấu mũ, hoặc sửa phỏng đoán bất kỳ (bỏ / đảo / chèn phím,
     /// phím kề) đã khớp cụm với ngữ cảnh trái (`có` + `hteer` → "thể").
     public var isAutoApplicable: Bool {
-      edit.isSafeWithoutContext || context >= .bigram
+      edit.isSafeWithoutContext || hasContextEvidence
     }
   }
 
@@ -279,6 +295,28 @@ public enum TypoCorrector {
   /// Sửa chữ có thật theo thói quen: cụm sửa phải được người dùng gõ ít nhất chừng này lần
   /// (điểm `MeaningfulUsageModel` đã suy giảm theo tuần).
   public static let realWordMinPersonalCount = 3
+  /// Độ gắn cặp âm tiết (PMI trên Wikipedia, `BigramTable`) được kẹp vào [min, max] bit.
+  public static let pairMinBits = -6.0
+  public static let pairMaxBits = 10.0
+  /// Chỉ phần PMI trên mức này mới được cộng điểm: cặp ngẫu nhiên giữa hai chữ phổ biến
+  /// ("của ông", "phân ban") quanh 0–3 bit, cụm thật ("quốc gia", "máy bay") từ 5 bit trở lên.
+  public static let pairFloorBits = 3.0
+  /// Điểm cộng cho mỗi bit PMI trên `pairFloorBits`.
+  public static let pairWeight = 0.3
+  /// Hai ứng viên cùng khớp cụm: độ gắn cặp chỉ góp vào độ chắc chắn khi cặp yếu hơn không quá
+  /// `weakPhrasePairBits` (hiếm hơn ngẫu nhiên 4 lần) và cặp kia hơn nó ít nhất `phrasePairGapBits`.
+  public static let weakPhrasePairBits = -2.0
+  public static let phrasePairGapBits = 4.0
+
+  /// Kết hợp quen trên Wikipedia: cặp đếm được ít nhất `collocationMinCount` lần và chiếm ít
+  /// nhất `collocationMinShare` số lần xuất hiện của từ trước (P(ứng viên | từ trước)).
+  public static let collocationMinCount = 300
+  public static let collocationMinShare = 0.01
+
+  /// Phần điểm cộng từ độ gắn cặp (chỉ bằng chứng dương: cặp vắng không trừ điểm).
+  static func pairBonus(_ pairScore: Double) -> Double {
+    pairWeight * max(0, pairScore - pairFloorBits)
+  }
 
   // MARK: API
 
@@ -327,6 +365,29 @@ public enum TypoCorrector {
     // không một mình bật tự sửa.
     let phraseEvaluator = PhraseSegmenter.ContextGainEvaluator(
       context: context, phraseFrequency: lookup.phraseFrequency)
+    // Chỉ số từ vựng của từ kề, tra một lần cho mọi ứng viên.
+    let bigrams = lookup.bigrams()
+    let prevIndex = bigrams.isEmpty ? nil : context.last.flatMap(bigrams.vocabularyIndex(of:))
+    let nextIndex = bigrams.isEmpty ? nil : right.first.flatMap(bigrams.vocabularyIndex(of:))
+    let prevCount = prevIndex.map { Double(bigrams.unigramCount($0)) } ?? 0
+    /// (độ gắn đã kẹp, kết hợp quen với từ trước — chỉ ở đường gõ xuôi).
+    func pairEvidence(_ word: String) -> (bits: Double, collocation: Bool) {
+      guard prevIndex != nil || nextIndex != nil,
+            let w = bigrams.vocabularyIndex(of: word)
+      else { return (0, false) }
+      var bits = 0.0
+      var collocation = false
+      if let prevIndex {
+        let a = bigrams.association(prevIndex, w)
+        bits += a.score
+        if right.isEmpty, case .present(_, let count) = a, count >= collocationMinCount,
+           prevCount > 0, Double(count) / prevCount >= collocationMinShare {
+          collocation = true
+        }
+      }
+      if let nextIndex { bits += bigrams.association(w, nextIndex).score }
+      return (min(pairMaxBits, max(pairMinBits, bits)), collocation)
+    }
     var seen: Set<String> = []
     seen.reserveCapacity(typedVariants.count)
     var scored: [Candidate] = []
@@ -396,6 +457,10 @@ public enum TypoCorrector {
         }
       }
       let confidenceScore = score - orderingOnly
+      // Độ gắn cặp âm tiết: chỉ cộng cho ứng viên chưa khớp cụm từ điển (với cụm, tần suất cụm
+      // đã xếp thứ tự và thói quen người dùng phân định); vào độ chắc chắn qua `isConfident`.
+      let (pairScore, collocation) = pairEvidence(word)
+      if match < .bigram { score += pairBonus(pairScore) }
       let wordCount = lookup.personal.wordCount(word)
       if wordCount > 0 {
         score += min(personalWordCap, 0.2 * log2(1 + Double(wordCount)))
@@ -403,7 +468,7 @@ public enum TypoCorrector {
       scored.append(Candidate(
         word: word, edit: edit, context: match, zipf: zipf, score: score,
         confidenceScore: confidenceScore, phraseFrequencyBonus: phraseFrequencyBonus,
-        opensPhrase: opensPhrase))
+        opensPhrase: opensPhrase, pairScore: pairScore, corpusCollocation: collocation))
     }
 
     scored.sort {
@@ -506,12 +571,14 @@ public enum TypoCorrector {
 
   /// `base` chỉ là nửa đầu của cách sửa `top`: `base` bỏ phím lặp (hay nửa cặp dấu mũ) mà
   /// không thành cụm, không mở cụm với các từ trước; `top` là đúng chữ đó THÊM dấu (cùng chữ
-  /// khi bỏ dấu, giữ mọi dấu của `base`) và khớp cụm từ điển. Vd `lịch` + `ssuw`: "sư" (bỏ s
+  /// khi bỏ dấu, giữ mọi dấu của `base`) và có bằng chứng ngữ cảnh (khớp cụm từ điển, hay kết
+  /// hợp quen trên Wikipedia mà `base` không có: `tôi` + `khongg` → "không"). Vd `lịch` + `ssuw`: "sư" (bỏ s
   /// lặp) so với "sử" (bỏ s lặp + quên phím hỏi, "lịch sử"). Phím lặp chắc chắn là lỗi, câu
   /// hỏi chỉ là có thêm một lỗi quên dấu nữa không, và cụm trả lời câu đó, nên `base` không
   /// phải đối thủ của `top`. Đổi dấu người gõ đã gõ ("mắt" → "mặt") thì không thuộc loại này.
   static func isDominatedBase(_ base: Candidate, by top: Candidate) -> Bool {
-    guard top.context >= .bigram, base.context == .none, !base.opensPhrase,
+    guard top.context >= .bigram || (top.corpusCollocation && !base.corpusCollocation),
+          base.context == .none, !base.opensPhrase,
           base.edit.isRepeatedKey || base.edit == .dropDoubledMark,
           base.word != top.word,
           base.word.vietnameseFolded == top.word.vietnameseFolded
@@ -526,23 +593,41 @@ public enum TypoCorrector {
     return true
   }
 
+  /// `r` với `candidate` đưa lên đầu, độ chắc chắn tính lại theo thứ tự mới.
+  static func promoting(_ candidate: Candidate, in r: Result) -> Result {
+    var candidates = r.candidates.filter { $0 != candidate }
+    candidates.insert(candidate, at: 0)
+    var out = Result(candidates: candidates, isConfident: isConfident(candidates))
+    out.originalIsWord = r.originalIsWord
+    return out
+  }
+
   private static func isConfident(_ ranked: [Candidate]) -> Bool {
     guard let top = ranked.first else { return false }
     // Sửa phỏng đoán (chèn phím dấu, phím kề) chỉ chắc khi khớp cụm với ngữ cảnh.
-    if top.edit.requiresContext, top.context < .bigram { return false }
+    if top.edit.requiresContext, !top.hasContextEvidence { return false }
     if ranked.count >= 2 {
       // Hai ứng viên cùng khớp cụm: so ở mức sàn (bỏ tần suất cụm); chỉ một bên khớp cụm
       // thì tần suất cụm của nó là bằng chứng thật, được tính.
       func base(_ c: Candidate, against other: Candidate) -> Double {
         let bothPhrase = c.context >= .bigram && other.context >= .bigram
-        return (c.confidenceScore ?? c.score) + (bothPhrase ? 0 : c.phraseFrequencyBonus)
+        let score = c.confidenceScore ?? c.score
+        // Hai cụm cùng hợp lệ: độ gắn cặp chỉ phân định khi cụm kia hầu như không ai viết
+        // (`weakPhrasePairBits`: "dân số" / "danh số") — Wikipedia lệch về văn viết, nên cụm
+        // hợp lệ mà ít gặp ở đó ("lịch sự", "hải quan") vẫn để thói quen người dùng quyết.
+        if bothPhrase {
+          guard other.pairScore <= weakPhrasePairBits else { return score }
+          return score + pairWeight * max(0, c.pairScore - other.pairScore - phrasePairGapBits)
+        }
+        // Ứng viên đã khớp cụm: điểm cụm đã là bằng chứng ngữ cảnh, không cộng độ gắn cặp nữa.
+        return score + c.phraseFrequencyBonus + (c.context >= .bigram ? 0 : pairBonus(c.pairScore))
       }
       return ranked.dropFirst().allSatisfy { other in
         isDominatedBase(other, by: top)
           || base(top, against: other) - base(other, against: top) >= confidenceMargin
       }
     }
-    if top.edit.isSafeWithoutContext || top.context >= .bigram { return true }
+    if top.edit.isSafeWithoutContext || top.hasContextEvidence { return true }
     return top.zipf >= singleCandidateMinZipf
   }
 }
