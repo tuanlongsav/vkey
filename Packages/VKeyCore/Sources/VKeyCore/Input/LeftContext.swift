@@ -27,7 +27,7 @@ public struct LeftContext: Equatable {
     /// App nhận từ đó; sửa ngược chỉ khi từ kế tiếp gõ cùng app.
     public let appBundleId: String
     /// `shown` là chữ vkey vừa TỰ SỬA từ phím thô (lúc chưa biết từ sau): được xét lại theo từ
-    /// sau dù `shown` là âm tiết có thật (`daa` → "da", rồi `soos` → "dân số").
+    /// sau dù `shown` là âm tiết có thật (`daa` → "da", rồi `toocj` → "dân tộc").
     public let autoCorrected: Bool
     /// Ngữ cảnh trái ngay trước từ đó (cũ → mới), `LeftContext` điền khi giữ lại.
     public fileprivate(set) var contextBefore: [String] = []

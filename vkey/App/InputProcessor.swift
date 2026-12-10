@@ -328,14 +328,15 @@ class InputProcessor {
   /// ⌫ ngay sau khi tự sửa: thay chữ đã sửa (kèm dấu cách) bằng đúng chữ cũ — sửa ngược thì
   /// trả cả hai từ như trên màn hình trước lần sửa đó (từ trước đã được tự sửa ở Space trước
   /// thì giữ bản đã sửa ấy: ⌫ chỉ lùi một bước) —, dựng lại từ đang gõ từ phím thô và không tự
-  /// sửa lại từ đó; ghi chuỗi phím của từ đã bị sửa (hoàn tác lần thứ hai thì lần sau khỏi sửa).
+  /// sửa lại từ đó; ghi chuỗi phím của từ đã bị sửa (hoàn tác lần thứ hai thì lần sau khỏi sửa),
+  /// trừ từ trước vkey đã tự sửa (⌫ chỉ từ chối bước sửa ngược).
   private func performAutoCorrectUndo(_ undo: TypoUndoTracker.Undo) {
     sendTypedReplacement(emitPlan().replacement(from: undo.shownAfter, to: undo.shownBefore))
     newWord()
     for c in undo.rawKeys { push(char: c) }
     typoUndo.suppressed = true
     if let previous = undo.previous {
-      TypoCorrectionExceptions.recordUndo(previous.rawKeys)
+      if !previous.autoCorrected { TypoCorrectionExceptions.recordUndo(previous.rawKeys) }
       // Sửa ngược 2 từ: giảm nhẹ cụm `(previous.corrected, currentFinal)` vừa bị từ chối.
       UsageStatistics.shared.recordTypoUndo(
         raw: previous.rawKeys,

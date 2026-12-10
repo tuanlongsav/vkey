@@ -17,10 +17,14 @@ public struct TypoUndoTracker {
       public let rawKeys: String
       /// Chữ đã sửa (chữ thường) — cho nhật ký.
       public let corrected: String
+      /// Từ trước là chữ vkey đã tự sửa ở Space trước: ⌫ chỉ từ chối bước sửa ngược, không từ
+      /// chối lần sửa đầu, nên phím thô của nó không vào "Chữ không tự sửa".
+      public let autoCorrected: Bool
 
-      public init(rawKeys: String, corrected: String) {
+      public init(rawKeys: String, corrected: String, autoCorrected: Bool = false) {
         self.rawKeys = rawKeys
         self.corrected = corrected
+        self.autoCorrected = autoCorrected
       }
     }
 

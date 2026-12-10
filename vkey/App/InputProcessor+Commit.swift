@@ -319,7 +319,9 @@ extension InputProcessor {
       shownBefore: shownBefore, rawKeys: pending.rawKeys,
       corrected: currentFinal.lowercased(), shownAfter: target,
       currentCorrected: currentCorrected,
-      previous: .init(rawKeys: previous.rawKeys, corrected: corrected.lowercased()),
+      previous: .init(
+        rawKeys: previous.rawKeys, corrected: corrected.lowercased(),
+        autoCorrected: previous.autoCorrected),
       leftWord: corrected.lowercased(),
       currentShownBefore: pending.shown))
     leftContext.replacePrevious(with: corrected)

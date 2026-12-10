@@ -411,6 +411,21 @@ public final class SpellDecisionEngine {
     requireSafeEdit: Bool = false,
     allowEnglishPhraseFix: Bool = false
   ) -> SpellDecision? {
+    typoCandidate(
+      rawInput: rawInput, transformed: transformed, config: cfg, context: context,
+      requireSafeEdit: requireSafeEdit, allowEnglishPhraseFix: allowEnglishPhraseFix
+    ).map { .correctTypo($0.word) }
+  }
+
+  /// Ứng viên `typoDecision` tự áp, lấy từ đúng bảng xếp hạng đã dùng để quyết định.
+  private func typoCandidate(
+    rawInput: String,
+    transformed: String,
+    config cfg: SpellDecisionConfig,
+    context: TypoContext?,
+    requireSafeEdit: Bool,
+    allowEnglishPhraseFix: Bool
+  ) -> TypoCorrector.Candidate? {
     guard let context, cfg.autoTypoCorrection, cfg.autoApplyTypoCorrection
     else { return nil }
     let english = isKnownEnglish(rawInput, config: cfg) || isKnownEnglish(transformed, config: cfg)
@@ -425,7 +440,7 @@ public final class SpellDecisionEngine {
     // Từ tiếng Anh chỉ được sửa khi nó là chữ Việt quên đúng một phím dấu và chữ sửa ghép trọn
     // cụm từ điển với các từ Việt vừa gõ (`cuộc` + `hop` → "họp").
     if english, best.edit != .insertMark || best.context < .bigram { return nil }
-    return .correctTypo(best.word)
+    return best
   }
 
   /// Chữ không dấu ở nhánh phím thô: âm tiết phải phổ biến tối thiểu chừng này (Zipf)…
@@ -445,15 +460,20 @@ public final class SpellDecisionEngine {
     typo: TypoContext?,
     firstLetterUserCapitalized: Bool = false
   ) -> SpellDecision? {
-    guard cfg.spellCheckEnabled, !rawInput.isEmpty else { return nil }
-    guard case .correctTypo(let word)? = typoDecision(
-      rawInput: rawInput, transformed: rawInput, config: cfg, context: typo,
-      requireSafeEdit: true, allowEnglishPhraseFix: !firstLetterUserCapitalized),
-      let best = typo?.correction().best, best.word == word
+    guard cfg.spellCheckEnabled, !rawInput.isEmpty,
+          let best = typoCandidate(
+            rawInput: rawInput, transformed: rawInput, config: cfg, context: typo,
+            requireSafeEdit: true, allowEnglishPhraseFix: !firstLetterUserCapitalized)
     else { return nil }
+    let word = best.word
     // Sửa phỏng đoán (chèn phím dấu / phím kề) không áp cho chữ hoa đầu do người gõ — nhiều
     // khả năng là tên riêng.
     if best.edit.requiresContext, firstLetterUserCapitalized { return nil }
+    // Viết tắt khi chat (`mng`, `bnh`, `hqua`, `tgian`, `lquan`, `nma`): bỏ hay chèn một chữ
+    // cũng ra chữ thật khớp cụm ("đi qua", "có mang"), nhưng người gõ không gõ sai.
+    if KeySpaceCorrector.isAbbreviationMisread(
+      raw: rawInput, word: word, edit: best.edit, method: cfg.typingMethod)
+    { return nil }
     if VietnameseText.hasDiacritic(word) { return .correctTypo(word) }
     // Phím thô ngắn (3 phím) dễ là viết tắt / mã: chỉ sửa khi âm tiết rất phổ biến, hoặc
     // ứng viên đã ghép trọn cụm với ngữ cảnh trái (`ngày` + `kai` → "mai").

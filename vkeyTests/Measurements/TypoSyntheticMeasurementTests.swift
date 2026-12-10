@@ -26,8 +26,20 @@ final class TypoSyntheticMeasurementTests: XCTestCase {
   private static let casesPath = "/tmp/vkey-typo-synth-cases.tsv"
   private static let defaultPhrases = 1000
   private static let retroPhrases = 300
+  /// Lỗi lặp phím trên từ KHÔNG ghép cụm với từ trước (ngữ cảnh lấy từ cụm khác): đo nguy cơ
+  /// "sửa thêm dấu theo cụm" khi bản bỏ phím lặp mới đúng là chữ người gõ muốn. Báo riêng,
+  /// không cộng vào các dòng TỔNG.
+  private static let dupNoPhraseKind = "dup-lạc-cụm"
   private static let minSyllableFrequency = 100
   private static let maxWrongExamples = 30
+  /// Chữ viết tắt hay gặp khi chat (3+ phím; ngắn hơn không bao giờ bị tự sửa), gõ sau một từ
+  /// Việt: phải giữ nguyên.
+  private static let abbreviations = [
+    "mng", "bnh", "hqua", "hnay", "tgian", "lquan", "nma", "ntn", "khg", "nchung", "nhma", "bjo",
+    "bgio", "tnao", "ktra", "tgia", "vde", "vdu", "cty", "ctrinh", "qtrong", "qly", "nvien",
+    "svien", "hsinh", "gvien", "dthoai", "sdt", "stk", "ncl", "mik", "trc", "nhg", "kbt", "kco",
+    "cgi", "lsao", "tsao", "dky", "tky", "pban", "tphcm", "ubnd", "thpt", "cmnd", "hdan", "ttin",
+  ]
   private static let englishContexts = [
     "cais", "mootj", "tooi", "lamf", "cuar", "cuoocj", "ngayf", "nuwowcs",
   ]
@@ -202,7 +214,7 @@ final class TypoSyntheticMeasurementTests: XCTestCase {
     var methodName: String { method == .VNI ? "vni" : "telex" }
   }
 
-  private func buildCases(phrases: [Phrase]) -> [SynthCase] {
+  private func buildCases(phrases: [Phrase], isPhrase: ([String]) -> Bool) -> [SynthCase] {
     var cases: [SynthCase] = []
     for (i, phrase) in phrases.enumerated() {
       let method: TypingMethods = i % 5 == 4 ? .VNI : .Telex
@@ -211,6 +223,17 @@ final class TypoSyntheticMeasurementTests: XCTestCase {
       let ctx = String(w1.keys)
       let target = String(w2.keys)
       let expectedTail = phrase.second.precomposedStringWithCanonicalMapping
+      // Lặp phím sau một từ không cùng cụm.
+      let other = phrases[(i * 13 + 7) % phrases.count].first
+      if other != phrase.first,
+         !isPhrase([other.precomposedStringWithCanonicalMapping.lowercased(), expectedTail.lowercased()]),
+         let bad = inject(.dup, into: w2, seed: i)
+      {
+        cases.append(
+          SynthCase(
+            method: method, kind: Self.dupNoPhraseKind, context: [String(encode(other, method: method).keys)],
+            raw: bad, expected: expectedTail))
+      }
       // Hai vị trí khác nhau cho mỗi (cụm, loại lỗi).
       for kind in Kind.allCases {
         guard let first = inject(kind, into: w2, seed: i) else { continue }
@@ -238,6 +261,17 @@ final class TypoSyntheticMeasurementTests: XCTestCase {
               method: method, kind: "retro-" + kind.rawValue, context: [bad], raw: target,
               expected: phrase.first + " " + phrase.second))
         }
+      }
+    }
+    return cases
+  }
+
+  private func buildAbbreviationCases() -> [SynthCase] {
+    var cases: [SynthCase] = []
+    for (i, abbr) in Self.abbreviations.enumerated() {
+      for j in 0..<3 {
+        let ctx = Self.englishContexts[(i * 3 + j) % Self.englishContexts.count]
+        cases.append(SynthCase(method: .Telex, kind: "keep-viết-tắt", context: [ctx], raw: abbr, expected: abbr))
       }
     }
     return cases
@@ -303,8 +337,9 @@ final class TypoSyntheticMeasurementTests: XCTestCase {
     let phrases = try loadPhrases(limit: phraseCount)
     XCTAssertFalse(phrases.isEmpty, "không đọc được cụm nào từ autocorrect-phrases.txt")
 
-    let phraseCases = buildCases(phrases: phrases)
-    let englishCases = try buildEnglishCases()
+    let lookup = TypoCorrector.Lookup.current
+    let phraseCases = buildCases(phrases: phrases, isPhrase: { lookup.phraseFrequency($0) > 0 })
+    let englishCases = try buildEnglishCases() + buildAbbreviationCases()
     let all = phraseCases + englishCases
     print("[typo-synth] \(phrases.count) cụm → \(phraseCases.count) ca + \(englishCases.count) ca keep-english")
 
@@ -327,12 +362,14 @@ final class TypoSyntheticMeasurementTests: XCTestCase {
     // Bảng theo loại.
     let kindOrder =
       Kind.allCases.map(\.rawValue) + Kind.allCases.map { "retro-" + $0.rawValue }
-      + ["keep-phrase", "keep-english"]
+      + [Self.dupNoPhraseKind, "keep-phrase", "keep-english", "keep-viết-tắt"]
     var byKind: [String: [Verdict: Int]] = [:]
     var byMethod: [String: [Verdict: Int]] = [:]
     for r in records {
       byKind[r.c.kind, default: [:]][r.verdict, default: 0] += 1
-      if !r.c.isKeep { byMethod[r.c.methodName, default: [:]][r.verdict, default: 0] += 1 }
+      if !r.c.isKeep, r.c.kind != Self.dupNoPhraseKind {
+        byMethod[r.c.methodName, default: [:]][r.verdict, default: 0] += 1
+      }
     }
 
     func pad(_ s: String, _ w: Int) -> String { s.padding(toLength: w, withPad: " ", startingAt: 0) }
@@ -368,8 +405,9 @@ final class TypoSyntheticMeasurementTests: XCTestCase {
     lines.append(fixRow("TỔNG", merge(singleKinds + retroKinds, from: byKind)))
     lines.append(fixRow("  riêng telex", byMethod["telex"] ?? [:]))
     lines.append(fixRow("  riêng vni", byMethod["vni"] ?? [:]))
+    lines.append(fixRow(Self.dupNoPhraseKind, byKind[Self.dupNoPhraseKind] ?? [:]))
     lines.append("")
-    for k in ["keep-phrase", "keep-english"] {
+    for k in ["keep-phrase", "keep-english", "keep-viết-tắt"] {
       let m = byKind[k] ?? [:]
       lines.append("\(k): giữ \(m[.kept] ?? 0), đổi \(m[.changed] ?? 0) / \((m[.kept] ?? 0) + (m[.changed] ?? 0))")
     }
@@ -391,6 +429,14 @@ final class TypoSyntheticMeasurementTests: XCTestCase {
         lines.append(
           "  \(r.c.methodName) \(r.c.context.joined(separator: " ")) | \(r.c.raw) → \(r.c.expected)"
             + "   [thô \"\(r.outcome.rawTyped)\", ra \"\(r.outcome.final)\"]")
+      }
+    }
+    let abbrChanged = records.filter { $0.c.kind == "keep-viết-tắt" && $0.verdict == .changed }
+    if !abbrChanged.isEmpty {
+      lines.append("")
+      lines.append("Viết tắt bị đổi (\(abbrChanged.count)):")
+      for r in abbrChanged {
+        lines.append("  \(r.c.context.joined(separator: " ")) | \(r.c.raw) → \(r.outcome.final)")
       }
     }
     let report = lines.joined(separator: "\n") + "\n"

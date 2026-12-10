@@ -77,9 +77,10 @@ final class LatencyBenchmarkTests: SpellResetTestCase {
     XCTAssertLessThan(perWord, 10.0, "tầng sâu quá chậm (Debug)")
 
     // Từ tiếng Anh sau chữ Việt cũng đi qua xếp hạng (được sửa nếu chỉ thiếu phím dấu), nhưng
-    // không có tầng sâu; phím thô dài hơn `maxDeepTierKeys` thì tầng sâu tự bỏ.
+    // không có tầng sâu; phím thô dài hơn `maxDeepTierKeys` thì tầng sâu tự bỏ, dài hơn
+    // `maxInsertKeyKeys` thì không chèn chữ (`nghieengxx`: 10 phím, đủ ba tầng).
     for (w, deep) in [("committee", false), ("presentation", false), ("international", false),
-                      ("qwrtzpdfgjkl", true)] {
+                      ("qwrtzpdfgjkl", true), ("nghieengxx", true)] {
       let s = DispatchTime.now().uptimeNanoseconds
       for _ in 0..<10 {
         _ = CommitPolicy.typoRanking(

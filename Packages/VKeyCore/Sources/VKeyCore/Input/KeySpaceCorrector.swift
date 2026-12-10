@@ -282,7 +282,7 @@ public enum KeySpaceCorrector {
       seen.insert(String(v.keys))
     }
     var ordered: [Variant] = []
-    for (i, letter) in insertions(into: chars) {
+    for (i, letter) in chars.count <= maxInsertKeyKeys ? insertions(into: chars) : [] {
       var v = chars
       v.insert(letter, at: i)
       if seen.insert(String(v)).inserted { ordered.append(Variant(keys: v, edit: .insertKey)) }
@@ -322,27 +322,68 @@ public enum KeySpaceCorrector {
     }
   }
 
-  /// Âm tiết dài nhất gõ hết 9 phím (`nghieengx`, `truwowngf`, VNI `nghie6ng4`); biến thể tầng
-  /// sâu chỉ thêm một phím (chèn chữ) hoặc giữ / bớt độ dài (lặp + một lỗi), nên phím thô dài
-  /// hơn 10 không thể ra âm tiết mà chỉ tốn thời gian ở phím Space (từ tiếng Anh, mã dài).
+  /// Âm tiết dài nhất gõ hết 9 phím (`nghieengx`, `truwowngf`, VNI `nghie6ng4`). Lặp + một lỗi
+  /// (`repeatPlus`) giữ hoặc bớt độ dài nên chỉ có ích tới 10 phím thô; chèn chữ (`insertKey`)
+  /// thêm một phím nên chỉ tới 8. Dài hơn chỉ tốn thời gian ở phím Space (từ tiếng Anh, mã).
   static let maxDeepTierKeys = 10
+  static let maxInsertKeyKeys = 8
+
+  /// Cụm hai phụ âm đầu từ hợp lệ của tiếng Việt (`ngh` mở đầu bằng `ng`).
+  private static let validInitialPairs: Set<String> = ["ch", "gh", "kh", "ng", "nh", "ph", "th", "tr"]
+
+  /// Phím thô có dạng chữ viết tắt khi chat: không có nguyên âm (`mng`, `bnh`, `ntn`) mà cũng
+  /// không có phím dấu (`hcj`, `tcs`, VNI `th7c1` là chữ Việt quên nguyên âm), hoặc mở đầu bằng
+  /// hai phụ âm không thành phụ âm đầu (`hqua`, `tgian`, `lquan`, `nma`).
+  static func looksLikeAbbreviation(_ raw: String, method: TypingMethods) -> Bool {
+    let letters = Array(raw.lowercased())
+    func isVowel(_ c: Character) -> Bool {
+      "aeiouy".contains(c) || (method != .VNI && c == "w")
+    }
+    func isConsonant(_ c: Character) -> Bool { c.isASCII && c.isLetter && !isVowel(c) }
+    guard letters.contains(where: isVowel) else {
+      let hasMarkKey = method == .VNI
+        ? letters.contains(where: \.isNumber)
+        : letters.count >= 3 && "sfrxj".contains(letters[letters.count - 1])
+      return !hasMarkKey
+    }
+    guard letters.count >= 2, isConsonant(letters[0]), isConsonant(letters[1]),
+          letters[0] != letters[1]
+    else { return false }
+    return !validInitialPairs.contains(String(letters[0...1]))
+  }
+
+  /// Sửa `raw` thành `word` bằng `edit` chỉ là đọc nhầm một chữ viết tắt khi chat: chèn chữ vào
+  /// phím thô dạng viết tắt (`mng` → "mang", `bnh` → "binh"), hoặc bỏ PHÍM ĐẦU của nó (`hqua`
+  /// → "qua", `tgian` → "gian": phím đầu là chữ đầu của từ trước). Gõ thừa phím kề thì phím
+  /// thừa đi sau phím định gõ (`tgrowj` → "trợ", `hgai` → "hai"), nên vẫn được sửa.
+  public static func isAbbreviationMisread(raw: String, word: String, edit: Edit, method: TypingMethods) -> Bool {
+    guard edit == .insertKey || edit == .dropKey,
+          looksLikeAbbreviation(raw, method: method)
+    else { return false }
+    if edit == .insertKey { return true }
+    guard let first = raw.lowercased().first else { return false }
+    return word.vietnameseFolded.first != first
+  }
 
   /// Chữ (NFC) gõ ra từ biến thể tầng sâu của `keys` (như `deepVariants`), bỏ chữ rỗng, chữ
-  /// gốc `original` và chữ đã có trong `excluding`. Chèn chữ gõ phần phím đứng trước chỗ chèn
-  /// MỘT lần cho mọi chữ chèn ở đó, và bỏ ngay biến thể mà chữ chèn làm engine dừng xử lý
-  /// (cụm phụ âm bất khả, `WordBuffer.stopProcessing`): phần còn lại chỉ nối phím thô, không
-  /// thành âm tiết. Phím thô dài hơn `maxDeepTierKeys` thì không có biến thể nào.
+  /// gốc `original` và chữ đã có trong `excluding`. Gõ theo tiền tố (`PrefixTyper`: phần phím
+  /// chung với phím thô / bản bỏ phím lặp chỉ gõ một lần), và bỏ ngay biến thể khi engine dừng
+  /// xử lý (`PrefixTyper.liveBuffer`): phần còn lại chỉ nối phím thô, không thành âm tiết. Vì
+  /// thế danh sách chỉ thiếu chữ không phải âm tiết so với gõ lại từng biến thể từ đầu. Phím thô dài hơn `maxDeepTierKeys` thì không có biến thể nào, dài hơn
+  /// `maxInsertKeyKeys` thì không chèn chữ.
   static func typedDeepVariants(
     keys: String,
     method: TypingMethods,
     env: TypingEnvironment,
     includeAdjacentKey: Bool,
     original: String,
-    excluding: Set<String>
+    excluding: Set<String>,
+    typer: PrefixTyper? = nil
   ) -> [(word: String, edit: Edit)] {
     let chars = Array(keys)
     guard chars.count >= 2, chars.count <= maxDeepTierKeys else { return [] }
-    let engine = method.makeEngine()
+    let typer = typer ?? PrefixTyper(chars, method: method, env: env)
+    assert(typer.base == chars)
     let classic = variants(
       of: chars, markKeys: markKeys(for: method), doubledMarks: doubledMarkLetters(for: method))
     var seenKeys: Set<String> = [keys]
@@ -353,36 +394,27 @@ public enum KeySpaceCorrector {
     var seenWords = excluding
     var out: [(word: String, edit: Edit)] = []
     func emit(_ buffer: WordBuffer, _ edit: Edit) {
-      let t = buffer.transformed
-      let word = t.utf8.allSatisfy({ $0 < 0x80 }) ? t : t.precomposedStringWithCanonicalMapping
+      let word = PrefixTyper.nfc(buffer.transformed)
       guard !word.isEmpty, word != original, seenWords.insert(word).inserted else { return }
       out.append((word, edit))
     }
 
-    var prefix = WordBuffer()
-    prefix.newWord()
-    var prefixLength = 0
-    for (i, letter) in insertions(into: chars) {
-      while prefixLength < i {
-        prefix.push(char: chars[prefixLength], engine: engine, env: env)
-        prefixLength += 1
-      }
+    for (i, letter) in chars.count <= maxInsertKeyKeys ? insertions(into: chars) : [] {
       var v = chars
       v.insert(letter, at: i)
-      guard seenKeys.insert(String(v)).inserted else { continue }
-      var b = prefix
-      b.push(char: letter, engine: engine, env: env)
-      if b.stopProcessing, !b.stoppedByEnglishWord, !prefix.stopProcessing { continue }
-      for c in chars[i...] { b.push(char: c, engine: engine, env: env) }
+      guard seenKeys.insert(String(v)).inserted, let b = typer.liveBuffer(v) else { continue }
       emit(b, .insertKey)
     }
 
-    var buffer = WordBuffer()
-    for v in repeatPlusVariants(of: classic, method: method, includeAdjacentKey: includeAdjacentKey)
-    where seenKeys.insert(String(v.keys)).inserted {
-      buffer.newWord()
-      for c in v.keys { buffer.push(char: c, engine: engine, env: env) }
-      emit(buffer, .repeatPlus)
+    // Lỗi kép: biến thể tầng mở rộng của từng bản bỏ phím lặp, gõ theo tiền tố của bản đó
+    // (cùng thứ tự `repeatPlusVariants`).
+    for base in classic where base.edit.isRepeatedKey || base.edit == .dropDoubledMark {
+      var baseTyper: PrefixTyper?
+      for v in extendedVariants(of: base.keys, method: method, includeAdjacentKey: includeAdjacentKey)
+      where seenKeys.insert(String(v.keys)).inserted {
+        if baseTyper == nil { baseTyper = PrefixTyper(base.keys, engine: typer.engine, env: env) }
+        if let b = baseTyper!.liveBuffer(v.keys) { emit(b, .repeatPlus) }
+      }
     }
     return out
   }
@@ -433,16 +465,19 @@ public enum KeySpaceCorrector {
     extended: Bool = false,
     includeAdjacentKey: Bool = true,
     reusingBasic basic: [(word: String, edit: Edit)]? = nil,
-    knownOriginal: String? = nil
+    knownOriginal: String? = nil,
+    typer: PrefixTyper? = nil
   ) -> (variants: [(word: String, edit: Edit)], original: String) {
     let chars = Array(keys)
-    // Engine không giữ trạng thái giữa các lần gõ (trạng thái nằm trong `WordBuffer`):
-    // dựng một lần và tái sử dụng một `WordBuffer` cho mọi biến thể.
-    let engine = method.makeEngine()
-    var buffer = WordBuffer()
-    let original = knownOriginal ?? typed(chars, engine: engine, env: env, buffer: &buffer)
-    guard chars.count >= 2 else { return ([], original) }
-    if !extended, let basic { return (basic, original) }
+    assert(typer == nil || typer!.base == chars)
+    if chars.count < 2 || (!extended && basic != nil) {
+      let original = knownOriginal ?? typer?.original ?? typed(chars, method: method, env: env)
+      return (chars.count >= 2 ? basic ?? [] : [], original)
+    }
+    // Engine không giữ trạng thái giữa các lần gõ (trạng thái nằm trong `WordBuffer`), và mọi
+    // biến thể một bước chung tiền tố với `keys`: gõ theo tiền tố (`PrefixTyper`).
+    let typer = typer ?? PrefixTyper(chars, method: method, env: env)
+    let original = knownOriginal ?? typer.original
 
     var indexByWord: [String: Int] = [:]
     var out: [(word: String, edit: Edit)] = []
@@ -469,7 +504,7 @@ public enum KeySpaceCorrector {
       indexByWord.reserveCapacity(all.count)
     }
     for v in all {
-      let word = typed(v.keys, engine: engine, env: env, buffer: &buffer)
+      let word = typer.typed(v.keys)
       guard !word.isEmpty, word != original else { continue }
       if let i = indexByWord[word] {
         if v.edit < out[i].edit { out[i].edit = v.edit }
@@ -479,6 +514,74 @@ public enum KeySpaceCorrector {
       out.append((word, v.edit))
     }
     return (out, original)
+  }
+
+  /// Gõ nhiều biến thể một bước của cùng chuỗi phím `base`: giữ sẵn trạng thái `WordBuffer`
+  /// sau mỗi tiền tố của `base`, nên một biến thể chỉ gõ phần sau đoạn chung với `base` (chèn
+  /// phím dấu cuối từ chỉ gõ một phím). `WordBuffer` là kiểu giá trị, engine không giữ trạng
+  /// thái, và `newWord()` xoá mọi trạng thái của từ: kết quả trùng với gõ lại từ đầu.
+  struct PrefixTyper {
+    let base: [Character]
+    let engine: TypingMethod
+    let env: TypingEnvironment
+    /// `states[k]`: `WordBuffer` sau khi gõ `base[0..<k]`.
+    let states: [WordBuffer]
+
+    init(_ base: [Character], method: TypingMethods, env: TypingEnvironment) {
+      self.init(base, engine: method.makeEngine(), env: env)
+    }
+
+    init(_ base: [Character], engine: TypingMethod, env: TypingEnvironment) {
+      self.base = base
+      self.engine = engine
+      self.env = env
+      var buffer = WordBuffer()
+      buffer.newWord()
+      var states = [buffer]
+      states.reserveCapacity(base.count + 1)
+      for c in base {
+        buffer.push(char: c, engine: engine, env: env)
+        states.append(buffer)
+      }
+      self.states = states
+    }
+
+    /// Chữ (NFC) gõ ra từ `base`.
+    var original: String { Self.nfc(states[base.count].transformed) }
+
+    /// `WordBuffer` sau khi gõ `keys`.
+    func buffer(_ keys: [Character]) -> WordBuffer {
+      let limit = min(base.count, keys.count)
+      var k = 0
+      while k < limit, base[k] == keys[k] { k += 1 }
+      var b = states[k]
+      for c in keys[k...] { b.push(char: c, engine: engine, env: env) }
+      return b
+    }
+
+    /// Chữ (NFC) gõ ra từ `keys`.
+    func typed(_ keys: [Character]) -> String { Self.nfc(buffer(keys).transformed) }
+
+    /// Như `buffer(_:)`, nhưng bỏ dở (`nil`) ngay khi engine dừng xử lý mà không phải vì từ
+    /// tiếng Anh (cụm phụ âm bất khả, vần không thể thành âm tiết, huỷ dấu): từ đó trở đi
+    /// `WordBuffer` chỉ nối phím thô, giữ nguyên đoạn sai, nên chữ gõ ra không thể là âm tiết.
+    /// Dùng cho tầng sâu, nơi phần lớn biến thể (chèn chữ ở đầu từ…) hỏng ngay vài phím sau.
+    func liveBuffer(_ keys: [Character]) -> WordBuffer? {
+      let limit = min(base.count, keys.count)
+      var k = 0
+      while k < limit, base[k] == keys[k] { k += 1 }
+      var b = states[k]
+      if b.stopProcessing, !b.stoppedByEnglishWord { return nil }
+      for c in keys[k...] {
+        b.push(char: c, engine: engine, env: env)
+        if b.stopProcessing, !b.stoppedByEnglishWord { return nil }
+      }
+      return b
+    }
+
+    static func nfc(_ t: String) -> String {
+      t.utf8.allSatisfy({ $0 < 0x80 }) ? t : t.precomposedStringWithCanonicalMapping
+    }
   }
 
   /// Gõ `keys` vào một `WordBuffer` mới, trả `transformed` (NFC).

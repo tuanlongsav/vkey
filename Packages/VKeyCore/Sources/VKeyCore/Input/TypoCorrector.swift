@@ -208,6 +208,9 @@ public enum TypoCorrector {
     /// Phần điểm cụm đến từ TẦN SUẤT cụm (trên mức sàn). Khi so hai ứng viên cùng khớp cụm,
     /// phần này bị bỏ khỏi độ chắc chắn: tần suất chỉ đổi thứ tự giữa hai cụm cùng hợp lệ.
     public var phraseFrequencyBonus: Double = 0
+    /// Cùng các từ ngay trước tạo thành tiền tố của một cụm dài hơn (cụm đang mở, chưa trọn):
+    /// "quan" sau "không" (→ "không quan trọng").
+    public var opensPhrase = false
 
     /// Được tự áp ở những nhánh chỉ cho sửa "an toàn": sửa tất định (gõ lặp phím, chính tả
     /// phụ âm đầu) hay bỏ phím đúp dấu mũ, hoặc sửa phỏng đoán bất kỳ (bỏ / đảo / chèn phím,
@@ -341,6 +344,7 @@ public enum TypoCorrector {
       /// lại có điều kiện qua `phraseFrequencyBonus`), và cụm cá nhân chưa đủ ngưỡng thói quen.
       var orderingOnly = 0.0
       var phraseFrequencyBonus = 0.0
+      var opensPhrase = false
       // Điểm biên khi chia cụm [ngữ cảnh + ứng viên] (xem `PhraseSegmenter`).
       let seg = phraseEvaluator.gain(of: word, before: right, phraseFrequency: lookup.phraseFrequency)
       if seg.fullGain > 1e-9 || seg.floorGain > 1e-9 {
@@ -353,6 +357,7 @@ public enum TypoCorrector {
       } else if right.isEmpty, let prev = context.last, lookup.isPhrasePrefix([prev, word]) {
         score += openPhraseBonus
         orderingOnly = openPhraseBonus
+        opensPhrase = true
       }
 
       // Tín hiệu cụm cá nhân: không cộng dồn bigram + trigram (trigram là tập con của bigram);
@@ -397,7 +402,8 @@ public enum TypoCorrector {
       }
       scored.append(Candidate(
         word: word, edit: edit, context: match, zipf: zipf, score: score,
-        confidenceScore: confidenceScore, phraseFrequencyBonus: phraseFrequencyBonus))
+        confidenceScore: confidenceScore, phraseFrequencyBonus: phraseFrequencyBonus,
+        opensPhrase: opensPhrase))
     }
 
     scored.sort {
@@ -498,6 +504,28 @@ public enum TypoCorrector {
     return out.sorted()
   }
 
+  /// `base` chỉ là nửa đầu của cách sửa `top`: `base` bỏ phím lặp (hay nửa cặp dấu mũ) mà
+  /// không thành cụm, không mở cụm với các từ trước; `top` là đúng chữ đó THÊM dấu (cùng chữ
+  /// khi bỏ dấu, giữ mọi dấu của `base`) và khớp cụm từ điển. Vd `lịch` + `ssuw`: "sư" (bỏ s
+  /// lặp) so với "sử" (bỏ s lặp + quên phím hỏi, "lịch sử"). Phím lặp chắc chắn là lỗi, câu
+  /// hỏi chỉ là có thêm một lỗi quên dấu nữa không, và cụm trả lời câu đó, nên `base` không
+  /// phải đối thủ của `top`. Đổi dấu người gõ đã gõ ("mắt" → "mặt") thì không thuộc loại này.
+  static func isDominatedBase(_ base: Candidate, by top: Candidate) -> Bool {
+    guard top.context >= .bigram, base.context == .none, !base.opensPhrase,
+          base.edit.isRepeatedKey || base.edit == .dropDoubledMark,
+          base.word != top.word,
+          base.word.vietnameseFolded == top.word.vietnameseFolded
+    else { return false }
+    let baseMarks = markSignature(base.word)
+    var topMarks = markSignature(top.word)
+    guard topMarks.count > baseMarks.count else { return false }
+    for mark in baseMarks {
+      guard let i = topMarks.firstIndex(of: mark) else { return false }
+      topMarks.remove(at: i)
+    }
+    return true
+  }
+
   private static func isConfident(_ ranked: [Candidate]) -> Bool {
     guard let top = ranked.first else { return false }
     // Sửa phỏng đoán (chèn phím dấu, phím kề) chỉ chắc khi khớp cụm với ngữ cảnh.
@@ -510,7 +538,8 @@ public enum TypoCorrector {
         return (c.confidenceScore ?? c.score) + (bothPhrase ? 0 : c.phraseFrequencyBonus)
       }
       return ranked.dropFirst().allSatisfy { other in
-        base(top, against: other) - base(other, against: top) >= confidenceMargin
+        isDominatedBase(other, by: top)
+          || base(top, against: other) - base(other, against: top) >= confidenceMargin
       }
     }
     if top.edit.isSafeWithoutContext || top.context >= .bigram { return true }

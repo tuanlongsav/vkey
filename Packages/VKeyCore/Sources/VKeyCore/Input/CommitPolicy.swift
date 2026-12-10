@@ -229,8 +229,10 @@ public enum CommitPolicy {
       var replayEnv = env
       replayEnv.unknownSyllablePolicy = .restoreRaw
       let table = lookup()
+      // Một bộ gõ theo tiền tố cho cả ba tầng (biến thể nào cũng chung tiền tố với phím thô).
+      let typer = KeySpaceCorrector.PrefixTyper(Array(rawInput), method: method, env: replayEnv)
       let (basicVariants, original) = KeySpaceCorrector.typedVariantsWithOriginal(
-        keys: rawInput, method: method, env: replayEnv)
+        keys: rawInput, method: method, env: replayEnv, typer: typer)
       var basic = TypoCorrector.rank(
         typedVariants: basicVariants, leftContext: leftContext, lookup: table)
       basic.originalIsWord = table.frequency(original.nfcLowercased) > TypoCorrector.floorFrequency
@@ -242,7 +244,7 @@ public enum CommitPolicy {
       let (extendedVariants, _) = KeySpaceCorrector.typedVariantsWithOriginal(
         keys: rawInput, method: method, env: replayEnv, extended: true,
         includeAdjacentKey: table.adjacentKeyCorrection, reusingBasic: basicVariants,
-        knownOriginal: original)
+        knownOriginal: original, typer: typer)
       var extended = TypoCorrector.rank(
         typedVariants: extendedVariants, leftContext: leftContext, lookup: table)
       extended.originalIsWord = false
@@ -262,13 +264,16 @@ public enum CommitPolicy {
       let deep = includeDeepTier
         ? fullRanking(
           rawInput: rawInput, method: method, env: replayEnv, leftContext: leftContext,
-          lookup: table, original: original, previous: extendedVariants)
+          lookup: table, original: original, previous: extendedVariants, typer: typer)
         : nil
       let full = deep ?? extended
       if full.isConfident, let top = full.best, top.context >= .bigram { return full }
-      // Có cụm cạnh tranh mà gộp không chắc: không đoán theo một sửa phỏng đoán.
+      // Có cụm cạnh tranh mà gộp không chắc: không đoán theo một sửa phỏng đoán, cũng không
+      // theo một sửa lặp phím mà chính cụm cho thấy còn thiếu dấu (`lịch` + `ssuw`: "sử" /
+      // "sự" đều thành cụm, "sư" thì không).
       if let top = full.best, top.context >= .bigram,
-         let s = staged.best, staged.isConfident, !s.edit.isDeterministic {
+         let s = staged.best, staged.isConfident,
+         !s.edit.isDeterministic || TypoCorrector.isDominatedBase(s, by: top) {
         return full
       }
       return staged
@@ -284,12 +289,13 @@ public enum CommitPolicy {
     leftContext: [String],
     lookup table: TypoCorrector.Lookup,
     original: String,
-    previous: [(word: String, edit: KeySpaceCorrector.Edit)]
+    previous: [(word: String, edit: KeySpaceCorrector.Edit)],
+    typer: KeySpaceCorrector.PrefixTyper? = nil
   ) -> TypoCorrector.Result? {
     let deepVariants = KeySpaceCorrector.typedDeepVariants(
       keys: rawInput, method: method, env: env,
       includeAdjacentKey: table.adjacentKeyCorrection, original: original,
-      excluding: Set(previous.map(\.word)))
+      excluding: Set(previous.map(\.word)), typer: typer)
     guard !deepVariants.isEmpty else { return nil }
     var full = TypoCorrector.rank(
       typedVariants: previous + deepVariants, leftContext: leftContext, lookup: table)
@@ -325,11 +331,15 @@ public enum CommitPolicy {
           allowsTypoCorrection(rawInput: raw, method: method, suppressed: false, exceptions: exceptions()),
           !firstLetterUserCapitalized(
             rawInput: raw, autoCapitalized: previous.firstLetterAutoCapitalized),
-          !isEnglishWord(raw.lowercased()), !isEnglishWord(previous.shown.lowercased())
+          !isEnglishWord(raw.lowercased()),
+          // Chữ vkey tự sửa ra ("mayy" → "may") trùng từ tiếng Anh thì không phải người gõ chữ
+          // tiếng Anh: vẫn được xét lại ("mayy bay" → "máy bay").
+          previous.autoCorrected || !isEnglishWord(previous.shown.lowercased())
     else { return nil }
     var replayEnv = env
     replayEnv.unknownSyllablePolicy = .restoreRaw
-    let typed = KeySpaceCorrector.typed(Array(raw), method: method, env: replayEnv)
+    let typer = KeySpaceCorrector.PrefixTyper(Array(raw), method: method, env: replayEnv)
+    let typed = typer.original
     // Chữ trên màn hình có thật chỉ được xét lại khi đó là chữ vkey vừa tự sửa.
     guard !env.isRealSyllable(typed.nfcDictionaryToken),
           previous.autoCorrected || !env.isRealSyllable(previous.shown.nfcDictionaryToken)
@@ -340,10 +350,10 @@ public enum CommitPolicy {
     // Cả ba tầng biến thể (cơ bản, mở rộng, sâu): từ sau đã gõ là bằng chứng cụm.
     let (variants, _) = KeySpaceCorrector.typedVariantsWithOriginal(
       keys: raw, method: method, env: replayEnv, extended: true,
-      includeAdjacentKey: table.adjacentKeyCorrection, knownOriginal: typed)
+      includeAdjacentKey: table.adjacentKeyCorrection, knownOriginal: typed, typer: typer)
     let deepVariants = KeySpaceCorrector.typedDeepVariants(
       keys: raw, method: method, env: replayEnv, includeAdjacentKey: table.adjacentKeyCorrection,
-      original: typed, excluding: Set(variants.map(\.word)))
+      original: typed, excluding: Set(variants.map(\.word)), typer: typer)
     var ranked = TypoCorrector.rank(
       typedVariants: variants + deepVariants, leftContext: previous.contextBefore,
       rightContext: next, lookup: table)

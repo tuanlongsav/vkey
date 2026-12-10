@@ -140,6 +140,24 @@ final class ExtendedTypoEditTests: SpellResetTestCase {
     XCTAssertNil(decide(.none))
   }
 
+  /// Từ tiếng Anh (`hop`) chỉ được sửa bằng phím dấu thiếu, nên quyết định chỉ đọc bảng xếp
+  /// hạng không có tầng sâu — tầng sâu không bao giờ được tính cho nó (đỡ trễ ở phím Space).
+  func testEnglishWordDecisionNeverComputesTheDeepTier() {
+    let engine = SpellDecisionEngine.shared
+    var cfg = SpellDecisionConfig()
+    cfg.autoTypoCorrection = true
+    cfg.autoApplyTypoCorrection = true
+    let candidate = TypoCorrector.Candidate(
+      word: "họp", edit: .insertMark, context: .bigram, zipf: 4, score: 6)
+    var result = TypoCorrector.Result(candidates: [candidate], isConfident: true)
+    result.originalIsWord = false
+    let typo = TypoContext(
+      correction: { XCTFail("từ tiếng Anh không được xếp hạng tầng sâu"); return result },
+      withoutDeepTier: { result })
+    XCTAssertEqual(
+      engine.unchangedRawTypoDecision(rawInput: "hop", config: cfg, typo: typo), .correctTypo("họp"))
+  }
+
   func testShortCodesAfterVietnameseAreNotTouched() {
     // Mã / viết tắt 3 chữ sau chữ Việt không được sửa theo cụm.
     for (ctx, code) in [("tieenf", "vnd"), ("gias", "usd"), ("file", "pdf"), ("mas", "sku"),
@@ -184,14 +202,47 @@ final class ExtendedTypoEditTests: SpellResetTestCase {
 
   func testMissingLetterNeedsPhraseContext() {
     XCTAssertEqual(action("nguowf", after: ["con"]), .replace("người"), "thiếu chữ i")
-    XCTAssertEqual(action("snh", after: ["hocj"]), .replace("sinh"), "thiếu chữ i")
     XCTAssertFalse(isReplace(action("nguowf")), "không ngữ cảnh: không đoán")
-    XCTAssertFalse(isReplace(action("snh")), "không ngữ cảnh: không đoán")
+  }
+
+  func testChatAbbreviationsAreNotCorrected() {
+    // Bỏ / chèn một chữ cũng ra chữ thật khớp cụm, nhưng đây là viết tắt khi chat.
+    for (ctx, abbr) in [("ddi", "hqua"), ("cos", "mng"), ("khoong", "tgian"), ("nhaf", "lquan"),
+                        ("cos", "nma"), ("nhaf", "bnh"), ("hocj", "snh")] {
+      XCTAssertFalse(isReplace(action(abbr, after: [ctx])), "\(ctx) \(abbr)")
+    }
+    XCTAssertTrue(KeySpaceCorrector.looksLikeAbbreviation("hteer", method: .Telex), "dạng viết tắt…")
+    XCTAssertEqual(action("hteer", after: ["cos"]), .replace("thể"), "…nhưng đảo phím vẫn sửa")
+    XCTAssertFalse(KeySpaceCorrector.looksLikeAbbreviation("nguowf", method: .Telex))
+    XCTAssertFalse(KeySpaceCorrector.looksLikeAbbreviation("nhw", method: .Telex), "w là ư")
+    XCTAssertFalse(KeySpaceCorrector.looksLikeAbbreviation("tthee", method: .Telex), "phím lặp")
+    XCTAssertTrue(KeySpaceCorrector.looksLikeAbbreviation("nhw", method: .VNI))
+    // Quên nguyên âm mà có phím dấu: chữ Việt gõ sót, không phải viết tắt.
+    XCTAssertFalse(KeySpaceCorrector.looksLikeAbbreviation("hcj", method: .Telex))
+    XCTAssertFalse(KeySpaceCorrector.looksLikeAbbreviation("th7c1", method: .VNI))
+    XCTAssertEqual(action("hcj", after: ["sinh"]), .replace("học"))
+    // Phím kề thừa đi sau phím định gõ: vẫn sửa dù hai phụ âm đầu sai luật.
+    XCTAssertEqual(action("tgrowj", after: ["hoox"]), .replace("trợ"))
+    XCTAssertEqual(action("hgai", after: ["car"]), .replace("hai"))
   }
 
   func testRepeatPlusOneMoreError() {
     XCTAssertEqual(action("ngguoif", after: ["con"]), .replace("người"), "g lặp + quên dấu móc")
     XCTAssertFalse(isReplace(action("ngguoif")), "không ngữ cảnh: không đoán")
+  }
+
+  func testRepeatedKeyPlusMissingMarkPrefersThePhrase() {
+    // Bỏ phím lặp ra chữ có thật nhưng lạc cụm; thêm dấu thì thành cụm: chọn bản thành cụm.
+    XCTAssertEqual(action("tta", after: ["moo"]), .replace("tả"), "mô tả")
+    XCTAssertEqual(action("anhh", after: ["hinhf"]), .replace("ảnh"), "hình ảnh")
+    XCTAssertEqual(action("mmang", after: ["cachs"]), .replace("mạng"), "cách mạng")
+    // Hai cụm cùng hợp lệ (lịch sử / lịch sự): không đoán, và không tự áp "sư" lạc cụm.
+    XCTAssertNotEqual(action("ssuw", after: ["lichj"]), .replace("sư"))
+    XCTAssertFalse(isReplace(action("ssuw", after: ["lichj"])))
+    // Không ngữ cảnh: vẫn chỉ bỏ phím lặp.
+    XCTAssertEqual(action("anhh"), .replace("anh"))
+    // Dấu đã gõ thì giữ: "trở" + "mmawts" là "mắt", không đổi thành "mặt" theo cụm "trở mặt".
+    XCTAssertEqual(action("mmawts", after: ["trowr"]), .replace("mắt"))
   }
 
   func testSwapAndMissingFinalApplyWhenPhraseMatches() {

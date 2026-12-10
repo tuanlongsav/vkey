@@ -158,13 +158,36 @@ final class PhraseRetroCorrectionTests: SpellResetTestCase {
     XCTAssertEqual(line.p.leftContext.words, ["dân", "tộc"])
   }
 
+  /// Chữ vkey tự sửa ra trùng từ tiếng Anh ("mayy" → "may") vẫn được xét lại: người gõ không
+  /// gõ chữ tiếng Anh.
+  func testRetroRevisesAutocorrectionThatHappensToBeEnglish() {
+    let line = Line()
+    line.type("mayy")
+    XCTAssertEqual(line.text, "may ")
+    line.type("bay")
+    XCTAssertEqual(line.text, "máy bay ")
+    // Chữ tiếng Anh người dùng tự gõ thì không sửa ngược.
+    let typed = Line()
+    typed.type("may bay")
+    XCTAssertEqual(typed.text, "may bay ")
+  }
+
   func testBackspaceAfterRetroOfAutocorrectedWordUndoesOneStep() {
     let line = Line()
     line.type("daa toocj")
     XCTAssertEqual(line.text, "dân tộc ")
     line.backspace()
     XCTAssertEqual(line.text, "da tộc", "lùi đúng một bước: về màn hình trước lần sửa ngược")
-    XCTAssertEqual(Defaults[.typoUndoOnce], ["daa"])
+    // Chỉ từ chối bước sửa ngược: "daa" (vkey đã sửa thành "da") không vào danh sách hoàn tác,
+    // hoàn tác lần hai cũng không làm mất lần sửa đầu.
+    XCTAssertEqual(Defaults[.typoUndoOnce], [])
+    let again = Line()
+    again.type("daa toocj")
+    again.backspace()
+    XCTAssertEqual(Defaults[.typoCorrectionExceptions], [])
+    let alone = Line()
+    alone.type("daa")
+    XCTAssertEqual(alone.text, "da ")
   }
 
   func testRetroKeepsEarlierContext() {

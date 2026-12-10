@@ -6,19 +6,22 @@
 
 ### ✨ Tự sửa giỏi hơn
 
-- Sửa từ gõ thiếu một chữ khi chữ sửa ghép trọn cụm với từ trước. Ví dụ `con` + `nguowf` → "người", `hocj` + `snh` → "sinh", `ddoocj` + `laaj` → "lập". Không có cụm khớp thì giữ nguyên.
+- Sửa từ gõ thiếu một chữ khi chữ sửa ghép trọn cụm với từ trước. Ví dụ `con` + `nguowf` → "người", `sinh` + `hcj` → "học", `ddoocj` + `laaj` → "lập". Không có cụm khớp thì giữ nguyên.
 - Sửa lỗi kép "lặp phím + một lỗi nữa", cũng chỉ khi khớp cụm. Ví dụ `con` + `ngguoif` → "người" (thừa g, quên dấu móc).
+- Lỗi kép không còn bị sửa một nửa. Khi bỏ phím lặp ra một chữ lạc cụm, còn thêm dấu cho chính chữ đó thì thành cụm, vkey chọn bản thành cụm: `mô` + `tta` → "tả" (trước: "ta"), `hình` + `anhh` → "ảnh", `cách` + `mmang` → "mạng". Hai cụm cùng hợp lệ (`lịch` + `ssuw`: "lịch sử" / "lịch sự") thì vẫn không đoán. Dấu bạn đã gõ thì không bị đổi (`trở` + `mmawts` → "mắt", không thành "mặt").
+- Chữ viết tắt khi chat không còn bị đọc nhầm thành chữ thiếu hay thừa một phím: `đi` + `hqua`, `có` + `mng`, `không` + `tgian`, `nhà` + `lquan`, `có` + `nma` giữ nguyên. Gõ thừa phím kề ngay sau chữ đầu vẫn được sửa (`hỗ` + `tgrowj` → "trợ"). Quên nguyên âm mà có phím dấu vẫn được sửa (`sinh` + `hcj` → "học"); quên nguyên âm mà không có dấu (`mnh`, `bnh`) thì giữ nguyên, vì không phân biệt được với viết tắt.
 - Bỏ một phím và đảo hai phím kề nay được tự sửa khi chữ sửa ghép đúng cụm với từ trước, ví dụ `cos` + `hteer` → "thể". Trước đây hai loại này chỉ được gợi ý.
 - Gõ thừa một chữ của cặp `aa ee oo dd` (Telex) không còn được coi là lặp phím vô hại, vì bỏ nó làm đổi chữ (`laaj` → "lạ" hay "lập"?). Khi không có ngữ cảnh vẫn sửa như trước. Khi có ngữ cảnh, vkey chọn theo cụm.
 - Mọi cách sửa (đơn giản, thêm dấu, phím kề, thiếu chữ, lỗi kép) được xếp hạng chung. Cách sửa đơn giản không còn thắng một cách sửa khớp cụm. Hai cụm cùng hợp lệ thì vẫn giữ nguyên.
 - Chữ trùng từ tiếng Anh được sửa khi chỉ thiếu một phím dấu và chữ sửa ghép trọn cụm sau chữ Việt. Ví dụ `cuộc` + `hop` → "họp". Chữ trong danh sách khôi phục tiếng Anh tức thì và chữ bạn đã cho phép thì không bao giờ bị đổi. `cái email`, `tôi code` vẫn giữ nguyên.
-- Sửa ngược xét lại cả từ trước mà vkey vừa tự sửa. Ví dụ `daa` → "da", gõ tiếp `toocj` thì thành "dân tộc". ⌫ ngay sau trả về đúng màn hình trước lần sửa ngược ("da tộc").
+- Sửa ngược xét lại cả từ trước mà vkey vừa tự sửa, kể cả khi chữ đã sửa trùng một từ tiếng Anh. Ví dụ `daa` → "da", gõ tiếp `toocj` thì thành "dân tộc"; `mayy` → "may", gõ tiếp `bay` thì thành "máy bay". ⌫ ngay sau trả về đúng màn hình trước lần sửa ngược ("da tộc"). ⌫ này chỉ từ chối bước sửa ngược, nên `daa` không bị đưa vào "Chữ không tự sửa" và lần sau vẫn được sửa thành "da".
 
 ### 🔬 Đo lường
 
 - Bộ đo tổng hợp mới (`TypoSyntheticMeasurementTests`, chạy khi đặt `TEST_RUNNER_VKEY_MEASURE=1`). Bộ đo lấy 1.000 cụm 2 âm tiết phổ biến nhất, tiêm tất định từng loại lỗi vào từ sau (sửa xuôi) và vào từ trước (sửa ngược). Kèm hai tập không được đổi: chính các cụm gõ đúng, và 10.948 từ tiếng Anh gõ sau chữ Việt. Bộ đo cũ `TypoPhraseMeasurementTests` nay in mọi ca hỏng kèm các ứng viên đầu bảng.
-- Kết quả trên 10.710 ca lỗi hợp lệ (Telex + VNI): sửa đúng tăng từ 49,1% lên 91,0%, bỏ sót giảm từ 39,3% xuống 6,2%, sửa sai giảm từ 11,6% xuống 2,8%. Trong đó sửa xuôi đúng 46,0% → 91,1%, sửa ngược đúng 70,1% → 90,2%. Cả 1.000 cụm gõ đúng không bị đổi chữ nào. Số từ tiếng Anh bị đổi giữ nguyên (262 / 10.948). Bộ 179 ca chọn tay: đúng 117 → 118, sai 0, sửa nhầm 0.
-- Lỗi sai còn lại tập trung ở lỗi kép (13% sửa xuôi, 19% sửa ngược), chủ yếu là sửa được một nửa (`tthee` → "thê" thay vì "thể"). Xếp hạng đủ ba tầng mất khoảng 4,5 ms mỗi từ hỏng ở bản Debug và chỉ chạy lúc xuống từ. Chữ tiếng Anh gõ sau chữ Việt được xếp hạng không có tầng sâu, và phím thô dài hơn 10 phím cũng bỏ tầng sâu. Từ tiếng Anh dài nhờ đó mất 2,6–4,5 ms thay vì khoảng 12 ms.
+- Bộ đo tổng hợp có thêm hai tập: `dup-lạc-cụm` (lặp phím ở từ không ghép cụm với từ trước, đo nguy cơ "thêm dấu theo cụm" nhầm) và `keep-viết-tắt` (47 chữ viết tắt khi chat gõ sau chữ Việt, phải giữ nguyên).
+- Kết quả trên 10.710 ca lỗi hợp lệ (Telex + VNI): sửa đúng tăng từ 49,1% lên 91,8%, bỏ sót giảm từ 39,3% xuống 6,7%, sửa sai giảm từ 11,6% xuống 1,5%. Trong đó sửa xuôi đúng 46,0% → 91,9%, sửa ngược đúng 70,1% → 91,5%. Lỗi kép sửa sai còn 6,2% (sửa xuôi) và 12,0% (sửa ngược). Cả 1.000 cụm gõ đúng không bị đổi chữ nào. Số từ tiếng Anh bị đổi giữ nguyên (262 / 10.948, đều do Telex đổi chữ ngay khi gõ, không do tự sửa). Chữ viết tắt: 128 / 141 giữ nguyên; 9 ca còn lại cũng do Telex đổi ngay khi gõ (`bjo` → "bọ"), 4 ca do tự sửa (`ttin` → "tin", không phân biệt được với gõ lặp phím). Bộ 179 ca chọn tay: đúng 117 → 118, sai 0, sửa nhầm 0.
+- Xếp hạng đủ ba tầng mất khoảng 2,4 ms mỗi từ hỏng ở bản Debug (bản trước của đợt này: 5,3 ms) và chỉ chạy lúc xuống từ. Các biến thể được gõ lại theo tiền tố chung với phím thô thay vì từ đầu, và biến thể tầng sâu bị bỏ ngay khi engine dừng xử lý. Chèn chữ chỉ chạy với phím thô tới 8 phím: từ 10 phím như `nghieengxx` mất 3,2 ms thay vì khoảng 13 ms. Chữ tiếng Anh gõ sau chữ Việt được xếp hạng không có tầng sâu, kể cả khi quyết định cuối cùng, nên từ tiếng Anh dài mất 1,2–2,5 ms.
 
 ## [6.4] - 2026-12-07 — "Tự sửa theo thói quen"
 

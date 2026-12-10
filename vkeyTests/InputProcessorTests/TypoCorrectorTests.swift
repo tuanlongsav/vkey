@@ -54,6 +54,44 @@ final class TypoCorrectorTests: SpellResetTestCase {
 
   // MARK: - Gõ thừa / lặp phím → âm tiết thật
 
+  /// Gõ theo tiền tố (`PrefixTyper`) cho đúng chữ như gõ lại từ đầu, với mọi biến thể của ba
+  /// tầng; `liveBuffer` chỉ bỏ biến thể khi engine đã dừng xử lý.
+  func testPrefixTyperMatchesFreshTyping() {
+    var env = TypingEnvironment.current
+    env.unknownSyllablePolicy = .restoreRaw
+    let cases: [(TypingMethods, String)] = [
+      (.Telex, "nguowif"), (.Telex, "ddoongf"), (.Telex, "thhanhf"), (.Telex, "TIEENGS"),
+      (.Telex, "hello"), (.VNI, "d9o6ng2"), (.VNI, "nguo72i"),
+    ]
+    for (method, raw) in cases {
+      let chars = Array(raw)
+      let typer = KeySpaceCorrector.PrefixTyper(chars, method: method, env: env)
+      XCTAssertEqual(typer.original, KeySpaceCorrector.typed(chars, method: method, env: env), raw)
+      let all = KeySpaceCorrector.variants(
+        of: chars, markKeys: KeySpaceCorrector.markKeys(for: method),
+        doubledMarks: KeySpaceCorrector.doubledMarkLetters(for: method))
+        + KeySpaceCorrector.extendedVariants(of: chars, method: method)
+        + KeySpaceCorrector.deepVariants(of: chars, method: method)
+      XCTAssertGreaterThan(all.count, 20, raw)
+      for v in all {
+        let fresh = KeySpaceCorrector.typed(v.keys, method: method, env: env)
+        XCTAssertEqual(typer.typed(v.keys), fresh, "\(raw) → \(String(v.keys))")
+        if let live = typer.liveBuffer(v.keys) {
+          XCTAssertEqual(KeySpaceCorrector.PrefixTyper.nfc(live.transformed), fresh)
+        } else {
+          var b = WordBuffer()
+          b.newWord()
+          var stopped = false
+          for c in v.keys {
+            b.push(char: c, engine: method.makeEngine(), env: env)
+            if b.stopProcessing, !b.stoppedByEnglishWord { stopped = true }
+          }
+          XCTAssertTrue(stopped, "\(raw) → \(String(v.keys)): bỏ dở mà engine chưa từng dừng")
+        }
+      }
+    }
+  }
+
   func testRepeatedKeysTelex() {
     XCTAssertEqual(action("khoongg"), .replace("không"))
     XCTAssertEqual(action("thhanhf"), .replace("thành"))
@@ -281,6 +319,29 @@ final class TypoCorrectorTests: SpellResetTestCase {
     XCTAssertEqual(edits("khong6g", .VNI)["khong6"], .dropDuplicate, "VNI không có cặp dấu mũ")
     XCTAssertTrue(KeySpaceCorrector.Edit.dropDoubledMark.isSafeWithoutContext)
     XCTAssertFalse(KeySpaceCorrector.Edit.dropDoubledMark.isDeterministic)
+  }
+
+  /// Bản bỏ phím lặp không thành cụm chỉ là nửa đầu của bản thêm dấu khớp cụm: không chặn biên.
+  func testDominatedRepeatedKeyBase() {
+    func c(_ w: String, _ e: KeySpaceCorrector.Edit, _ ctx: TypoCorrector.ContextMatch, opens: Bool = false)
+      -> TypoCorrector.Candidate
+    {
+      TypoCorrector.Candidate(word: w, edit: e, context: ctx, zipf: 5, score: 3, opensPhrase: opens)
+    }
+    let su = c("sử", .repeatPlus, .bigram)
+    XCTAssertTrue(TypoCorrector.isDominatedBase(c("sư", .dropDuplicate, .none), by: su))
+    XCTAssertTrue(TypoCorrector.isDominatedBase(c("ta", .dropDuplicate, .none), by: c("tả", .repeatPlus, .bigram)))
+    XCTAssertTrue(TypoCorrector.isDominatedBase(c("mang", .dropDuplicate, .none), by: c("mạng", .adjacentKey, .bigram)))
+    XCTAssertTrue(TypoCorrector.isDominatedBase(c("la", .dropDoubledMark, .none), by: c("lá", .repeatPlus, .bigram)))
+    // Đổi dấu người gõ đã gõ, bỏ dấu, hay đổi chữ: không phải "thêm dấu".
+    XCTAssertFalse(TypoCorrector.isDominatedBase(c("mắt", .dropDuplicate, .none), by: c("mặt", .repeatPlus, .bigram)))
+    XCTAssertFalse(TypoCorrector.isDominatedBase(c("lực", .dropDuplicate, .none), by: c("lục", .repeatPlus, .bigram)))
+    XCTAssertFalse(TypoCorrector.isDominatedBase(c("ban", .dropDuplicate, .none), by: c("bàn", .repeatPlus, .none)))
+    XCTAssertFalse(TypoCorrector.isDominatedBase(c("tin", .dropDuplicate, .none), by: c("tình", .repeatPlus, .bigram)))
+    // Bản gốc tự nó thành cụm / mở cụm, hay không phải sửa lặp phím: là đối thủ thật.
+    XCTAssertFalse(TypoCorrector.isDominatedBase(c("sư", .dropDuplicate, .bigram), by: su))
+    XCTAssertFalse(TypoCorrector.isDominatedBase(c("sư", .dropDuplicate, .none, opens: true), by: su))
+    XCTAssertFalse(TypoCorrector.isDominatedBase(c("sư", .dropKey, .none), by: su))
   }
 
   /// Tầng sâu: chèn một chữ bị bỏ sót, và lỗi kép "lặp phím + quên dấu / phím kề".
