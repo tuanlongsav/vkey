@@ -326,8 +326,9 @@ class InputProcessor {
   }
 
   /// ⌫ ngay sau khi tự sửa: thay chữ đã sửa (kèm dấu cách) bằng đúng chữ cũ — sửa ngược thì
-  /// trả cả hai từ như đã gõ —, dựng lại từ đang gõ từ phím thô và không tự sửa lại từ đó;
-  /// ghi chuỗi phím của từ đã bị sửa (hoàn tác lần thứ hai thì lần sau khỏi sửa).
+  /// trả cả hai từ như trên màn hình trước lần sửa đó (từ trước đã được tự sửa ở Space trước
+  /// thì giữ bản đã sửa ấy: ⌫ chỉ lùi một bước) —, dựng lại từ đang gõ từ phím thô và không tự
+  /// sửa lại từ đó; ghi chuỗi phím của từ đã bị sửa (hoàn tác lần thứ hai thì lần sau khỏi sửa).
   private func performAutoCorrectUndo(_ undo: TypoUndoTracker.Undo) {
     sendTypedReplacement(emitPlan().replacement(from: undo.shownAfter, to: undo.shownBefore))
     newWord()

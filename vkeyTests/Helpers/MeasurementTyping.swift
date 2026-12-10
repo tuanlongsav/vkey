@@ -1,0 +1,159 @@
+import Defaults
+import XCTest
+
+@testable import VKeyCore
+@testable import vkey
+
+/// Khung gõ dùng chung cho các bộ ĐO (`Measurements/`): đặt `Defaults` về mặc định sản phẩm,
+/// gõ một ca qua `InputProcessor` thật (Space thật qua `handleEvent`) và dựng lại "màn hình"
+/// từ `EventSimulator.drainRecordedOutputForTests()`. Cùng cách làm của
+/// `TypoPhraseMeasurementTests` (bộ đó giữ bản riêng để không đổi hành vi đã đo).
+enum MeasurementTyping {
+  static let spaceKey: UInt16 = 49
+
+  /// Chỉ chạy khi `TEST_RUNNER_VKEY_MEASURE=1`.
+  static func requireMeasureEnabled() throws {
+    guard ProcessInfo.processInfo.environment["VKEY_MEASURE"] == "1" else {
+      throw XCTSkip("Bộ đo chỉ chạy khi TEST_RUNNER_VKEY_MEASURE=1")
+    }
+  }
+
+  /// Mặc định của sản phẩm; tín hiệu cá nhân (thống kê thật của máy) và macro người dùng tắt để
+  /// số đo tất định. Trả ảnh chụp để `restore()` ở `tearDown`.
+  static func applyMeasurementDefaults() -> DefaultsSnapshot {
+    let snapshot = DefaultsSnapshot(
+      .autoTypoCorrection, .newStyleTonePlacement, .freeMarkModeEnabled, .allowedZWJF,
+      .spellCheckEnabled, .englishAutoRestoreEnabled, .restorePolicy, .useEnVnReference,
+      .suggestionEnabled, .autoApplyHighConfidenceSuggestion, .personalDictionaryEnabled,
+      .userAllowWords, .userDenyWords, .userKeepWords, .unknownSyllablePolicy,
+      .statisticsEnabled, .typoCorrectionExceptions, .macroEnabled)
+    Defaults[.autoTypoCorrection] = true
+    Defaults[.newStyleTonePlacement] = true
+    Defaults[.freeMarkModeEnabled] = false
+    Defaults[.allowedZWJF] = true
+    Defaults[.spellCheckEnabled] = true
+    Defaults[.englishAutoRestoreEnabled] = true
+    Defaults[.restorePolicy] = .vietnameseFirst
+    Defaults[.useEnVnReference] = true
+    Defaults[.suggestionEnabled] = Defaults.Keys.suggestionEnabled.defaultValue
+    Defaults[.autoApplyHighConfidenceSuggestion] = Defaults.Keys.autoApplyHighConfidenceSuggestion.defaultValue
+    Defaults[.personalDictionaryEnabled] = Defaults.Keys.personalDictionaryEnabled.defaultValue
+    Defaults[.userAllowWords] = []
+    Defaults[.userDenyWords] = []
+    Defaults[.userKeepWords] = []
+    Defaults[.unknownSyllablePolicy] = Defaults.Keys.unknownSyllablePolicy.defaultValue
+    Defaults[.statisticsEnabled] = false
+    Defaults[.typoCorrectionExceptions] = []
+    Defaults[.macroEnabled] = false
+    AutocorrectDictionary.shared.warmUp()
+    return snapshot
+  }
+
+  struct Outcome {
+    /// Chữ gõ ra thô (chưa xuống từ); ca sửa ngược: từ trước như đã hiện.
+    let rawTyped: String
+    /// Chữ cuối trên màn hình sau Space; ca sửa ngược: hai từ cuối.
+    let final: String
+    let rawTypedIsRealSyllable: Bool
+  }
+
+  /// `true` khi Space đi tiếp tới app (vkey không thay gì).
+  @discardableResult
+  static func pressSpace(_ p: InputProcessor) -> Bool {
+    let event = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(spaceKey), keyDown: true)!
+    event.flags = []
+    return p.handleEvent(event: event) != nil
+  }
+
+  /// Dựng lại chữ trên màn hình từ các lần phát phím đã ghi, bắt đầu từ `shown` (một từ).
+  static func screen(after output: [EventSimulator.RecordedOutput], from shown: String) -> String {
+    var screen = Array(shown.precomposedStringWithCanonicalMapping)
+    for entry in output {
+      switch entry {
+      case .replacement(let bs, let text, _, _):
+        screen.removeLast(min(bs, screen.count))
+        screen.append(contentsOf: text.precomposedStringWithCanonicalMapping)
+      case .backspace(let n):
+        screen.removeLast(min(n, screen.count))
+      case .optionBackspace:
+        screen.removeAll()
+      case .string(let s):
+        screen.append(contentsOf: s.precomposedStringWithCanonicalMapping)
+      }
+    }
+    return String(screen).trimmingCharacters(in: .whitespaces).precomposedStringWithCanonicalMapping
+  }
+
+  /// Gõ `context` (mỗi từ kết bằng Space thật) rồi `raw` + Space; chữ cuối là từ cuối trên màn hình.
+  static func runSingle(method: TypingMethods, context: [String], raw: String) -> Outcome {
+    let p = InputProcessor(method: method)
+    p.newWord()
+    for word in context {
+      for ch in word { p.push(char: ch) }
+      pressSpace(p)
+    }
+    _ = EventSimulator.drainRecordedOutputForTests()
+    for ch in raw { p.push(char: ch) }
+    let rawTyped = p.transformed.precomposedStringWithCanonicalMapping
+    let isReal = TypingEnvironment.current.isRealSyllable(rawTyped.lowercased())
+    pressSpace(p)
+    let output = EventSimulator.drainRecordedOutputForTests()
+    return Outcome(
+      rawTyped: rawTyped, final: screen(after: output, from: rawTyped), rawTypedIsRealSyllable: isReal)
+  }
+
+  /// Ca sửa ngược: từ ngữ cảnh CUỐI là từ trước gõ hỏng; dựng lại cả dòng (theo trục NFC/NFD của
+  /// từng lần phát) và trả hai từ cuối.
+  static func runRetro(method: TypingMethods, context: [String], raw: String) -> Outcome {
+    let p = InputProcessor(method: method)
+    p.newWord()
+    var screen = ""
+    func nfc() -> String { screen.precomposedStringWithCanonicalMapping }
+    func apply(_ output: [EventSimulator.RecordedOutput]) {
+      for entry in output {
+        switch entry {
+        case .replacement(let bs, let text, _, let usesNFC):
+          if usesNFC {
+            var chars = Array(nfc())
+            chars.removeLast(min(bs, chars.count))
+            screen = (String(chars) + text).decomposedStringWithCanonicalMapping
+          } else {
+            var scalars = String.UnicodeScalarView(screen.unicodeScalars)
+            scalars.removeLast(min(bs, scalars.count))
+            screen = (String(scalars) + text).decomposedStringWithCanonicalMapping
+          }
+        case .backspace(let n):
+          var chars = Array(nfc())
+          chars.removeLast(min(n, chars.count))
+          screen = String(chars).decomposedStringWithCanonicalMapping
+        case .optionBackspace:
+          var chars = Array(nfc())
+          while let last = chars.last, last != " " { chars.removeLast() }
+          screen = String(chars).decomposedStringWithCanonicalMapping
+        case .string(let text):
+          screen += text.decomposedStringWithCanonicalMapping
+        }
+      }
+    }
+    var prevTyped = ""
+    var prevIsReal = false
+    let lastContext = context.count - 1
+    for (index, word) in (context + [raw]).enumerated() {
+      for ch in word { p.push(char: ch) }
+      let typed = p.transformed.precomposedStringWithCanonicalMapping
+      if index == lastContext {
+        prevTyped = typed
+        prevIsReal = TypingEnvironment.current.isRealSyllable(typed.lowercased())
+      }
+      screen += typed.decomposedStringWithCanonicalMapping
+      _ = EventSimulator.drainRecordedOutputForTests()
+      let passed = pressSpace(p)
+      apply(EventSimulator.drainRecordedOutputForTests())
+      if passed { screen += " " }
+    }
+    let words = nfc().split(separator: " ").map(String.init)
+    return Outcome(
+      rawTyped: prevTyped, final: words.suffix(2).joined(separator: " "),
+      rawTypedIsRealSyllable: prevIsReal)
+  }
+}

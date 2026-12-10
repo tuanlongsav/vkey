@@ -42,9 +42,16 @@ public enum SpellDecision: Equatable {
 /// (bên gọi nên nhớ kết quả).
 public struct TypoContext {
   public var correction: () -> TypoCorrector.Result
+  /// Xếp hạng không có tầng sâu, cho chữ tiếng Anh: chúng chỉ được nhận sửa `insertMark` (tầng
+  /// mở rộng), nên khỏi tốn thời gian gõ lại biến thể tầng sâu. `nil` → dùng `correction`.
+  public var withoutDeepTier: (() -> TypoCorrector.Result)?
 
-  public init(correction: @escaping () -> TypoCorrector.Result) {
+  public init(
+    correction: @escaping () -> TypoCorrector.Result,
+    withoutDeepTier: (() -> TypoCorrector.Result)? = nil
+  ) {
     self.correction = correction
+    self.withoutDeepTier = withoutDeepTier
   }
 }
 
@@ -98,6 +105,13 @@ public protocol SpellLexicon {
   /// cách bằng 0; hai từ cùng khoảng cách 0 thì hoà điểm) — tra bảng băm thay cho quét
   /// cả từ điển ở mỗi lần xuống từ hỏng.
   func confidentSuggestion(for word: String) -> String?
+  /// Danh sách tiếng Anh HẸP (khôi phục tức thì giữa từ, gồm từ "Cho phép" của người dùng):
+  /// từ người gõ chủ ý muốn giữ tiếng Anh, không bao giờ được sửa sang tiếng Việt theo cụm.
+  func isInstantRestoreEnglish(_ word: String) -> Bool
+}
+
+extension SpellLexicon {
+  public func isInstantRestoreEnglish(_ word: String) -> Bool { false }
 }
 
 /// Pure configuration snapshot for `SpellDecisionEngine.evaluate(...)`.
@@ -394,17 +408,23 @@ public final class SpellDecisionEngine {
     transformed: String,
     config cfg: SpellDecisionConfig,
     context: TypoContext?,
-    requireSafeEdit: Bool = false
+    requireSafeEdit: Bool = false,
+    allowEnglishPhraseFix: Bool = false
   ) -> SpellDecision? {
     guard let context, cfg.autoTypoCorrection, cfg.autoApplyTypoCorrection
     else { return nil }
-    guard !isKnownEnglish(rawInput, config: cfg), !isKnownEnglish(transformed, config: cfg)
-    else { return nil }
-    let result = context.correction()
+    let english = isKnownEnglish(rawInput, config: cfg) || isKnownEnglish(transformed, config: cfg)
+    if english {
+      guard allowEnglishPhraseFix, !lexicon.isInstantRestoreEnglish(rawInput) else { return nil }
+    }
+    let result = english ? (context.withoutDeepTier ?? context.correction)() : context.correction()
     guard result.isConfident, !result.originalIsWord, let best = result.best,
           best.word != transformed.nfcLowercased,
           !requireSafeEdit || best.isAutoApplicable
     else { return nil }
+    // Từ tiếng Anh chỉ được sửa khi nó là chữ Việt quên đúng một phím dấu và chữ sửa ghép trọn
+    // cụm từ điển với các từ Việt vừa gõ (`cuộc` + `hop` → "họp").
+    if english, best.edit != .insertMark || best.context < .bigram { return nil }
     return .correctTypo(best.word)
   }
 
@@ -428,7 +448,7 @@ public final class SpellDecisionEngine {
     guard cfg.spellCheckEnabled, !rawInput.isEmpty else { return nil }
     guard case .correctTypo(let word)? = typoDecision(
       rawInput: rawInput, transformed: rawInput, config: cfg, context: typo,
-      requireSafeEdit: true),
+      requireSafeEdit: true, allowEnglishPhraseFix: !firstLetterUserCapitalized),
       let best = typo?.correction().best, best.word == word
     else { return nil }
     // Sửa phỏng đoán (chèn phím dấu / phím kề) không áp cho chữ hoa đầu do người gõ — nhiều

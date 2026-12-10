@@ -31,6 +31,16 @@ public enum KeySpaceCorrector {
     case insertMark
     /// (Tầng mở rộng) thay một chữ bằng phím kề trên bàn QWERTY (`phls` → `phos`).
     case adjacentKey
+    /// (Tầng sâu) chèn một chữ cái bị bỏ sót (`nguowf` → `nguowif`).
+    case insertKey
+    /// (Tầng sâu) lỗi kép: bỏ phím gõ lặp rồi sửa thêm một bước của tầng mở rộng
+    /// (`ngguoif` → `nguoif` → `nguowif`).
+    case repeatPlus
+    /// (Telex) bỏ một phím của cặp đúng hai phím `aa` / `ee` / `oo` / `dd` — tức bỏ dấu mũ hay
+    /// nét `đ` (`laaj` "lậ" → `laj` "lạ"). Cặp đó là cách gõ dấu chứ không chắc là gõ lặp, nên
+    /// không tất định như `dropDuplicate`: chịu phạt và thua cách sửa khớp cụm (`thành` + `laaj`
+    /// → "lập"), nhưng vẫn tự áp được khi không có ngữ cảnh như trước.
+    case dropDoubledMark
 
     /// Độ "rẻ" (nhỏ = rẻ).
     public var cost: Int {
@@ -38,10 +48,13 @@ public enum KeySpaceCorrector {
       case .dropDuplicate: return 0
       case .initialSpelling: return 1
       case .collapseRun: return 2
-      case .dropKey: return 3
-      case .insertMark: return 4
-      case .swapAdjacent: return 5
-      case .adjacentKey: return 6
+      case .dropDoubledMark: return 3
+      case .dropKey: return 4
+      case .insertMark: return 5
+      case .swapAdjacent: return 6
+      case .adjacentKey: return 7
+      case .insertKey: return 8
+      case .repeatPlus: return 9
       }
     }
 
@@ -50,13 +63,25 @@ public enum KeySpaceCorrector {
     /// Gõ thừa phím trùng (`dropDuplicate`, `collapseRun`).
     public var isRepeatedKey: Bool { self == .collapseRun || self == .dropDuplicate }
 
-    /// Sửa tất định — được tự áp không cần ngữ cảnh: gõ lặp phím, chính tả phụ âm đầu.
+    /// Sửa tất định — được nhận ngay khi chắc chắn: gõ lặp phím, chính tả phụ âm đầu.
     public var isDeterministic: Bool { isRepeatedKey || self == .initialSpelling }
 
-    /// Sửa phỏng đoán của tầng mở rộng — chỉ được tự áp khi ứng viên khớp cụm với các từ
-    /// vừa gõ trước (`TypoCorrector.ContextMatch` ≥ `.bigram`).
-    public var requiresContext: Bool { self == .insertMark || self == .adjacentKey }
+    /// Được tự áp không cần khớp cụm: sửa tất định và bỏ phím đúp dấu mũ.
+    public var isSafeWithoutContext: Bool { isDeterministic || self == .dropDoubledMark }
+
+    /// Sửa phỏng đoán của tầng mở rộng / tầng sâu — chỉ được tự áp khi ứng viên khớp cụm với
+    /// các từ vừa gõ trước (`TypoCorrector.ContextMatch` ≥ `.bigram`).
+    public var requiresContext: Bool {
+      switch self {
+      case .insertMark, .adjacentKey, .insertKey, .repeatPlus: return true
+      default: return false
+      }
+    }
   }
+
+  /// Chữ cái có thể bị bỏ sót trong một âm tiết (chèn lại ở tầng sâu). Không gồm phím chỉ
+  /// mang dấu (`f j w z` Telex) — quên phím dấu là việc của `insertMark`.
+  static let insertableLetters: [Character] = Array("abcdeghiklmnopqrstuvxy")
 
   public struct Variant: Equatable {
     public let keys: [Character]
@@ -82,9 +107,18 @@ public enum KeySpaceCorrector {
     return false
   }
 
+  /// Chữ gõ đúp thành dấu (Telex `aa → â`, `ee → ê`, `oo → ô`, `dd → đ`); VNI không có.
+  public static func doubledMarkLetters(for method: TypingMethods) -> Set<Character> {
+    method == .VNI ? [] : Set("aeod")
+  }
+
   /// Mọi biến thể một bước của `chars`, khử trùng theo chuỗi phím (giữ loại sửa rẻ nhất).
   /// Thứ tự: bỏ phím trái → phải, đảo cặp kề trái → phải, rồi gộp chuỗi phím trùng.
-  public static func variants(of chars: [Character], markKeys: Set<Character> = []) -> [Variant] {
+  /// `doubledMarks`: bỏ một phím của cặp ĐÚNG hai chữ này là `dropDoubledMark`, không phải
+  /// `dropDuplicate`.
+  public static func variants(
+    of chars: [Character], markKeys: Set<Character> = [], doubledMarks: Set<Character> = []
+  ) -> [Variant] {
     guard chars.count >= 2 else { return [] }
     var ordered: [Variant] = []
     var indexByKeys: [String: Int] = [:]
@@ -103,11 +137,16 @@ public enum KeySpaceCorrector {
     for i in chars.indices {
       var v = chars
       v.remove(at: i)
-      let duplicate = (i > 0 && lowered[i - 1] == lowered[i])
-        || (i + 1 < chars.count && lowered[i + 1] == lowered[i])
+      let before = i > 0 && lowered[i - 1] == lowered[i]
+      let after = i + 1 < chars.count && lowered[i + 1] == lowered[i]
+      let duplicate = before || after
         || (i > 1 && lowered[i - 2] == lowered[i] && markKeys.contains(lowered[i - 1])
             && !markKeys.contains(lowered[i]))
-      add(v, duplicate ? .dropDuplicate : .dropKey)
+      // Cặp đúng hai phím (không có phím giống thứ ba liền kề) của chữ gõ đúp thành dấu.
+      let markPair = doubledMarks.contains(lowered[i]) && (before != after)
+        && !(before && i > 1 && lowered[i - 2] == lowered[i])
+        && !(after && i + 2 < chars.count && lowered[i + 2] == lowered[i])
+      add(v, markPair ? .dropDoubledMark : (duplicate ? .dropDuplicate : .dropKey))
     }
     for i in 0..<(chars.count - 1) where chars[i] != chars[i + 1] {
       var v = chars
@@ -228,6 +267,126 @@ public enum KeySpaceCorrector {
     return ordered
   }
 
+  /// Biến thể tầng sâu: chèn một chữ cái bị bỏ sót (`insertKey`) và lỗi kép "bỏ phím gõ lặp +
+  /// một bước tầng mở rộng" (`repeatPlus`). Khử trùng theo chuỗi phím; không gồm `chars`, biến
+  /// thể tầng cơ bản và tầng mở rộng của `chars`.
+  public static func deepVariants(
+    of chars: [Character], method: TypingMethods, includeAdjacentKey: Bool = true
+  ) -> [Variant] {
+    guard chars.count >= 2 else { return [] }
+    var seen: Set<String> = [String(chars)]
+    let marks = markKeys(for: method)
+    let classic = variants(of: chars, markKeys: marks, doubledMarks: doubledMarkLetters(for: method))
+    for v in classic { seen.insert(String(v.keys)) }
+    for v in extendedVariants(of: chars, method: method, includeAdjacentKey: includeAdjacentKey) {
+      seen.insert(String(v.keys))
+    }
+    var ordered: [Variant] = []
+    for (i, letter) in insertions(into: chars) {
+      var v = chars
+      v.insert(letter, at: i)
+      if seen.insert(String(v)).inserted { ordered.append(Variant(keys: v, edit: .insertKey)) }
+    }
+    for v in repeatPlusVariants(of: classic, method: method, includeAdjacentKey: includeAdjacentKey)
+    where seen.insert(String(v.keys)).inserted {
+      ordered.append(v)
+    }
+    return ordered
+  }
+
+  /// Các cặp (vị trí, chữ) chèn của `insertKey`, theo vị trí rồi theo `insertableLetters`. Bỏ
+  /// chữ trùng chữ kề: đó là gõ đúp (dấu mũ `aa`, `dd`… thuộc `insertMark`), không phải bỏ sót.
+  private static func insertions(into chars: [Character]) -> [(Int, Character)] {
+    let allUpper = chars.allSatisfy { !$0.isLowercase }
+    let lowered = chars.map { Character($0.lowercased()) }
+    var out: [(Int, Character)] = []
+    out.reserveCapacity((chars.count + 1) * insertableLetters.count)
+    for i in 0...chars.count {
+      for letter in insertableLetters {
+        if i > 0, lowered[i - 1] == letter { continue }
+        if i < chars.count, lowered[i] == letter { continue }
+        out.append((i, allUpper ? Character(letter.uppercased()) : letter))
+      }
+    }
+    return out
+  }
+
+  /// Lỗi kép: mỗi biến thể bỏ phím gõ lặp (`isRepeatedKey`, gồm cả cặp dấu mũ đúp
+  /// `dropDoubledMark`) của `classic`, sửa thêm một bước tầng mở rộng.
+  private static func repeatPlusVariants(
+    of classic: [Variant], method: TypingMethods, includeAdjacentKey: Bool
+  ) -> [Variant] {
+    classic.filter { $0.edit.isRepeatedKey || $0.edit == .dropDoubledMark }.flatMap { base in
+      extendedVariants(of: base.keys, method: method, includeAdjacentKey: includeAdjacentKey)
+        .map { Variant(keys: $0.keys, edit: .repeatPlus) }
+    }
+  }
+
+  /// Âm tiết dài nhất gõ hết 9 phím (`nghieengx`, `truwowngf`, VNI `nghie6ng4`); biến thể tầng
+  /// sâu chỉ thêm một phím (chèn chữ) hoặc giữ / bớt độ dài (lặp + một lỗi), nên phím thô dài
+  /// hơn 10 không thể ra âm tiết mà chỉ tốn thời gian ở phím Space (từ tiếng Anh, mã dài).
+  static let maxDeepTierKeys = 10
+
+  /// Chữ (NFC) gõ ra từ biến thể tầng sâu của `keys` (như `deepVariants`), bỏ chữ rỗng, chữ
+  /// gốc `original` và chữ đã có trong `excluding`. Chèn chữ gõ phần phím đứng trước chỗ chèn
+  /// MỘT lần cho mọi chữ chèn ở đó, và bỏ ngay biến thể mà chữ chèn làm engine dừng xử lý
+  /// (cụm phụ âm bất khả, `WordBuffer.stopProcessing`): phần còn lại chỉ nối phím thô, không
+  /// thành âm tiết. Phím thô dài hơn `maxDeepTierKeys` thì không có biến thể nào.
+  static func typedDeepVariants(
+    keys: String,
+    method: TypingMethods,
+    env: TypingEnvironment,
+    includeAdjacentKey: Bool,
+    original: String,
+    excluding: Set<String>
+  ) -> [(word: String, edit: Edit)] {
+    let chars = Array(keys)
+    guard chars.count >= 2, chars.count <= maxDeepTierKeys else { return [] }
+    let engine = method.makeEngine()
+    let classic = variants(
+      of: chars, markKeys: markKeys(for: method), doubledMarks: doubledMarkLetters(for: method))
+    var seenKeys: Set<String> = [keys]
+    for v in classic { seenKeys.insert(String(v.keys)) }
+    for v in extendedVariants(of: chars, method: method, includeAdjacentKey: includeAdjacentKey) {
+      seenKeys.insert(String(v.keys))
+    }
+    var seenWords = excluding
+    var out: [(word: String, edit: Edit)] = []
+    func emit(_ buffer: WordBuffer, _ edit: Edit) {
+      let t = buffer.transformed
+      let word = t.utf8.allSatisfy({ $0 < 0x80 }) ? t : t.precomposedStringWithCanonicalMapping
+      guard !word.isEmpty, word != original, seenWords.insert(word).inserted else { return }
+      out.append((word, edit))
+    }
+
+    var prefix = WordBuffer()
+    prefix.newWord()
+    var prefixLength = 0
+    for (i, letter) in insertions(into: chars) {
+      while prefixLength < i {
+        prefix.push(char: chars[prefixLength], engine: engine, env: env)
+        prefixLength += 1
+      }
+      var v = chars
+      v.insert(letter, at: i)
+      guard seenKeys.insert(String(v)).inserted else { continue }
+      var b = prefix
+      b.push(char: letter, engine: engine, env: env)
+      if b.stopProcessing, !b.stoppedByEnglishWord, !prefix.stopProcessing { continue }
+      for c in chars[i...] { b.push(char: c, engine: engine, env: env) }
+      emit(b, .insertKey)
+    }
+
+    var buffer = WordBuffer()
+    for v in repeatPlusVariants(of: classic, method: method, includeAdjacentKey: includeAdjacentKey)
+    where seenKeys.insert(String(v.keys)).inserted {
+      buffer.newWord()
+      for c in v.keys { buffer.push(char: c, engine: engine, env: env) }
+      emit(buffer, .repeatPlus)
+    }
+    return out
+  }
+
   /// Các âm tiết thật (`isReal`) thu được khi gõ lại biến thể một bước phím của `keys`.
   /// Thứ tự như `variants(of:)`; khử trùng (theo chuỗi NFC), không gồm kết quả của chính
   /// `keys`, tối đa `limit` phần tử.
@@ -287,7 +446,8 @@ public enum KeySpaceCorrector {
 
     var indexByWord: [String: Int] = [:]
     var out: [(word: String, edit: Edit)] = []
-    let classic = variants(of: chars, markKeys: markKeys(for: method))
+    let classic = variants(
+      of: chars, markKeys: markKeys(for: method), doubledMarks: doubledMarkLetters(for: method))
     var all: [Variant] = classic
     if extended {
       var classicKeys = Set<String>()

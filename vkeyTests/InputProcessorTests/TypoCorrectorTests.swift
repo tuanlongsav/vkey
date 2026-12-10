@@ -261,4 +261,45 @@ final class TypoCorrectorTests: SpellResetTestCase {
     XCTAssertEqual(edits("sooongs")["songs"], .collapseRun)
     XCTAssertEqual(edits("tfhi")["thfi"], .swapAdjacent)
   }
+
+  /// Bỏ một nửa cặp phím dấu mũ Telex (`aa ee oo dd`) đổi nghĩa chữ ("laaj" → "lạ" chứ không phải
+  /// "lập"), nên không được tính là bỏ phím lặp tất định.
+  func testDoubledMarkDropIsNotADeterministicRepeat() {
+    func edits(_ keys: String, _ method: TypingMethods = .Telex) -> [String: KeySpaceCorrector.Edit] {
+      Dictionary(
+        KeySpaceCorrector.variants(
+          of: Array(keys), markKeys: KeySpaceCorrector.markKeys(for: method),
+          doubledMarks: KeySpaceCorrector.doubledMarkLetters(for: method)
+        ).map { (String($0.keys), $0.edit) },
+        uniquingKeysWith: { min($0, $1) })
+    }
+    XCTAssertEqual(edits("laaj")["laj"], .dropDoubledMark)
+    XCTAssertEqual(edits("ddeens")["deens"], .dropDoubledMark)
+    XCTAssertEqual(edits("khoongg")["khongg"], .dropDoubledMark)
+    XCTAssertEqual(edits("khoongg")["khoong"], .dropDuplicate, "g không phải phím dấu mũ")
+    XCTAssertEqual(edits("sooongs")["soongs"], .dropDuplicate, "chuỗi ba: bỏ một vẫn còn cặp")
+    XCTAssertEqual(edits("khong6g", .VNI)["khong6"], .dropDuplicate, "VNI không có cặp dấu mũ")
+    XCTAssertTrue(KeySpaceCorrector.Edit.dropDoubledMark.isSafeWithoutContext)
+    XCTAssertFalse(KeySpaceCorrector.Edit.dropDoubledMark.isDeterministic)
+  }
+
+  /// Tầng sâu: chèn một chữ bị bỏ sót, và lỗi kép "lặp phím + quên dấu / phím kề".
+  func testDeepVariants() {
+    func deep(_ keys: String, _ method: TypingMethods = .Telex) -> [String: KeySpaceCorrector.Edit] {
+      Dictionary(
+        KeySpaceCorrector.deepVariants(of: Array(keys), method: method, includeAdjacentKey: true)
+          .map { (String($0.keys), $0.edit) },
+        uniquingKeysWith: { a, _ in a })
+    }
+    let nguowf = deep("nguowf")
+    XCTAssertEqual(nguowf["nguowif"], .insertKey, "thiếu chữ i")
+    XCTAssertNil(nguowf["nguowf"], "không gồm chính chuỗi gốc")
+    XCTAssertNil(nguowf["nnguowf"], "không chèn chữ trùng chữ bên cạnh")
+    XCTAssertEqual(deep("ngguoif")["nguowif"], .repeatPlus, "bỏ g lặp rồi thêm dấu móc")
+    XCTAssertEqual(deep("snh")["sinh"], .insertKey)
+    for edit in [KeySpaceCorrector.Edit.insertKey, .repeatPlus] {
+      XCTAssertTrue(edit.requiresContext, "\(edit) chỉ tự áp khi khớp cụm")
+      XCTAssertFalse(edit.isSafeWithoutContext)
+    }
+  }
 }

@@ -210,9 +210,10 @@ public enum TypoCorrector {
     public var phraseFrequencyBonus: Double = 0
 
     /// Được tự áp ở những nhánh chỉ cho sửa "an toàn": sửa tất định (gõ lặp phím, chính tả
-    /// phụ âm đầu), hoặc sửa phỏng đoán đã khớp cụm với ngữ cảnh trái.
+    /// phụ âm đầu) hay bỏ phím đúp dấu mũ, hoặc sửa phỏng đoán bất kỳ (bỏ / đảo / chèn phím,
+    /// phím kề) đã khớp cụm với ngữ cảnh trái (`có` + `hteer` → "thể").
     public var isAutoApplicable: Bool {
-      edit.isDeterministic || (edit.requiresContext && context >= .bigram)
+      edit.isSafeWithoutContext || context >= .bigram
     }
   }
 
@@ -246,6 +247,11 @@ public enum TypoCorrector {
     // Đảo phím dễ sinh chữ mất dấu (VNI `a2`↔ huỷ thanh) mà tần suất lại cao.
     case .swapAdjacent: return -2.0
     case .adjacentKey: return -2.0
+    // Tầng sâu: chỉ tự áp khi khớp cụm (`requiresContext`); hai bước sửa phạt nặng hơn.
+    case .insertKey: return -1.5
+    case .repeatPlus: return -2.0
+    // Bỏ dấu mũ / nét đ gõ đúp: hay gặp khi gõ thừa nguyên âm, nhưng cũng là cách gõ dấu.
+    case .dropDoubledMark: return -1.0
     }
   }
 
@@ -507,7 +513,7 @@ public enum TypoCorrector {
         base(top, against: other) - base(other, against: top) >= confidenceMargin
       }
     }
-    if top.edit.isDeterministic || top.context >= .bigram { return true }
+    if top.edit.isSafeWithoutContext || top.context >= .bigram { return true }
     return top.zipf >= singleCandidateMinZipf
   }
 }

@@ -179,4 +179,38 @@ final class ExtendedTypoEditTests: SpellResetTestCase {
       typedVariants: [("x", .initialSpelling)], leftContext: [], lookup: lookup(["x": 150]))
     XCTAssertTrue(spell.isConfident)
   }
+
+  // MARK: - Tầng sâu: thiếu chữ, lỗi kép
+
+  func testMissingLetterNeedsPhraseContext() {
+    XCTAssertEqual(action("nguowf", after: ["con"]), .replace("người"), "thiếu chữ i")
+    XCTAssertEqual(action("snh", after: ["hocj"]), .replace("sinh"), "thiếu chữ i")
+    XCTAssertFalse(isReplace(action("nguowf")), "không ngữ cảnh: không đoán")
+    XCTAssertFalse(isReplace(action("snh")), "không ngữ cảnh: không đoán")
+  }
+
+  func testRepeatPlusOneMoreError() {
+    XCTAssertEqual(action("ngguoif", after: ["con"]), .replace("người"), "g lặp + quên dấu móc")
+    XCTAssertFalse(isReplace(action("ngguoif")), "không ngữ cảnh: không đoán")
+  }
+
+  func testSwapAndMissingFinalApplyWhenPhraseMatches() {
+    XCTAssertEqual(action("hteer", after: ["cos"]), .replace("thể"), "đảo hai phím đầu: có thể")
+    XCTAssertEqual(action("laaj", after: ["ddoocj"]), .replace("lập"), "thiếu p: độc lập, không phải \"lạ\"")
+  }
+
+  func testEnglishWordFixedOnlyWhenItCompletesAVietnamesePhrase() {
+    XCTAssertEqual(action("hop", after: ["cuoocj"]), .replace("họp"), "cuộc họp: hop quên dấu nặng")
+    XCTAssertFalse(isReplace(action("hop")), "không ngữ cảnh: giữ chữ tiếng Anh")
+    XCTAssertFalse(isReplace(action("email", after: ["cais"])))
+    XCTAssertFalse(isReplace(action("code", after: ["tooi"])))
+  }
+
+  func testUserAllowedEnglishWordIsNeverPhraseFixed() {
+    let snapshot = DefaultsSnapshot(.userAllowWords, .personalDictionaryEnabled)
+    defer { snapshot.restore() }
+    Defaults[.personalDictionaryEnabled] = true
+    Defaults[.userAllowWords] = ["hop"]
+    XCTAssertFalse(isReplace(action("hop", after: ["cuoocj"])), "chữ người dùng cho phép: không sửa theo cụm")
+  }
 }

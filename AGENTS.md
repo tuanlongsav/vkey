@@ -35,6 +35,21 @@ TEST_RUNNER_VKEY_UPDATE_GOLDEN=1 xcodebuild -project vkey.xcodeproj -scheme vkey
   -only-testing:vkeyTests/TypingGoldenTests test
 ```
 
+Autocorrect quality is measured by opt-in suites (skipped unless `TEST_RUNNER_VKEY_MEASURE=1`):
+`TypoPhraseMeasurementTests` (hand-picked cases in `vkeyTests/Fixtures/typo-phrases.tsv`, prints
+every miss with its top candidates) and `TypoSyntheticMeasurementTests` (top 2-syllable phrases with
+deterministically injected errors — duplicate, omitted letter / mark key, swap, adjacent key, extra
+key, duplicate + one more — forward and retro, plus "must not change" sets of correct phrases and
+English words; report in `/tmp/vkey-typo-synth-measure.txt`). Run both before and after touching
+`KeySpaceCorrector` / `TypoCorrector` / `CommitPolicy` weights:
+
+```bash
+TEST_RUNNER_VKEY_MEASURE=1 xcodebuild -project vkey.xcodeproj -scheme vkey \
+  -destination 'platform=macOS' -derivedDataPath /tmp/vkey-dd \
+  -only-testing:vkeyTests/TypoPhraseMeasurementTests \
+  -only-testing:vkeyTests/TypoSyntheticMeasurementTests test
+```
+
 Formatting is manual; there is no formatting build phase in this personal fork.
 
 Releasing is scripted end-to-end — do NOT hand-run the archive/notarize steps:
@@ -87,9 +102,9 @@ Quick check: `swift build --package-path Packages/VKeyCore` builds the core alon
 - `MacroExpander.swift` - `Macro` + matching (exact + auto-capitalized variant) & case preservation
 - `MacroTextFormat.swift` - UniKey / OpenKey `.txt` macro files (parse, export, merge-skipping-duplicates), format notes cite their sources
 - `SpellDecisionEngine.swift` - Keep Vietnamese vs restore English decision logic over a `SpellLexicon`
-- `CommitPolicy.swift` - Word-ending evaluation: who may be auto-corrected (`isTypoCorrectionShape`), lazy typo ranking (`LazyBox.swift`), `SpellDecision` → `CommitAction`; `retroCorrection` re-ranks a non-word previous word with the just-committed word as right context (`TypoCorrector.rank(rightContext:)`) and rewrites both only when confident and the pair forms a phrase; `realWordHabitCorrection` lets a REAL word that is out of phrase be fixed when exactly one basic-tier variant forms a dictionary phrase the user habitually types (`TypoCorrector.realWordPhraseCorrection`, cheap pre-check via `PersonalUsage.habitualNext`, same tone/vowel marks only)
-- `LeftContext.swift` / `TypoUndoTracker.swift` - Left-context words for autocorrect (+ the previous word when it was *not* a real syllable, kept for one word as a retro-correction candidate); ⌫-undo-after-autocorrect state (a retro correction undoes both words)
-- `KeySpaceCorrector.swift` / `TypoCorrector.swift` - One-step key-space variants re-typed through the real engine: basic tier (drop repeated / any key, collapse runs, swap, `k/c g/gh ng/ngh` initial spelling) and, only for non-words after a Vietnamese left context, an extended tier (insert one mark key, QWERTY-adjacent key — `KeyLayout/QwertyNeighbors.swift`) that may auto-apply only when it completes a phrase. Ranked by edit type + syllable frequency + `PhraseSegmenter` gain; `.correctTypo` only when confident
+- `CommitPolicy.swift` - Word-ending evaluation: who may be auto-corrected (`isTypoCorrectionShape`), lazy typo ranking (`LazyBox.swift`) in three tiers — basic, extended, deep — where a full ranking over all tiers wins whenever its top completes a phrase, `SpellDecision` → `CommitAction`; `retroCorrection` re-ranks a non-word previous word, or one vkey itself auto-corrected on the previous Space, over basic + extended + deep variants with the just-committed word as right context (`TypoCorrector.rank(rightContext:)`) and rewrites both only when confident and the pair forms a phrase; `realWordHabitCorrection` lets a REAL word that is out of phrase be fixed when exactly one basic-tier variant forms a dictionary phrase the user habitually types (`TypoCorrector.realWordPhraseCorrection`, cheap pre-check via `PersonalUsage.habitualNext`, same tone/vowel marks only)
+- `LeftContext.swift` / `TypoUndoTracker.swift` - Left-context words for autocorrect (+ the previous word when it was *not* a real syllable or was auto-corrected, kept for one word as a retro-correction candidate); ⌫-undo-after-autocorrect state (a retro correction undoes both words)
+- `KeySpaceCorrector.swift` / `TypoCorrector.swift` - One-step key-space variants re-typed through the real engine: basic tier (drop repeated / any key, collapse runs, swap, `k/c g/gh ng/ngh` initial spelling) and, only for non-words after a Vietnamese left context, an extended tier (insert one mark key, QWERTY-adjacent key — `KeyLayout/QwertyNeighbors.swift`) and a deep tier (`deepVariants`: insert one missing letter, repeated key + one more extended edit; typed with prefix-shared `WordBuffer`s, skipped above `maxDeepTierKeys` = 10 raw keys) that may auto-apply only when they complete a phrase. Dropping half of a Telex `aa ee oo dd` pair is `dropDoubledMark`, not a deterministic repeat (it changes the word). Ranked by edit type + syllable frequency + `PhraseSegmenter` gain; `.correctTypo` only when confident. English words are phrase-fixed only by an inserted mark key after Vietnamese context (ranked without the deep tier, `TypoContext.withoutDeepTier`), never when on the instant-restore list
 - `PhraseSegmenter.swift` - DP segmentation of the last ≤ 3 words + candidate into 2–4 syllable phrases (`autocorrect-phrases.txt`, Wikipedia frequency); a candidate scores its marginal gain, so it gets nothing for overlapping a phrase the previous words already closed. Phrase frequency only reorders two candidates that both complete a phrase
 - `VietnameseText.swift` / `StringDistance.swift` / `UnknownSyllablePolicy.swift` - Shared string helpers, tone-placement-invariant `VietnameseSyllableKey` (shared by `SyllableIndex`, `AutocorrectDictionary`, `LexiconManager`, `PersonalUsage`), Levenshtein, unknown-syllable policy
 

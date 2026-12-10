@@ -54,6 +54,45 @@ final class LatencyBenchmarkTests: SpellResetTestCase {
     XCTAssertLessThan(extended, 3.0, "tầng mở rộng quá chậm (Debug)")
   }
 
+  /// Đường đi dài nhất lúc xuống từ: cả ba tầng (cơ bản → mở rộng → sâu) khi tầng trên không
+  /// chắc. Các từ hỏng chọn để buộc chạy tới tầng sâu.
+  func test_benchmark_typoRanking_deepTier() {
+    let env = TypingEnvironment.current
+    let context = ["một", "con"]
+    let words = ["nguowf", "ngguoif", "khoqngf"]
+    let n = 50
+    _ = CommitPolicy.typoRanking(
+      rawInput: "nguowf", method: .Telex, env: env, leftContext: context, lookup: { .current }
+    ).value()  // làm ấm
+    let start = DispatchTime.now().uptimeNanoseconds
+    for _ in 0..<n {
+      for w in words {
+        _ = CommitPolicy.typoRanking(
+          rawInput: w, method: .Telex, env: env, leftContext: context, lookup: { .current }
+        ).value()
+      }
+    }
+    let perWord = Double(DispatchTime.now().uptimeNanoseconds - start) / Double(n * words.count) / 1e6
+    print(String(format: "[bench] typoRanking ba tầng %.3f ms / từ", perWord))
+    XCTAssertLessThan(perWord, 10.0, "tầng sâu quá chậm (Debug)")
+
+    // Từ tiếng Anh sau chữ Việt cũng đi qua xếp hạng (được sửa nếu chỉ thiếu phím dấu), nhưng
+    // không có tầng sâu; phím thô dài hơn `maxDeepTierKeys` thì tầng sâu tự bỏ.
+    for (w, deep) in [("committee", false), ("presentation", false), ("international", false),
+                      ("qwrtzpdfgjkl", true)] {
+      let s = DispatchTime.now().uptimeNanoseconds
+      for _ in 0..<10 {
+        _ = CommitPolicy.typoRanking(
+          rawInput: w, method: .Telex, env: env, leftContext: ["cuộc", "họp"], lookup: { .current },
+          includeDeepTier: deep
+        ).value()
+      }
+      let ms = Double(DispatchTime.now().uptimeNanoseconds - s) / 10 / 1e6
+      print(String(format: "[bench] typoRanking %@ %.3f ms", w, ms))
+      XCTAssertLessThan(ms, 6.0, "từ dài \(w) quá chậm (Debug)")
+    }
+  }
+
   func test_benchmark_telex_singleChar() {
     let processor = InputProcessor(method: .Telex)
     measure {

@@ -146,6 +146,27 @@ final class PhraseRetroCorrectionTests: SpellResetTestCase {
     XCTAssertEqual(nfc.text, "thành phố ")
   }
 
+  /// Từ trước vkey đã tự sửa vội ("daa" → "da", bỏ một a) được xét lại khi từ sau làm rõ cụm:
+  /// "dân tộc" (thiếu chữ n) thắng "da tộc".
+  func testRetroRevisesPrematurelyAutocorrectedPreviousWord() {
+    let line = Line()
+    line.type("daa")
+    XCTAssertEqual(line.text, "da ", "chưa có ngữ cảnh: bỏ nửa cặp dấu mũ")
+    XCTAssertEqual(line.p.leftContext.previous?.autoCorrected, true)
+    line.type("toocj")
+    XCTAssertEqual(line.text, "dân tộc ")
+    XCTAssertEqual(line.p.leftContext.words, ["dân", "tộc"])
+  }
+
+  func testBackspaceAfterRetroOfAutocorrectedWordUndoesOneStep() {
+    let line = Line()
+    line.type("daa toocj")
+    XCTAssertEqual(line.text, "dân tộc ")
+    line.backspace()
+    XCTAssertEqual(line.text, "da tộc", "lùi đúng một bước: về màn hình trước lần sửa ngược")
+    XCTAssertEqual(Defaults[.typoUndoOnce], ["daa"])
+  }
+
   func testRetroKeepsEarlierContext() {
     let line = Line()
     line.type("tooi lmaf vieecj")

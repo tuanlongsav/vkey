@@ -59,9 +59,13 @@ public enum CommitPolicy {
     let ranking = typoRanking(
       rawInput: rawInput, method: method, env: env, leftContext: leftContext,
       lookup: { table.value() })
+    let rankingWithoutDeepTier = typoRanking(
+      rawInput: rawInput, method: method, env: env, leftContext: leftContext,
+      lookup: { table.value() }, includeDeepTier: false)
     let typoAllowed = allowsTypoCorrection(
       rawInput: rawInput, method: method, suppressed: typoSuppressed, exceptions: exceptions())
-    let typo = typoAllowed ? TypoContext(correction: ranking.value) : nil
+    let typo = typoAllowed
+      ? TypoContext(correction: ranking.value, withoutDeepTier: rankingWithoutDeepTier.value) : nil
     func mapped(_ decision: SpellDecision) -> CommitAction {
       action(
         for: decision, rawInput: rawInput, current: current, policy: env.unknownSyllablePolicy,
@@ -204,16 +208,21 @@ public enum CommitPolicy {
   /// Xếp hạng ứng viên sửa cho `rawInput` — tính lười, nhiều lần đọc chỉ tính một lần.
   /// `lookup` cũng chỉ được gọi khi thật sự xếp hạng.
   ///
-  /// Hai tầng: tầng cơ bản (lặp / bỏ / đảo phím, phụ âm đầu) như cũ; khi chữ gõ ra không có
-  /// thật, có ngữ cảnh bên trái và tầng cơ bản chưa có lựa chọn chắc chắn khớp cụm, thử tầng
-  /// mở rộng (chèn phím dấu, phím kề). Kết quả tầng mở rộng chỉ được dùng khi nó chắc chắn —
-  /// và nếu tầng cơ bản đã chắc, chỉ khi tầng mở rộng chọn từ khác có khớp cụm.
+  /// Ba tầng: tầng cơ bản (lặp / bỏ / đảo phím, phụ âm đầu); khi chữ gõ ra không có thật và
+  /// có ngữ cảnh bên trái, thêm tầng mở rộng (chèn phím dấu, phím kề) và tầng sâu (chèn chữ bị
+  /// bỏ sót, lỗi kép lặp phím + một bước). Chỉ sửa TẤT ĐỊNH đã chắc và khớp cụm được nhận ngay
+  /// ở tầng cơ bản; còn lại xếp hạng gộp cả ba tầng: gộp mà chắc và khớp cụm thì dùng; gộp mà
+  /// có cụm cạnh tranh (`liên` + `hieej`: "liên hệ" / "liên hiệp") thì không đoán theo một sửa
+  /// phỏng đoán của tầng trước; không có cụm nào thì giữ lựa chọn của hai tầng đầu (tầng mở
+  /// rộng chỉ dùng khi chắc chắn, và khi tầng cơ bản đã chắc, chỉ khi nó chọn từ khác khớp cụm).
+  /// `includeDeepTier: false` bỏ tầng sâu (xếp hạng cho chữ tiếng Anh, xem `TypoContext`).
   public static func typoRanking(
     rawInput: String,
     method: TypingMethods,
     env: TypingEnvironment,
     leftContext: [String],
-    lookup: @escaping () -> TypoCorrector.Lookup
+    lookup: @escaping () -> TypoCorrector.Lookup,
+    includeDeepTier: Bool = true
   ) -> LazyBox<TypoCorrector.Result> {
     LazyBox {
       // Gõ lại biến thể phím không được bị chặn giữa chừng bởi chính sách "Từ lạ".
@@ -226,25 +235,73 @@ public enum CommitPolicy {
         typedVariants: basicVariants, leftContext: leftContext, lookup: table)
       basic.originalIsWord = table.frequency(original.nfcLowercased) > TypoCorrector.floorFrequency
       guard !basic.originalIsWord, !leftContext.isEmpty else { return basic }
-      // Tầng cơ bản đã chắc VÀ khớp cụm: không gì thay được.
-      if basic.isConfident, let best = basic.best, best.context >= .bigram { return basic }
-      let extended = TypoCorrector.rank(
-        keys: rawInput, method: method, env: replayEnv, leftContext: leftContext, lookup: table,
-        extended: true, reusingBasic: basicVariants, knownOriginal: original)
-      guard basic.isConfident else { return extended.isConfident ? extended : basic }
-      // Tầng cơ bản chắc nhưng không có bằng chứng cụm (vd phụ âm đầu `gef` → "ghè"): chỉ đổi
-      // khi tầng mở rộng chắc chắn với một từ khác khớp cụm (`bạn` + `gef` → "bè").
-      if extended.isConfident, let e = extended.best, e.context >= .bigram, e.word != basic.best?.word {
-        return extended
+      // Sửa tất định đã chắc VÀ khớp cụm (`học` + `sinhh`): không gì thay được.
+      if basic.isConfident, let best = basic.best, best.context >= .bigram, best.edit.isDeterministic {
+        return basic
       }
-      return basic
+      let (extendedVariants, _) = KeySpaceCorrector.typedVariantsWithOriginal(
+        keys: rawInput, method: method, env: replayEnv, extended: true,
+        includeAdjacentKey: table.adjacentKeyCorrection, reusingBasic: basicVariants,
+        knownOriginal: original)
+      var extended = TypoCorrector.rank(
+        typedVariants: extendedVariants, leftContext: leftContext, lookup: table)
+      extended.originalIsWord = false
+      // Lựa chọn của hai tầng đầu. Tầng cơ bản chắc nhưng không có bằng chứng cụm (vd phụ âm đầu
+      // `gef` → "ghè"): chỉ đổi khi tầng mở rộng chắc chắn với một từ khác khớp cụm (`bạn` +
+      // `gef` → "bè").
+      let staged: TypoCorrector.Result
+      if basic.isConfident {
+        if extended.isConfident, let e = extended.best, e.context >= .bigram, e.word != basic.best?.word {
+          staged = extended
+        } else {
+          staged = basic
+        }
+      } else {
+        staged = extended.isConfident ? extended : basic
+      }
+      let deep = includeDeepTier
+        ? fullRanking(
+          rawInput: rawInput, method: method, env: replayEnv, leftContext: leftContext,
+          lookup: table, original: original, previous: extendedVariants)
+        : nil
+      let full = deep ?? extended
+      if full.isConfident, let top = full.best, top.context >= .bigram { return full }
+      // Có cụm cạnh tranh mà gộp không chắc: không đoán theo một sửa phỏng đoán.
+      if let top = full.best, top.context >= .bigram,
+         let s = staged.best, staged.isConfident, !s.edit.isDeterministic {
+        return full
+      }
+      return staged
     }
   }
 
+  /// Xếp hạng gộp [biến thể đã gõ của hai tầng trước + biến thể tầng sâu] (`nil` khi tầng sâu
+  /// không thêm chữ nào).
+  static func fullRanking(
+    rawInput: String,
+    method: TypingMethods,
+    env: TypingEnvironment,
+    leftContext: [String],
+    lookup table: TypoCorrector.Lookup,
+    original: String,
+    previous: [(word: String, edit: KeySpaceCorrector.Edit)]
+  ) -> TypoCorrector.Result? {
+    let deepVariants = KeySpaceCorrector.typedDeepVariants(
+      keys: rawInput, method: method, env: env,
+      includeAdjacentKey: table.adjacentKeyCorrection, original: original,
+      excluding: Set(previous.map(\.word)))
+    guard !deepVariants.isEmpty else { return nil }
+    var full = TypoCorrector.rank(
+      typedVariants: previous + deepVariants, leftContext: leftContext, lookup: table)
+    full.originalIsWord = false
+    return full
+  }
+
   /// Sửa ngược theo cụm: từ trước (`previous`, đã xuống bằng Space, KHÔNG phải âm tiết có
-  /// thật) được thay bằng một cách sửa của nó khi cách sửa đó cùng cụm với `current` — chữ
-  /// cuối của từ đang xuống ngay sau nó. Trả chữ thay (đã khớp hoa/thường theo chữ trên màn
-  /// hình), `nil` khi không sửa.
+  /// thật, hoặc là chữ vkey vừa tự sửa từ phím thô không có thật — `autoCorrected`) được thay
+  /// bằng một cách sửa của nó khi cách sửa đó cùng cụm với `current` — chữ cuối của từ đang
+  /// xuống ngay sau nó. Trả chữ thay (đã khớp hoa/thường theo chữ trên màn hình), `nil` khi
+  /// không sửa.
   ///
   /// Chỉ sửa khi đủ mọi điều kiện: kiểm chính tả và tự sửa khi xuống từ đang bật; phím thô
   /// của từ trước đúng hình dạng tự sửa, không nằm trong "Chữ không tự sửa", không phải từ
@@ -273,15 +330,24 @@ public enum CommitPolicy {
     var replayEnv = env
     replayEnv.unknownSyllablePolicy = .restoreRaw
     let typed = KeySpaceCorrector.typed(Array(raw), method: method, env: replayEnv)
+    // Chữ trên màn hình có thật chỉ được xét lại khi đó là chữ vkey vừa tự sửa.
     guard !env.isRealSyllable(typed.nfcDictionaryToken),
-          !env.isRealSyllable(previous.shown.nfcDictionaryToken)
+          previous.autoCorrected || !env.isRealSyllable(previous.shown.nfcDictionaryToken)
     else { return nil }
     let table = lookup()
     let next = current.nfcDictionaryToken
     guard !next.isEmpty, table.frequency(next) > 0 else { return nil }
-    let ranked = TypoCorrector.rank(
-      keys: raw, method: method, env: replayEnv, leftContext: previous.contextBefore,
-      rightContext: next, lookup: table, extended: true, knownOriginal: typed)
+    // Cả ba tầng biến thể (cơ bản, mở rộng, sâu): từ sau đã gõ là bằng chứng cụm.
+    let (variants, _) = KeySpaceCorrector.typedVariantsWithOriginal(
+      keys: raw, method: method, env: replayEnv, extended: true,
+      includeAdjacentKey: table.adjacentKeyCorrection, knownOriginal: typed)
+    let deepVariants = KeySpaceCorrector.typedDeepVariants(
+      keys: raw, method: method, env: replayEnv, includeAdjacentKey: table.adjacentKeyCorrection,
+      original: typed, excluding: Set(variants.map(\.word)))
+    var ranked = TypoCorrector.rank(
+      typedVariants: variants + deepVariants, leftContext: previous.contextBefore,
+      rightContext: next, lookup: table)
+    ranked.originalIsWord = table.frequency(typed.nfcLowercased) > TypoCorrector.floorFrequency
     guard !ranked.originalIsWord, ranked.isConfident, let best = ranked.best,
           best.context >= .bigram, best.word != typed.nfcLowercased,
           best.word != previous.shown.nfcLowercased

@@ -115,6 +115,10 @@ struct AppSpellLexicon: SpellLexicon {
   func confidentSuggestion(for word: String) -> String? {
     suggestionService.uniqueFoldedMatch(for: word)
   }
+
+  func isInstantRestoreEnglish(_ word: String) -> Bool {
+    lexiconManager.isInstantRestoreEnglish(word)
+  }
 }
 
 extension SpellDecisionEngine {

@@ -26,14 +26,21 @@ public struct LeftContext: Equatable {
     public let firstLetterAutoCapitalized: Bool
     /// App nhận từ đó; sửa ngược chỉ khi từ kế tiếp gõ cùng app.
     public let appBundleId: String
+    /// `shown` là chữ vkey vừa TỰ SỬA từ phím thô (lúc chưa biết từ sau): được xét lại theo từ
+    /// sau dù `shown` là âm tiết có thật (`daa` → "da", rồi `soos` → "dân số").
+    public let autoCorrected: Bool
     /// Ngữ cảnh trái ngay trước từ đó (cũ → mới), `LeftContext` điền khi giữ lại.
     public fileprivate(set) var contextBefore: [String] = []
 
-    public init(rawKeys: String, shown: String, firstLetterAutoCapitalized: Bool, appBundleId: String) {
+    public init(
+      rawKeys: String, shown: String, firstLetterAutoCapitalized: Bool, appBundleId: String,
+      autoCorrected: Bool = false
+    ) {
       self.rawKeys = rawKeys
       self.shown = shown
       self.firstLetterAutoCapitalized = firstLetterAutoCapitalized
       self.appBundleId = appBundleId
+      self.autoCorrected = autoCorrected
     }
   }
 
@@ -50,7 +57,8 @@ public struct LeftContext: Equatable {
 
   /// Thêm từ vừa xuống. `nil` (đã trả phím thô), rỗng, hoặc không phải âm tiết của từ
   /// điển tự sửa (`isSyllable`, nhận khoá `nfcDictionaryToken`) thì cắt ngữ cảnh; khi đó
-  /// `brokenWord` (nếu có) được giữ làm `previous`, kèm ngữ cảnh trước nó.
+  /// `brokenWord` (nếu có) được giữ làm `previous`, kèm ngữ cảnh trước nó. Từ do vkey vừa tự
+  /// sửa (`brokenWord.autoCorrected`) vào ngữ cảnh như thường VÀ được giữ làm `previous`.
   public mutating func push(
     _ word: String?,
     brokenWord: PreviousWord? = nil,
@@ -68,6 +76,10 @@ public struct LeftContext: Equatable {
     }
     words.append(token)
     if words.count > Self.maxWords { words.removeFirst(words.count - Self.maxWords) }
+    if var brokenWord, brokenWord.autoCorrected {
+      brokenWord.contextBefore = before
+      previous = brokenWord
+    }
   }
 
   /// Đã sửa ngược `previous` thành `corrected`: ngữ cảnh trở lại [ngữ cảnh trước nó +

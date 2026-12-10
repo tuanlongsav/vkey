@@ -34,6 +34,8 @@ extension InputProcessor {
     let word: String?
     /// Chữ trên màn hình (không gồm ký tự kết từ).
     let shown: String
+    /// `shown` là chữ vkey vừa tự sửa (còn được sửa ngược theo từ sau).
+    var autoCorrected = false
   }
 
   func snapshotPendingCommit() -> PendingCommit {
@@ -260,7 +262,7 @@ extension InputProcessor {
           shownBefore: current, rawKeys: rawInput, corrected: word.lowercased(), shownAfter: target,
           leftWord: leftContext.words.last))
       }
-      return CommitOutcome(word: word, shown: word)
+      return CommitOutcome(word: word, shown: word, autoCorrected: typoCorrectionApplied)
     }
   }
 
@@ -326,14 +328,15 @@ extension InputProcessor {
     return true
   }
 
-  /// Đẩy từ vừa xuống bằng Space vào ngữ cảnh trái; từ không có thật (và được xét chính tả)
-  /// thì giữ làm ứng viên sửa ngược cho từ kế tiếp.
+  /// Đẩy từ vừa xuống bằng Space vào ngữ cảnh trái; từ không có thật hoặc vừa được tự sửa
+  /// (và được xét chính tả) thì giữ làm ứng viên sửa ngược cho từ kế tiếp.
   func pushLeftContext(_ outcome: CommitOutcome, from pending: PendingCommit?) {
     let broken = pending.flatMap { pending -> LeftContext.PreviousWord? in
       guard pending.retroEligible, !outcome.shown.isEmpty else { return nil }
       return LeftContext.PreviousWord(
         rawKeys: pending.rawKeys, shown: outcome.shown,
-        firstLetterAutoCapitalized: pending.firstLetterAutoCapitalized, appBundleId: activeApp)
+        firstLetterAutoCapitalized: pending.firstLetterAutoCapitalized, appBundleId: activeApp,
+        autoCorrected: outcome.autoCorrected)
     }
     leftContext.push(outcome.word, brokenWord: broken) {
       AutocorrectDictionary.shared.containsSyllable($0)

@@ -37,7 +37,6 @@ final class TypoPhraseMeasurementTests: XCTestCase {
     .appendingPathComponent("../Fixtures/typo-phrases.tsv")
     .standardizedFileURL
   private static let outputPath = "/tmp/vkey-typo-phrase-measure.txt"
-  private static let maxExamples = 5
   private static let spaceKey: UInt16 = 49
   private static let categories = [
     "repeat", "initial", "mark", "adjacent", "overlap", "keep", "retro", "retrokeep",
@@ -151,6 +150,7 @@ final class TypoPhraseMeasurementTests: XCTestCase {
     let rawTyped: String  // chữ gõ ra thô (chưa xuống từ); ca sửa ngược: từ trước như đã hiện
     let final: String  // chữ cuối trên màn hình sau Space; ca sửa ngược: hai từ cuối
     let rawTypedIsRealSyllable: Bool
+    var leftContext: [String] = []  // `leftContext.words` ngay trước khi gõ từ đang xét (ca không sửa ngược)
   }
 
   /// Gõ cả dòng, dựng lại màn hình (NFD, cắt theo trục của từng lần phát).
@@ -215,12 +215,32 @@ final class TypoPhraseMeasurementTests: XCTestCase {
       pressSpace(p)
     }
     _ = EventSimulator.drainRecordedOutputForTests()
+    let leftContext = p.leftContext.words
     for ch in c.raw { p.push(char: ch) }
     let rawTyped = p.transformed.precomposedStringWithCanonicalMapping
     let isReal = TypingEnvironment.current.isRealSyllable(rawTyped.lowercased())
     pressSpace(p)
     let output = EventSimulator.drainRecordedOutputForTests()
-    return Outcome(rawTyped: rawTyped, final: apply(output, to: rawTyped), rawTypedIsRealSyllable: isReal)
+    return Outcome(
+      rawTyped: rawTyped, final: apply(output, to: rawTyped), rawTypedIsRealSyllable: isReal,
+      leftContext: leftContext)
+  }
+
+  /// Chẩn đoán xếp hạng của ca không phải sửa ngược: `isConfident`, `originalIsWord` và 4 ứng
+  /// viên đầu dạng `chữ(edit, score, confidenceScore, context)`.
+  private func diagnostic(_ c: Case, _ o: Outcome) -> String? {
+    if Self.isRetro(c.category) { return nil }
+    let result = CommitPolicy.typoRanking(
+      rawInput: c.raw, method: c.method, env: .current, leftContext: o.leftContext,
+      lookup: { .current }
+    ).value()
+    func f(_ x: Double) -> String { String(format: "%.2f", x) }
+    let cands = result.candidates.prefix(4).map { cand -> String in
+      let conf = cand.confidenceScore.map(f) ?? "nil"
+      return "\(cand.word)(\(cand.edit), \(f(cand.score)), \(conf), \(cand.context))"
+    }
+    return "isConfident=\(result.isConfident) originalIsWord=\(result.originalIsWord) "
+      + "leftContext=\(o.leftContext) ứng viên: " + (cands.isEmpty ? "(không có)" : cands.joined(separator: "; "))
   }
 
   // MARK: - Phân loại
@@ -264,10 +284,10 @@ final class TypoPhraseMeasurementTests: XCTestCase {
       let o = run(c)
       let v = classify(c, o)
       counts[c.category, default: [:]][v, default: 0] += 1
-      if v == .wrong || v == .missed || v == .falseFix || v == .invalid,
-        examples[v, default: []].count < Self.maxExamples
-      {
-        examples[v, default: []].append("\(c.label)   [thô \"\(o.rawTyped)\", ra \"\(o.final)\", loại \(c.category)]")
+      if v == .wrong || v == .missed || v == .falseFix || v == .invalid {
+        var text = "\(c.label)   [thô \"\(o.rawTyped)\", ra \"\(o.final)\", loại \(c.category)]"
+        if let d = diagnostic(c, o) { text += "\n      chẩn đoán: " + d }
+        examples[v, default: []].append(text)
       }
     }
 
@@ -309,7 +329,7 @@ final class TypoPhraseMeasurementTests: XCTestCase {
     for v in [Verdict.wrong, .missed, .falseFix, .invalid] {
       guard let ex = examples[v], !ex.isEmpty else { continue }
       lines.append("")
-      lines.append("Ví dụ \(v.rawValue) (≤ \(Self.maxExamples)):")
+      lines.append("Ca \(v.rawValue) (\(ex.count), đủ):")
       lines.append(contentsOf: ex.map { "  " + $0 })
     }
 

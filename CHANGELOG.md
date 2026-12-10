@@ -2,6 +2,24 @@
 
 > **Lưu ý về Bản quyền và Đóng góp (Credits & Attribution)**: Kể từ phiên bản v1.3.9 đến v1.5.0, vkey đã học tập, cải tiến và tích hợp các ý tưởng thiết kế, giải pháp kỹ thuật xuất sắc từ các dự án mã nguồn mở **[Caffee](https://github.com/khanhicetea/Caffee)** của tác giả KhanhIceTea, **[XKey](https://github.com/xmannv/xkey)** của tác giả Xuan Manh Nguyen (@xmannv), **[GoNhanh.org](https://github.com/khaphanspace/gonhanh.org)** của tác giả Khaphan, và tích hợp bộ cơ sở dữ liệu từ điển 7.184 âm tiết tiếng Việt chuẩn từ dự án mã nguồn mở **[common-vietnamese-syllables](https://github.com/vietnameselanguage/syllable)** của tác giả Luông Hiếu Thi (@hieuthi). Từ **v1.5.0** ("Bilingual Reborn") còn tích hợp thêm nguồn dữ liệu Anh ↔ Việt từ **[English Wiktionary](https://en.wiktionary.org/)** qua [Wiktextract / Kaikki.org](https://kaikki.org) (CC BY-SA 4.0) và **[wordfreq](https://github.com/rspeer/wordfreq)** của Robyn Speer. Từ **v1.6.1** bổ sung **[undertheseanlp/dictionary](https://github.com/undertheseanlp/dictionary)** của tác giả Vũ Anh (GPL-3.0) — tổng hợp từ Hồ Ngọc Đức + tudientv + Wiktionary VN. Xem [`LICENSE-DATA.md`](LICENSE-DATA.md) để biết chi tiết license dữ liệu.
 
+## [Chưa phát hành]
+
+### ✨ Tự sửa giỏi hơn
+
+- Sửa từ gõ thiếu một chữ khi chữ sửa ghép trọn cụm với từ trước. Ví dụ `con` + `nguowf` → "người", `hocj` + `snh` → "sinh", `ddoocj` + `laaj` → "lập". Không có cụm khớp thì giữ nguyên.
+- Sửa lỗi kép "lặp phím + một lỗi nữa", cũng chỉ khi khớp cụm. Ví dụ `con` + `ngguoif` → "người" (thừa g, quên dấu móc).
+- Bỏ một phím và đảo hai phím kề nay được tự sửa khi chữ sửa ghép đúng cụm với từ trước, ví dụ `cos` + `hteer` → "thể". Trước đây hai loại này chỉ được gợi ý.
+- Gõ thừa một chữ của cặp `aa ee oo dd` (Telex) không còn được coi là lặp phím vô hại, vì bỏ nó làm đổi chữ (`laaj` → "lạ" hay "lập"?). Khi không có ngữ cảnh vẫn sửa như trước. Khi có ngữ cảnh, vkey chọn theo cụm.
+- Mọi cách sửa (đơn giản, thêm dấu, phím kề, thiếu chữ, lỗi kép) được xếp hạng chung. Cách sửa đơn giản không còn thắng một cách sửa khớp cụm. Hai cụm cùng hợp lệ thì vẫn giữ nguyên.
+- Chữ trùng từ tiếng Anh được sửa khi chỉ thiếu một phím dấu và chữ sửa ghép trọn cụm sau chữ Việt. Ví dụ `cuộc` + `hop` → "họp". Chữ trong danh sách khôi phục tiếng Anh tức thì và chữ bạn đã cho phép thì không bao giờ bị đổi. `cái email`, `tôi code` vẫn giữ nguyên.
+- Sửa ngược xét lại cả từ trước mà vkey vừa tự sửa. Ví dụ `daa` → "da", gõ tiếp `toocj` thì thành "dân tộc". ⌫ ngay sau trả về đúng màn hình trước lần sửa ngược ("da tộc").
+
+### 🔬 Đo lường
+
+- Bộ đo tổng hợp mới (`TypoSyntheticMeasurementTests`, chạy khi đặt `TEST_RUNNER_VKEY_MEASURE=1`). Bộ đo lấy 1.000 cụm 2 âm tiết phổ biến nhất, tiêm tất định từng loại lỗi vào từ sau (sửa xuôi) và vào từ trước (sửa ngược). Kèm hai tập không được đổi: chính các cụm gõ đúng, và 10.948 từ tiếng Anh gõ sau chữ Việt. Bộ đo cũ `TypoPhraseMeasurementTests` nay in mọi ca hỏng kèm các ứng viên đầu bảng.
+- Kết quả trên 10.710 ca lỗi hợp lệ (Telex + VNI): sửa đúng tăng từ 49,1% lên 91,0%, bỏ sót giảm từ 39,3% xuống 6,2%, sửa sai giảm từ 11,6% xuống 2,8%. Trong đó sửa xuôi đúng 46,0% → 91,1%, sửa ngược đúng 70,1% → 90,2%. Cả 1.000 cụm gõ đúng không bị đổi chữ nào. Số từ tiếng Anh bị đổi giữ nguyên (262 / 10.948). Bộ 179 ca chọn tay: đúng 117 → 118, sai 0, sửa nhầm 0.
+- Lỗi sai còn lại tập trung ở lỗi kép (13% sửa xuôi, 19% sửa ngược), chủ yếu là sửa được một nửa (`tthee` → "thê" thay vì "thể"). Xếp hạng đủ ba tầng mất khoảng 4,5 ms mỗi từ hỏng ở bản Debug và chỉ chạy lúc xuống từ. Chữ tiếng Anh gõ sau chữ Việt được xếp hạng không có tầng sâu, và phím thô dài hơn 10 phím cũng bỏ tầng sâu. Từ tiếng Anh dài nhờ đó mất 2,6–4,5 ms thay vì khoảng 12 ms.
+
 ## [6.4] - 2026-12-07 — "Tự sửa theo thói quen"
 
 ### 🐞 Sửa lỗi
