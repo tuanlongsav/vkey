@@ -6,6 +6,29 @@
     <description>Most recent changes for vkey.</description>
     <language>vi</language>
     <item>
+      <title>Version 6.5 — Tự sửa thiếu chữ và lỗi kép</title>
+      <sparkle:version>60500</sparkle:version>
+      <sparkle:shortVersionString>6.5</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <pubDate>Thu, 10 Dec 2026 21:06:33 +0700</pubDate>
+      <enclosure
+        url="https://github.com/tuanlongsav/vkey/releases/download/v6.5/vkey-6.5.dmg"
+        sparkle:edSignature="ztv9MQ7gvX3LpoFFLh76F6kXc+43wYfiTIXhV04fYj4Vn5jHxgs24DHPujmdKPblxOkKjeJPmLKGWKjj0lYvCw=="
+        length="7448015"
+        type="application/octet-stream"
+      />
+      <description><![CDATA[
+        <h2>v6.5 — Tự sửa thiếu chữ và lỗi kép</h2>
+        <ul>
+          <li><strong>Sửa từ gõ thiếu một chữ và lỗi kép</strong> khi chữ sửa ghép trọn cụm với từ trước: <code>con nguowf</code> → "người", <code>sinh hcj</code> → "học", <code>con ngguoif</code> → "người", <code>mô tta</code> → "tả". Hai cụm cùng hợp lệ (lịch sử / lịch sự) thì giữ nguyên; dấu bạn đã gõ không bị đổi.</li>
+          <li><strong>Mọi cách sửa được xếp hạng chung</strong> trên cụm từ; chữ trùng từ tiếng Anh được sửa khi chỉ thiếu một phím dấu và ghép trọn cụm sau chữ Việt (<code>cuộc hop</code> → "họp").</li>
+          <li><strong>Không đọc nhầm chữ viết tắt khi chat</strong>: <code>hqua</code>, <code>mng</code>, <code>tgian</code>, <code>lquan</code> giữ nguyên.</li>
+          <li><strong>Sửa ngược thông minh hơn</strong>: xét lại cả từ trước vkey vừa tự sửa (<code>daa toocj</code> → "dân tộc", <code>mayy bay</code> → "máy bay"); ⌫ ngay sau chỉ từ chối bước sửa ngược. Xếp hạng nhanh gấp đôi.</li>
+        </ul>
+        <p>731 test đạt, 3 bỏ qua.</p>
+      ]]></description>
+    </item>
+    <item>
       <title>Version 6.4 — Tự sửa theo thói quen</title>
       <sparkle:version>60400</sparkle:version>
       <sparkle:shortVersionString>6.4</sparkle:shortVersionString>
