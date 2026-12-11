@@ -6,6 +6,29 @@
     <description>Most recent changes for vkey.</description>
     <language>vi</language>
     <item>
+      <title>Version 6.7 — Tự sửa bớt sai, không mất phím, Zalo và Telegram gửi nhanh</title>
+      <sparkle:version>60700</sparkle:version>
+      <sparkle:shortVersionString>6.7</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <pubDate>Fri, 11 Dec 2026 17:19:47 +0700</pubDate>
+      <enclosure
+        url="https://github.com/tuanlongsav/vkey/releases/download/v6.7/vkey-6.7.dmg"
+        sparkle:edSignature="WaTOG5dckhcsw9r2OGazm0bH7+YmxXAVpzAPHp0KOiPmGu39svpwYE3Zp2UEUaDf12IHgV5VKBMqK/rQ7QrACg=="
+        length="9486258"
+        type="application/octet-stream"
+      />
+      <description><![CDATA[
+        <h2>v6.7 — Tự sửa bớt sai, không mất phím, Zalo và Telegram gửi nhanh</h2>
+        <ul>
+          <li><strong>Tự sửa bớt sai trên câu thật</strong>: lỗi kép (gõ lặp phím và quên dấu) không còn bị sửa một nửa (<code>cũng noii</code> không còn thành "noi"); thiếu <code>h</code> sau <code>k</code> sửa theo ngữ cảnh (<code>tôi koong</code> → "không"). 2.000 câu báo chí: sửa đúng 54,4% → 59,9%, sửa sai 9,0% → 3,6%.</li>
+          <li><strong>Không mất phím khi gõ lại phím dấu</strong>: <code>ootoo</code> ra đúng phím đã gõ thay vì "ôt"; từ tiếng Anh gõ thêm phím huỷ dấu cũng không mất phím (<code>totoo</code>, <code>seee</code>).</li>
+          <li><strong>Zalo, Telegram gửi chữ "Nhanh"</strong>: hết lẫn thứ tự chữ khi gõ nhanh ("máy bay ax"), không mất chữ ở các ca từng lỗi. Ai đã chọn cách gửi riêng vẫn giữ lựa chọn của mình.</li>
+          <li><strong>Nhẹ và nhanh hơn</strong>: bớt hỏi Trợ năng mỗi phím (giữ phím ở thanh địa chỉ Chrome 7,5 → 0,9 ms), từ điển cụm ánh xạ vào bộ nhớ (footprint 45–48 → 39–42 MB).</li>
+        </ul>
+        <p>798 test đạt, 6 bỏ qua.</p>
+      ]]></description>
+    </item>
+    <item>
       <title>Version 6.6 — Tự sửa theo cặp âm tiết, gõ nhanh đúng thứ tự</title>
       <sparkle:version>60600</sparkle:version>
       <sparkle:shortVersionString>6.6</sparkle:shortVersionString>
