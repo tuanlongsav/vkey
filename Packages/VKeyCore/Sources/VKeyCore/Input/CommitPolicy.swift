@@ -466,8 +466,8 @@ public enum CommitPolicy {
        let r = weigh(best { TypoCorrector.addsOnlyMarks($0.word, to: s.word) }, abstainBits: TypoCorrector.halfFixAbstainBits) {
       return r
     }
-    // Hai phím giống nhau liền nhau cũng là dấu vết của gõ trượt sang phím kề (`và hùng` +
-    // `lajj`: định gõ `laij` "lại"); cặp dấu mũ hay phụ âm đầu sai luật cũng là dấu vết của gõ
+    // Hai phím giống nhau liền nhau cũng là dấu vết của gõ trượt sang phím kề (`thoại của thu`
+    // + `lajj`: định gõ `laij` "lại"); cặp dấu mũ hay phụ âm đầu sai luật cũng là dấu vết của gõ
     // sót một chữ (`dám` + `naanj`: `nhaanj` "nhận"; `săn` + `cim`: `chim`).
     var rivalEdits: Set<KeySpaceCorrector.Edit> = []
     if repeated { rivalEdits.insert(.adjacentKey) }

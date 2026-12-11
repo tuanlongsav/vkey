@@ -286,6 +286,25 @@ final class ExtendedTypoEditTests: SpellResetTestCase {
     XCTAssertEqual(action("ttooi", after: ["cuar"]), .replace("tôi"))
   }
 
+  /// Sửa rẻ (bỏ phím lặp, nửa cặp dấu mũ, chính tả phụ âm đầu) cũng so với cách đọc khác của
+  /// cùng phím thô — gõ trượt phím kề, gõ sót một chữ: hợp ngữ cảnh hơn rõ thì bỏ dở, hơn hẳn và
+  /// gắn với từ trước thì sửa thành cách đọc đó (GĐ9).
+  func testCheapFixWeighsOtherReadingsOfTheSameKeys() {
+    // Phím kề: `lajj` có thể là `laij` "lại".
+    XCTAssertNotEqual(action("lajj", after: ["thoaij", "cuar", "thu"]), .replace("lạ"))
+    XCTAssertEqual(action("gojj", after: ["chungs", "em", "thuwowngf"]), .replace("gọi"))
+    XCTAssertEqual(action("niis", after: ["coo"]), .replace("nói"))
+    // Sót chữ: `cim` có thể là `chim`, `naanj` có thể là `nhaanj`.
+    XCTAssertFalse(isReplace(action("cim", after: ["tinhf", "trangj", "sawn"])), "săn chim")
+    XCTAssertFalse(isReplace(action("naanj", after: ["aays", "khoong", "dams"])), "dám nhận")
+  }
+
+  /// Bản thêm dấu đã thắng sửa một nửa thì không bị đối thủ không bằng chứng mà kém hợp ngữ cảnh
+  /// hơn ≥ 2 bit chặn (`noii` → "nói", không phải "nơi"); phím thô 3 phím vẫn không đủ chắc.
+  func testDominantMarkedWordOverrulesWeakRivals() {
+    XCTAssertEqual(action("noii", after: ["suwj", "hungf", "cungx"]), .replace("nói"))
+  }
+
   /// Đầu câu (không ngữ cảnh trái): bỏ phím lặp ra chữ hiếm trong khi bản thêm dấu phổ biến hơn
   /// hẳn thì bỏ dở, chờ từ sau sửa ngược; bỏ phím lặp ra chữ phổ biến vẫn sửa.
   func testHalfFixWithoutLeftContextIsAbandoned() {

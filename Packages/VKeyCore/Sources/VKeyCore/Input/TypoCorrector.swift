@@ -352,8 +352,7 @@ public enum TypoCorrector {
   /// mà còn đối thủ KHÔNG bằng chứng ngữ cảnh: đối thủ kém hợp ngữ cảnh hơn ít nhất chừng này bit
   /// không chặn độ chắc chắn nữa (`sự hùng cũng` + `noii`: "nói", không phải "nơi"). Chỉ khi phím
   /// thô có ít nhất `relaxedRepeatPlusMinKeys` phím (`cco` để nguyên). Đo GĐ9 (câu thật đúng /
-  /// sai ca): 2 bit → 12.675 / 524 · 3 bit → 12.665 / 522; chưa chặn phím thô 3 phím thì thêm 52
-  /// ca đúng mà 15 ca sai.
+  /// sai ca): 2 bit → 12.675 / 524 · 3 bit → 12.665 / 522.
   public static let dominantMarkedRivalBits = 2.0
   /// Sửa rẻ không bằng chứng ngữ cảnh (bỏ phím lặp / nửa cặp dấu mũ, chính tả phụ âm đầu) mà một
   /// cách đọc khác của cùng phím thô hợp ngữ cảnh hơn ít nhất chừng này bit: bỏ dở
