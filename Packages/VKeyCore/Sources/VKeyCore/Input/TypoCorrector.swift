@@ -224,9 +224,13 @@ public enum TypoCorrector {
     /// (`isCorpusCollocation`: "tôi không", "trị của"): đủ làm bằng chứng ngữ cảnh cho sửa phỏng
     /// đoán, nhưng không phải "khớp cụm" ở các nhánh tiếng Anh và sửa ngược.
     public var corpusCollocation = false
+    /// Bản thêm dấu của một sửa lỗi kép một nửa, được nâng lên vì hợp ngữ cảnh hơn hẳn
+    /// (`CommitPolicy.typoRanking`, `TypoCorrector.halfFixPromoteBits`).
+    public var markedByContext = false
 
-    /// Có bằng chứng ngữ cảnh: khớp cụm từ điển hoặc kết hợp quen trên Wikipedia.
-    public var hasContextEvidence: Bool { context >= .bigram || corpusCollocation }
+    /// Có bằng chứng ngữ cảnh: khớp cụm từ điển, kết hợp quen trên Wikipedia, hoặc bản thêm dấu
+    /// hợp ngữ cảnh hơn hẳn bản sửa một nửa.
+    public var hasContextEvidence: Bool { context >= .bigram || corpusCollocation || markedByContext }
 
     /// Được tự áp ở những nhánh chỉ cho sửa "an toàn": sửa tất định (gõ lặp phím, chính tả
     /// phụ âm đầu) hay bỏ phím đúp dấu mũ, hoặc sửa phỏng đoán bất kỳ (bỏ / đảo / chèn phím,
@@ -288,6 +292,11 @@ public enum TypoCorrector {
   public static let personalWordCap = 0.6
   /// Cách biệt điểm tối thiểu giữa hạng 1 và hạng 2 để coi là chắc chắn.
   public static let confidenceMargin = 1.0
+  /// Cách biệt đủ ở `relaxingEvidenceMargin`: hạng 1 là sửa phỏng đoán có bằng chứng ngữ cảnh,
+  /// đối thủ là sửa phỏng đoán không có bằng chứng. Đo trên câu thật (GĐ7, trước luật đầu câu;
+  /// nấc 1,0 / 0,75 / 0,5 / 0,25 / 0): đúng 58,7 / 59,4 / 59,8 / 60,2 / 60,4%, sai 3,86 / 3,90 /
+  /// 3,92 / 3,94 / 3,98%.
+  public static let evidenceConfidenceMargin = 0.5
   /// Mức sàn tần suất của từ điển tự sửa (Zipf 1.0 × 100) — âm tiết không có dữ liệu tần suất.
   public static let floorFrequency = 100
   /// Ứng viên duy nhất từ sửa không phải phím trùng: cần Zipf tối thiểu này (hoặc khớp ngữ cảnh).
@@ -322,6 +331,27 @@ public enum TypoCorrector {
   /// Đo trên câu thật: 2,0 / 1,5 / 1,0 cho sai chung 7,0 / 6,2 / 5,5% và mất 1 / 3 / 10 ca gõ lặp
   /// phím thuần (xuôi); thêm tiêu chí cặp âm tiết (chênh ≥ 2 bit) mất thêm 61 ca lặp phím thuần.
   public static let halfFixAbstainZipfGap = 1.5
+
+  /// Sửa một nửa lỗi kép (bỏ phím lặp / nửa cặp dấu mũ, không bằng chứng ngữ cảnh) mà bản
+  /// thêm dấu của đúng chữ đó hợp ngữ cảnh hơn ít nhất chừng này bit (`contextualBits`, tức
+  /// khả năng gấp 4 lần): bỏ dở (`CommitPolicy.resolvingHalfFix`). Lỗi kép hiếm hơn lặp phím
+  /// thuần, nên chênh ít hơn thế thì bản sửa một nửa vẫn đáng tin hơn. Đo trên câu thật (GĐ7,
+  /// chưa nới cách biệt; nấc 0 / 0,5 / 1 / 2 bit): sai 3,08 / 3,26 / 3,48 / 3,86%; bộ tổng hợp
+  /// `dup-lạc-cụm` (lặp phím thuần) mất 57 ca đúng ở 1 bit, 29 ca ở 2 bit.
+  public static let halfFixAbstainBits = 2.0
+  /// …hơn ít nhất chừng này bit (gấp 16 lần) VÀ gắn với từ trước ít nhất
+  /// `halfFixPromoteMinPairBits` (PMI): sửa luôn thành bản thêm dấu (`Candidate.markedByContext`).
+  public static let halfFixPromoteBits = 4.0
+  public static let halfFixPromoteMinPairBits = 1.0
+  /// Bản lỗi kép (`repeatPlus`) chỉ được nới cách biệt (`relaxingEvidenceMargin`) khi phím thô
+  /// có ít nhất chừng này phím: phím thô 3 phím (`cco`, `laa`) quá mơ hồ ("có" / "cho" / "cô").
+  public static let relaxedRepeatPlusMinKeys = 4
+
+  /// Độ hợp ngữ cảnh của một ứng viên, bit: log₂ P(ứng viên | từ trước) trừ hằng số =
+  /// tần suất (Zipf × log₂10) + độ gắn cặp với từ trước (PMI, 0 khi không biết).
+  static func contextualBits(_ c: Candidate) -> Double {
+    c.zipf * 3.321928094887362 + c.pairScore
+  }
 
   /// Phần điểm cộng từ độ gắn cặp (chỉ bằng chứng dương: cặp vắng không trừ điểm).
   static func pairBonus(_ pairScore: Double) -> Double {
@@ -614,7 +644,7 @@ public enum TypoCorrector {
   static func promoting(
     _ candidate: Candidate, in r: Result, overruled: (Candidate) -> Bool = { _ in false }
   ) -> Result {
-    var candidates = r.candidates.filter { $0 != candidate }
+    var candidates = r.candidates.filter { $0.word != candidate.word }
     candidates.insert(candidate, at: 0)
     var out = Result(candidates: candidates, isConfident: isConfident(candidates, overruled: overruled))
     out.originalIsWord = r.originalIsWord
@@ -628,8 +658,18 @@ public enum TypoCorrector {
     return out
   }
 
+  /// `r` với độ chắc chắn tính lại theo cách biệt nới `evidenceConfidenceMargin` đối với các
+  /// ứng viên không có bằng chứng ngữ cảnh và không phải sửa an toàn (xem `CommitPolicy.typoRanking`).
+  static func relaxingEvidenceMargin(_ r: Result) -> Result {
+    var out = Result(
+      candidates: r.candidates, isConfident: isConfident(r.candidates, evidenceMargin: evidenceConfidenceMargin))
+    out.originalIsWord = r.originalIsWord
+    return out
+  }
+
   private static func isConfident(
-    _ ranked: [Candidate], overruled: (Candidate) -> Bool = { _ in false }
+    _ ranked: [Candidate], overruled: (Candidate) -> Bool = { _ in false },
+    evidenceMargin: Double = confidenceMargin
   ) -> Bool {
     guard let top = ranked.first else { return false }
     // Sửa phỏng đoán (chèn phím dấu, phím kề) chỉ chắc khi khớp cụm với ngữ cảnh.
@@ -653,7 +693,9 @@ public enum TypoCorrector {
       return ranked.dropFirst().allSatisfy { other in
         overruled(other)
           || isDominatedBase(other, by: top)
-          || base(top, against: other) - base(other, against: top) >= confidenceMargin
+          || base(top, against: other) - base(other, against: top)
+            >= (top.hasContextEvidence && !other.hasContextEvidence && !other.edit.isSafeWithoutContext
+                ? evidenceMargin : confidenceMargin)
       }
     }
     if top.edit.isSafeWithoutContext || top.hasContextEvidence { return true }

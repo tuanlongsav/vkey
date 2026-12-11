@@ -273,7 +273,19 @@ public enum CommitPolicy {
     var basic = TypoCorrector.rank(
       typedVariants: basicVariants, leftContext: leftContext, lookup: table)
     basic.originalIsWord = table.frequency(original.nfcLowercased) > TypoCorrector.floorFrequency
-    guard !basic.originalIsWord, !leftContext.isEmpty else { return basic }
+    guard !basic.originalIsWord else { return basic }
+    if leftContext.isEmpty {
+      // Không có ngữ cảnh trái (đầu câu, sau dấu câu): chỉ xét lại một lỗi kép sửa một nửa
+      // (`ongg` → "ong", "ông" phổ biến hơn hẳn), theo tần suất: bỏ dở để từ sau sửa ngược.
+      guard includeDeepTier, basic.isConfident, let s = basic.best,
+            s.edit.isRepeatedKey || s.edit == .dropDoubledMark,
+            let full = fullRanking(
+              rawInput: rawInput, method: method, env: replayEnv, leftContext: [], lookup: table,
+              original: original, previous: basicVariants, typer: typer),
+            let r = resolvingHalfFix(s, in: full)
+      else { return basic }
+      return r
+    }
     // Sửa tất định đã chắc VÀ khớp cụm (`học` + `sinhh`): không gì thay được.
     if basic.isConfident, let best = basic.best, best.context >= .bigram, best.edit.isDeterministic {
       return basic
@@ -303,7 +315,18 @@ public enum CommitPolicy {
         rawInput: rawInput, method: method, env: replayEnv, leftContext: leftContext,
         lookup: table, original: original, previous: extendedVariants, typer: typer)
       : nil
-    let full = deep ?? extended
+    var full = deep ?? extended
+    // Sửa phỏng đoán có bằng chứng ngữ cảnh (cụm từ điển, kết hợp quen) mà các đối thủ là sửa
+    // phỏng đoán không có bằng chứng (`tiếp tục` + `teho` → "theo", `rồi ông` + `bwts` → "bắt"):
+    // cách biệt nới còn `evidenceConfidenceMargin`. Không nới khi chữ gõ ra đã là âm tiết có
+    // thật (chữ gõ đúng mà hiếm: `đọc` + `vanh` không thành "canh") hay phím thô dạng viết tắt.
+    if !full.isConfident, let top = full.best, top.hasContextEvidence,
+       top.edit.isGuessEdit
+         || top.edit == .repeatPlus && rawInput.count >= TypoCorrector.relaxedRepeatPlusMinKeys,
+       !replayEnv.isRealSyllable(original.nfcDictionaryToken),
+       !KeySpaceCorrector.looksLikeAbbreviation(rawInput, method: method) {
+      full = TypoCorrector.relaxingEvidenceMargin(full)
+    }
     if full.isConfident, let top = full.best, top.hasContextEvidence { return full }
     // Có cụm (từ điển, hay kết hợp quen trên Wikipedia — `Candidate.hasContextEvidence`)
     // cạnh tranh mà gộp không chắc: không đoán theo một sửa phỏng đoán, cũng không
@@ -340,6 +363,7 @@ public enum CommitPolicy {
               && t.pairScore - other.pairScore >= TypoCorrector.cheapFixOverruleGapBits
         }
       }
+      if let r = resolvingHalfFix(s, in: full) { return r }
       // Lỗi kép (lặp phím + quên dấu, `noii`): bỏ phím lặp ra một chữ hiếm không bằng chứng ngữ
       // cảnh ("noi"), mà bản thêm dấu phổ biến hơn hẳn ("nói") dù cũng chưa đủ bằng chứng: bỏ dở,
       // đừng sửa một nửa. Chữ thô còn lại vẫn được sửa ngược theo từ sau.
@@ -358,6 +382,30 @@ public enum CommitPolicy {
       }
     }
     return staged
+  }
+
+  /// Lỗi kép (lặp phím + quên dấu) mà sửa `s` chỉ là một nửa: `s` bỏ phím lặp / nửa cặp dấu mũ,
+  /// không có bằng chứng ngữ cảnh; `t` là bản thêm dấu của đúng chữ đó trong `full` hợp ngữ
+  /// cảnh nhất (`TypoCorrector.contextualBits`: tần suất + độ gắn với từ trước). `t` hơn hẳn và
+  /// gắn với từ trước (`halfFixPromoteBits`, `halfFixPromoteMinPairBits`): sửa thành `t`
+  /// (`kẻ` + `qquaay` → "quấy", không phải "quây"); `t` hơn ít nhất `halfFixAbstainBits`: bỏ
+  /// dở (`gặp` + `bba`: "ba" hay "bà"), từ sau còn sửa ngược được; còn lại `nil` (giữ `s`).
+  static func resolvingHalfFix(_ s: TypoCorrector.Candidate, in full: TypoCorrector.Result) -> TypoCorrector.Result? {
+    guard s.edit.isRepeatedKey || s.edit == .dropDoubledMark, !s.hasContextEvidence, !s.opensPhrase,
+          let t = full.candidates.filter({ TypoCorrector.addsOnlyMarks($0.word, to: s.word) })
+            .max(by: { TypoCorrector.contextualBits($0) < TypoCorrector.contextualBits($1) })
+    else { return nil }
+    let tBits = TypoCorrector.contextualBits(t)
+    let gap = tBits - TypoCorrector.contextualBits(s)
+    if gap >= TypoCorrector.halfFixPromoteBits, t.pairScore >= TypoCorrector.halfFixPromoteMinPairBits {
+      var marked = t
+      marked.markedByContext = true
+      return TypoCorrector.promoting(marked, in: full) { other in
+        tBits - TypoCorrector.contextualBits(other) >= TypoCorrector.halfFixPromoteBits
+      }
+    }
+    if gap >= TypoCorrector.halfFixAbstainBits { return TypoCorrector.abstaining(full) }
+    return nil
   }
 
   /// Xếp hạng gộp [biến thể đã gõ của hai tầng trước + biến thể tầng sâu] (`nil` khi tầng sâu

@@ -272,6 +272,37 @@ final class ExtendedTypoEditTests: SpellResetTestCase {
     XCTAssertEqual(action("anhh", after: ["cuar"]), .replace("anh"))
   }
 
+  /// Lỗi kép sửa một nửa so theo độ hợp ngữ cảnh (tần suất + cặp với từ trước): bản thêm dấu
+  /// hợp hơn rõ thì bỏ dở, hợp hơn hẳn và gắn với từ trước thì sửa luôn thành bản thêm dấu.
+  func testHalfFixWeighsTheMarkedWordInContext() {
+    // "bà" / "lại" hợp ngữ cảnh hơn "ba" / "lai" ≥ 2 bit nhưng chưa đủ chắc: bỏ dở.
+    XCTAssertFalse(isReplace(action("bba", after: ["sau", "hungf", "gawpj"])), "gặp ba / gặp bà")
+    XCTAssertFalse(isReplace(action("llai", after: ["sau", "anh", "goij"])), "gọi lai / gọi lại")
+    // Hơn hẳn (≥ 4 bit) và gắn với từ trước: sửa thành bản thêm dấu.
+    XCTAssertEqual(action("qquaay", after: ["cos", "bieets", "ker"]), .replace("quấy"), "kẻ quấy")
+    XCTAssertEqual(action("cuss", after: ["oong", "baf", "thif"]), .replace("cứ"), "thì cứ")
+    // Lặp phím thuần ra chữ hợp ngữ cảnh vẫn sửa.
+    XCTAssertEqual(action("khoongg", after: ["cungx"]), .replace("không"))
+    XCTAssertEqual(action("ttooi", after: ["cuar"]), .replace("tôi"))
+  }
+
+  /// Đầu câu (không ngữ cảnh trái): bỏ phím lặp ra chữ hiếm trong khi bản thêm dấu phổ biến hơn
+  /// hẳn thì bỏ dở, chờ từ sau sửa ngược; bỏ phím lặp ra chữ phổ biến vẫn sửa.
+  func testHalfFixWithoutLeftContextIsAbandoned() {
+    XCTAssertFalse(isReplace(action("ongg")), "ong / ông")
+    XCTAssertEqual(action("anhh"), .replace("anh"))
+    XCTAssertEqual(action("khoongg"), .replace("không"))
+  }
+
+  /// Sửa phỏng đoán có bằng chứng ngữ cảnh mà các đối thủ đều là sửa phỏng đoán không bằng
+  /// chứng: cách biệt nới còn `evidenceConfidenceMargin`. Chữ gõ đúng mà hiếm thì không đụng.
+  func testEvidencedGuessNeedsASmallerMargin() {
+    XCTAssertEqual(action("teho", after: ["tieeps", "tucj"]), .replace("theo"))
+    XCTAssertEqual(action("bwts", after: ["rooif", "oong"]), .replace("bắt"))
+    XCTAssertFalse(isReplace(action("vanh", after: ["ddocj"])), "đọc vanh vách")
+    XCTAssertFalse(isReplace(action("cco", after: ["banj"])), "3 phím: có / cô / cho, không đoán")
+  }
+
   /// Bỏ nửa cặp dấu mũ ra chữ hiếm ("thá") trong khi chèn chữ bị sót ra chữ phổ biến hơn hẳn
   /// ("thấy"): bỏ dở.
   func testDoubledMarkHalfFixIsAbandonedWhenAMissingLetterIsLikelier() {

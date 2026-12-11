@@ -69,6 +69,15 @@ public enum KeySpaceCorrector {
     /// Được tự áp không cần khớp cụm: sửa tất định và bỏ phím đúp dấu mũ.
     public var isSafeWithoutContext: Bool { isDeterministic || self == .dropDoubledMark }
 
+    /// Sửa phỏng đoán MỘT bước (bỏ / đảo / chèn phím, phím dấu, phím kề), không phải lỗi kép
+    /// hay sửa an toàn.
+    public var isGuessEdit: Bool {
+      switch self {
+      case .dropKey, .swapAdjacent, .insertMark, .adjacentKey, .insertKey: return true
+      default: return false
+      }
+    }
+
     /// Sửa phỏng đoán của tầng mở rộng / tầng sâu — chỉ được tự áp khi ứng viên khớp cụm với
     /// các từ vừa gõ trước (`TypoCorrector.ContextMatch` ≥ `.bigram`).
     public var requiresContext: Bool {

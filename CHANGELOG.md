@@ -19,6 +19,12 @@
 - "Kết hợp quen" trên Wikipedia nới từ "chiếm ≥ 1% số lần xuất hiện của từ trước và ≥ 300 lần" xuống "≥ 0,3% và ≥ 100 lần". Thêm nhiều cặp hư từ làm bằng chứng ngữ cảnh (`hùng thì` + `vaax` → "vẫn", trước: "vã").
 - Gõ nửa đầu một từ láy không còn bị sửa: `dốc` + `thoai` giữ "thoai" (để gõ tiếp "thoai thoải"), trước đây thành "dốc thoải".
 
+### 🎯 Bớt sửa sai lỗi kép, sửa được thêm chữ gõ nhầm có ngữ cảnh rõ
+
+- Lỗi kép (gõ lặp phím và quên dấu) nay được cân theo ngữ cảnh. vkey so chữ bỏ phím lặp với bản có dấu của đúng chữ đó, theo tần suất cộng độ gắn với từ trước trên Wikipedia. Bản có dấu khả năng gấp 4 lần trở lên thì vkey để nguyên chữ thay vì đoán: `gặp` + `bba` không còn thành "ba" (có thể là "bà"), `gọi` + `llai` không còn thành "lai". Gấp 16 lần trở lên và hay đi sau từ trước thì sửa luôn thành bản có dấu: `kẻ` + `qquaay` → "quấy" (trước: "quây"), `thì` + `cuss` → "cứ" (trước: "cú"). Từ gõ sau vẫn sửa ngược được chữ để nguyên.
+- Đầu câu (chưa có từ trước) cũng vậy, chỉ theo tần suất: `ongg` giữ nguyên chờ từ sau ("ông quê"), thay vì thành "ong". `anhh` vẫn thành "anh", `khoongg` vẫn thành "không".
+- Gõ thiếu chữ, đảo phím, phím kề được sửa khi ứng viên đầu có bằng chứng ngữ cảnh (cụm từ điển, kết hợp quen trên Wikipedia) mà các ứng viên khác chỉ là đoán không bằng chứng: chỉ cần cách biệt bằng nửa mức thường. Ví dụ `tiếp tục` + `teho` → "theo", `rồi ông` + `bwts` → "bắt", `ai vừa muốn` + `gii` → "gì". Không áp khi chữ gõ ra đã là âm tiết có thật (`đọc` + `vanh` giữ "vanh vách"), khi phím thô dạng viết tắt, và với lỗi kép chỉ khi phím thô từ 4 phím (`cco` không đoán "có" / "cô" / "cho").
+
 ### 🪶 Nhẹ bộ nhớ hơn, mở app nhanh hơn
 
 - Từ điển cụm tự sửa (77.534 cụm cùng tiền tố của chúng) nay được dựng sẵn thành tệp `autocorrect-phrases.bin`; mở app chỉ ánh xạ tệp vào bộ nhớ, không còn dựng hơn 100 nghìn chuỗi lẻ. Phần này giảm từ khoảng 6,1 MB heap xuống gần 0, cả từ điển tự sửa từ 8,5 xuống khoảng 2,2 MB. Kết quả tra giữ nguyên: test đối chiếu từng cụm, từng tiền tố với cách lưu cũ, và bộ đo tự sửa cho kết quả trùng từng byte với bản trước.
@@ -27,6 +33,28 @@
 
 ### 🔬 Đo lường
 
+- **Đợt lỗi kép (GĐ7), câu thật** (`TypoRealTextMeasurementTests`, 18.234 ca hợp lệ, nền là bản đã gồm các mục đo bên dưới): **đúng 58,6% → 59,8%, bỏ sót 36,0% → 36,6%, sai 5,4% → 3,6%** (988 → 665 ca). So từng ca: 567 ca tốt lên, 45 ca kém đi. Câu gõ đúng bị đổi giữ 10 / 40.572 âm tiết.
+
+  | Loại lỗi (câu thật) | đúng trước → sau | sai trước → sau |
+  |---|---|---|
+  | Gõ thiếu chữ | 33,1% → 36,1% | 4,0% → 4,0% |
+  | Quên phím dấu | 51,1% → 52,5% | 0,4% → 0,4% |
+  | Đảo hai phím | 39,3% → 41,6% | 1,7% → 1,5% |
+  | Phím kề | 41,8% → 44,2% | 3,6% → 3,6% |
+  | Thừa phím | 53,0% → 53,3% | 0,6% → 0,6% |
+  | Lặp phím | 97,3% → 96,3% | 0,2% → 0,3% |
+  | Lỗi kép (xuôi) | 34,9% → 38,3% | 21,3% → 11,7% |
+  | Lỗi kép (ngược) | 45,9% → 47,2% | 20,5% → 11,5% |
+  | Tổng xuôi / ngược | 53,0% → 54,5% / 64,1% → 65,0% | 5,5% → 3,6% / 5,4% → 3,7% |
+
+- Bộ tổng hợp (GĐ7): đúng 92,2% → 92,2% (9.874 → 9.875 ca), bỏ sót 6,4% → 6,6%, sai 1,4% → 1,2%. Lỗi kép xuôi sai 5,7% → 5,4%, ngược 11,7% → 5,5%. `dup-lạc-cụm`: sai giữ 12 / 902, đúng 862 → 833 (29 ca lặp phím thuần thành để nguyên, vì bản có dấu khả năng hơn hẳn). Cụm gõ đúng 0 / 1.000, tiếng Anh 262 / 10.948, viết tắt 13 / 141, bộ 179 ca (đúng 118, sai 0, sửa nhầm 0) giữ nguyên.
+- Các nấc GĐ7 đã đo trên câu thật (đúng / sai):
+  - Ngưỡng bỏ dở lỗi kép, đo khi chưa nới cách biệt: 0 / 0,5 / 1 / **2 bit** cho 58,50 / 58,59 / 58,63 / **58,68%** và 3,08 / 3,26 / 3,48 / **3,86%**. Nấc 1 bit làm `dup-lạc-cụm` (bộ tổng hợp) mất 57 ca đúng, nấc 2 bit mất 29. Lỗi kép vốn hiếm hơn lặp phím thuần nên chọn 2 bit.
+  - Ngưỡng sửa thành bản có dấu (đo ở nấc bỏ dở 1 bit): 3 / **4** / 5 / 6 bit cho đúng 58,76 / **58,63** / 58,52 / 58,45%, sai 3,50 / 3,48 / 3,45 / 3,45%. Độ gắn với từ trước tối thiểu 0 / **1** / 2 bit: đúng 58,84 / **58,63** / 58,51%, sai 3,48 / 3,48 / 3,45%. Nấc 0 bit sửa theo tần suất dù chữ không hay đi sau từ trước, nên không dùng.
+  - Cách biệt nới cho sửa phỏng đoán có bằng chứng: 1,0 (không nới) / 0,75 / **0,5** / 0,25 / 0 cho đúng 58,7 / 59,4 / **59,8** / 60,2 / 60,4%, sai 3,86 / 3,90 / **3,92** / 3,94 / 3,98%. Nới cho mọi loại sửa (cả lặp phím, chữ có thật) thì `dup-lạc-cụm` sai 12 → 28, viết tắt 13 → 14 và câu gõ đúng bị đổi thêm (`đọc vanh` → "canh"): không dùng. Cho lỗi kép phím thô 3 phím: `dup-lạc-cụm` sai 12 → 13 (`tính` + `laa` → "là"): không dùng.
+  - Luật đầu câu: sai −50 ca, đúng −1 ca.
+- Xếp hạng tự sửa không chậm thêm (GĐ7): 8 vòng xen kẽ với bản trước, trung vị các mục `typoRanking` lệch −1,0% … +3,2% (basic 0,300 → 0,310 ms, ba tầng 2,543 → 2,518 ms).
+- Lỗi engine thấy khi rà câu gõ đúng bị đổi, chưa sửa: Telex `ootoo` ("ôtô") ra "ôt". Hai phím `o` sau bị dùng làm phím bật / tắt dấu mũ qua phụ âm cuối (`ô → ôt → ot → ôt`), rồi engine dừng xử lý mà không trả về phím thô như `eekip`.
 - Tự sửa trên câu thật (`TypoRealTextMeasurementTests`, 18.234 ca hợp lệ): **đúng 54,4% → 58,6%, bỏ sót 36,6% → 36,0%, sai 9,0% → 5,4%**. So từng ca: 1.345 ca tốt lên, 27 ca kém đi. Câu gõ đúng bị đổi 11 → 10 / 40.572 âm tiết (bỏ được `thoai`; 10 ca còn lại do Telex đổi chữ khi gõ: `boong`, `êkip`, `nilông`…).
 
   | Loại lỗi (câu thật) | đúng trước → sau | sai trước → sau |
