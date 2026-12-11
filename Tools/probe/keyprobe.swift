@@ -136,7 +136,17 @@ func axFocusedElement() -> AXUIElement? {
   let sw = AXUIElementCreateSystemWide()
   AXUIElementSetMessagingTimeout(sw, 1.0)
   var ref: CFTypeRef?
-  guard AXUIElementCopyAttributeValue(sw, kAXFocusedUIElementAttribute as CFString, &ref) == .success,
+  if AXUIElementCopyAttributeValue(sw, kAXFocusedUIElementAttribute as CFString, &ref) == .success,
+    let r = ref, CFGetTypeID(r) == AXUIElementGetTypeID()
+  {
+    return (r as! AXUIElement)
+  }
+  // Zalo (Electron) không trả phần tử focus cho system-wide, chỉ cho phần tử app.
+  guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return nil }
+  let app = AXUIElementCreateApplication(pid)
+  AXUIElementSetMessagingTimeout(app, 1.0)
+  ref = nil
+  guard AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &ref) == .success,
     let r = ref, CFGetTypeID(r) == AXUIElementGetTypeID()
   else { return nil }
   return (r as! AXUIElement)
@@ -161,9 +171,30 @@ func describe(_ s: String) -> String {
     """
 }
 
+/// Chữ gợi ý mà ô trống trả làm AXValue (đặt từ `--guard`): đọc ra thì coi là rỗng.
+var emptyFieldText: String?
+
+/// AX của Zalo có lúc trả phần tử focus rỗng vài trăm ms sau một lần thay chữ: đọc lại
+/// tới ~1 s trước khi coi là không đọc được.
 func readFocusedValue() -> String? {
+  for attempt in 0..<5 {
+    if let v = readFocusedValueOnce() { return v }
+    if attempt < 4 { usleep(250_000) }
+  }
+  return nil
+}
+
+func readFocusedValueOnce() -> String? {
   guard let el = axFocusedElement() else { return nil }
-  return axString(el, kAXValueAttribute as String)
+  let v = axString(el, kAXValueAttribute as String)
+  if let v, let e = emptyFieldText, v.trimmingCharacters(in: .whitespacesAndNewlines) == e { return "" }
+  // Ô trống của Zalo trả chữ gợi ý làm AXValue — coi là rỗng.
+  if let v, let ph = axString(el, kAXPlaceholderValueAttribute as String), !ph.isEmpty,
+    v.trimmingCharacters(in: .whitespacesAndNewlines) == ph.trimmingCharacters(in: .whitespacesAndNewlines)
+  {
+    return ""
+  }
+  return v
 }
 
 func countdown(_ seconds: Int) {
@@ -359,7 +390,26 @@ func assertFrontmostPID(_ pid: pid_t) {
 }
 
 /// Dạng so sánh: NFC + chữ thường (tự viết hoa đầu câu của vkey không tính là lệch).
-func canon(_ s: String) -> String { s.precomposedStringWithCanonicalMapping.lowercased() }
+/// NFC, chữ thường, dấu cách không ngắt (contenteditable của Zalo đổi dấu cách cuối
+/// thành U+00A0) về dấu cách, bỏ xuống dòng cuối mà ô soạn tin tự thêm.
+func canon(_ s: String) -> String {
+  var t = s.precomposedStringWithCanonicalMapping.lowercased().replacingOccurrences(of: "\u{00A0}", with: " ")
+  while t.hasSuffix("\n") { t.removeLast() }
+  return t
+}
+
+/// Xoá phần vừa gõ cho tới khi ô về lại `base`. Đếm Backspace theo grapheme rồi đọc lại:
+/// app lưu NFD và xoá theo scalar (Zalo) cần thêm vòng. Không đọc được thì xoá một lần.
+func clearBack(to base: String, typed got: String, source: CGEventSource, delayMs: UInt32) {
+  backspace(got.count, source: source, delayMs: delayMs)
+  for _ in 0..<4 {
+    usleep(250_000)
+    guard let now = readFocusedValue() else { return }
+    let extra = canon(now).count - canon(base).count
+    if extra <= 0 { return }
+    backspace(extra, source: source, delayMs: delayMs)
+  }
+}
 
 /// Đo T2: gõ một chuỗi rồi kiểm xem app nhận có ĐÚNG THỨ TỰ không.
 /// Đây là ca "push" → "pussh" trong docstring effectiveTypingStrategy.
@@ -370,7 +420,7 @@ func canon(_ s: String) -> String { s.precomposedStringWithCanonicalMapping.lowe
 /// đích còn đang trước, và gõ Return sau mỗi lượt để vkey bỏ ngữ cảnh từ trước
 /// (`newWord()`), nên lượt sau không sửa ngược vào chữ của lượt trước.
 func cmdOrder(text: String, expect: String?, reps: Int, delayMs: UInt32, wait: Int,
-              pid: pid_t?, cdp: CDPField?) {
+              pid: pid_t?, cdp: CDPField?, guardText: String? = nil) {
   if let pid {
     // `NSRunningApplication.activate()` bị macOS 14+ từ chối khi app gọi không đang
     // trước (kích hoạt hợp tác); System Events thì được.
@@ -386,6 +436,7 @@ func cmdOrder(text: String, expect: String?, reps: Int, delayMs: UInt32, wait: I
   } else {
     assertSafeTarget()
   }
+  emptyFieldText = guardText == "@empty" ? nil : guardText
   print("=== ĐO T2: thứ tự phím ===")
   print("app đích  : \(frontmostBundleId() ?? "?")\(pid.map { " (pid \($0))" } ?? "")")
   print("gõ        : \"\(text)\" × \(reps), nhịp \(delayMs)ms/phím")
@@ -396,8 +447,38 @@ func cmdOrder(text: String, expect: String?, reps: Int, delayMs: UInt32, wait: I
   var mismatches = 0
   var samples: [String: Int] = [:]
   var first: String?
-  for i in 1...reps {
+  var done = 0
+  var stopped: String?
+  repLoop: for i in 1...reps {
+    if let pid, NSWorkspace.shared.frontmostApplication?.processIdentifier != pid, guardText != nil {
+      stopped = "lượt \(i): app khác lên trước"
+      break repLoop
+    }
     if let pid { assertFrontmostPID(pid) }
+    if let guardText {
+      // Chat app: chỉ gõ khi ô soạn tin là ô TRỐNG của đúng cuộc chat (Zalo trả chữ gợi
+      // ý "… tới My Documents" làm giá trị ô trống). Lệch → dừng, không gõ phím nào.
+      // Giữa chừng Zalo có lúc trả "" thay chữ gợi ý cho ô trống: chấp nhận "" chỉ khi phần
+      // tử focus vẫn là ô soạn (AXTextArea) và không phải lượt đầu (lượt đầu phải khớp S).
+      // S = "@empty": ô trống trả "" (Telegram) — người gọi tự kiểm đúng cuộc chat trước.
+      func guardOK(_ raw: String, _ role: String, _ i: Int) -> Bool {
+        if guardText == "@empty" { return raw.isEmpty && role == "AXTextArea" }
+        return raw == guardText || (i > 1 && raw.isEmpty && role == "AXTextArea")
+      }
+      var raw = "", role = ""
+      for _ in 0..<5 {
+        let el = axFocusedElement()
+        raw = (el.flatMap { axString($0, kAXValueAttribute as String) } ?? "")
+          .trimmingCharacters(in: .whitespacesAndNewlines)
+        role = el.flatMap { axString($0, kAXRoleAttribute as String) } ?? ""
+        if guardOK(raw, role, i) { break }
+        usleep(250_000)
+      }
+      guard guardOK(raw, role, i) else {
+        stopped = "lượt \(i): ô focus [\(role)] là \"\(raw)\", không phải ô trống \"\(guardText)\""
+        break repLoop
+      }
+    }
     let base: String
     if let cdp {
       guard cdp.clearAndFocus() else { fail("CDP: không xoá/focus được ô \(cdp.fieldId).") }
@@ -426,14 +507,22 @@ func cmdOrder(text: String, expect: String?, reps: Int, delayMs: UInt32, wait: I
       if let pid { assertFrontmostPID(pid) }
       tap(kReturn, source: src, delayMs: 50)
     } else {
-      backspace(got.count, source: src, delayMs: delayMs)
+      if let pid { assertFrontmostPID(pid) }
+      clearBack(to: base, typed: got, source: src, delayMs: delayMs)
     }
     usleep(200_000)
+    done = i
     if i % 10 == 0 { print("  … \(i)/\(reps), lệch: \(mismatches)") }
   }
   print("")
   print("=== KẾT QUẢ ===")
-  print("lệch \(mismatches)/\(reps) = \(String(format: "%.1f", Double(mismatches) * 100 / Double(reps)))%")
+  if let stopped {
+    // Dừng sớm (--guard): in số lượt ĐÃ đo để người gọi cộng dồn rồi chạy tiếp.
+    print("--guard dừng ở \(stopped)")
+    print("lệch \(mismatches)/\(done) = \(String(format: "%.1f", done > 0 ? Double(mismatches) * 100 / Double(done) : 0))%")
+  } else {
+    print("lệch \(mismatches)/\(reps) = \(String(format: "%.1f", Double(mismatches) * 100 / Double(reps)))%")
+  }
   if let first { print("lượt đầu nhận: \"\(first)\"") }
   for (s, n) in samples.sorted(by: { $0.value > $1.value }).prefix(8) {
     print("  lệch ×\(n): \"\(s)\"")
@@ -441,6 +530,31 @@ func cmdOrder(text: String, expect: String?, reps: Int, delayMs: UInt32, wait: I
   print("")
   print("Ngưỡng quyết định: dưới 0,5% thì KHÔNG đáng làm nhánh T2 — ghi số này lại")
   print("rồi bỏ qua, đừng sửa. Trên ngưỡng thì mới tính tới hàng đợi/barrier.")
+}
+
+/// App Electron / Chromium (Zalo, Claude, Slack…) chỉ dựng cây AX khi có công nghệ hỗ
+/// trợ hỏi tới. Đặt `AXManualAccessibility` (Electron) cho phần tử app thì `AXValue`
+/// của ô soạn tin đọc được — `order` không cần `--cdp` nữa. Không đổi gì trong app.
+func cmdAXOn(pid: pid_t) {
+  let app = AXUIElementCreateApplication(pid)
+  AXUIElementSetMessagingTimeout(app, 1.0)
+  let r = AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+  print("AXManualAccessibility(pid \(pid)) → \(r == .success ? "đặt được" : "lỗi \(r.rawValue)")")
+  usleep(500_000)
+}
+
+/// Bấm chuột trái tại (x, y) — toạ độ điểm toàn màn hình, gốc trên-trái. Dùng để chọn
+/// cuộc chat "với chính mình" trước khi đo, vì gõ vào chat với người thật sẽ hiện
+/// "đang soạn tin" cho họ. Có `--pid`: chỉ bấm khi pid đó đang trước.
+func cmdClick(x: Double, y: Double, pid: pid_t?) {
+  if let pid { assertFrontmostPID(pid) }
+  let src = makeSource()
+  let p = CGPoint(x: x, y: y)
+  for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+    CGEvent(mouseEventSource: src, mouseType: type, mouseCursorPosition: p, mouseButton: .left)?
+      .post(tap: .cghidEventTap)
+    usleep(60_000)
+  }
 }
 
 func usage() {
@@ -459,8 +573,16 @@ func usage() {
                              --expect: chữ phải ra (ca tự sửa ở Space / sửa ngược).
                              --pid + --cdp: Chrome hồ sơ tạm mở probe.html; đọc và xoá ô
                              bằng JS, chỉ gõ khi pid đó đang trước, Return sau mỗi lượt.
+                             --guard S: trước mỗi lượt, AXValue của ô phải đúng bằng S
+                             (chữ gợi ý của ô trống, vd. "Nhập @, tin nhắn tới My Documents"),
+                             không thì dừng. Dùng cho app chat: chỉ gõ vào chat với chính mình.
       type  --text S [--delay N] [--wait N]
                              Chỉ gõ, không đo (để thử tay)
+      axon  --pid P          Bật cây AX của app Electron (AXManualAccessibility) để
+                             `focus` / `order` đọc được ô soạn tin
+      click --x X --y Y [--pid P]
+                             Bấm chuột trái tại điểm (x, y); có --pid thì chỉ bấm khi
+                             app đó đang trước
 
     THAM SỐ
       --delay N   ms giữa hai phím (mặc định 50; 30 = gõ nhanh, 80 = thong thả)
@@ -511,6 +633,12 @@ let wait = intArg("--wait", 5)
 
 switch cmd {
 case "focus": cmdFocus()
+case "axon": cmdAXOn(pid: pid_t(intArg("--pid", 0)))
+case "click":
+  let pidArg = intArg("--pid", 0)
+  cmdClick(
+    x: Double(strArg("--x", "")) ?? -1, y: Double(strArg("--y", "")) ?? -1,
+    pid: pidArg > 0 ? pid_t(pidArg) : nil)
 case "t4": cmdMeasureT4(delayMs: delay, wait: wait)
 case "count": cmdCountBackspaces(delayMs: delay, wait: wait, maxBS: intArg("--max", 6))
 case "order":
@@ -521,7 +649,8 @@ case "order":
   cmdOrder(
     text: strArg("--text", "push"), expect: expectArg.isEmpty ? nil : expectArg,
     reps: intArg("--reps", 50), delayMs: delay, wait: wait,
-    pid: pidArg > 0 ? pid_t(pidArg) : nil, cdp: cdp)
+    pid: pidArg > 0 ? pid_t(pidArg) : nil, cdp: cdp,
+    guardText: strArg("--guard", "").isEmpty ? nil : strArg("--guard", ""))
 case "type":
   // `--bs N` gửi N phím Backspace SAU phần text. Phải nằm trong CÙNG một binary
   // với phần gõ: macOS cấp quyền Accessibility theo từng executable, nên một

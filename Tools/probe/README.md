@@ -170,6 +170,22 @@ hoá được ngay hôm nay**, không cần thêm cửa debug nào vào app.
    bắn backspace phải nằm trong **cùng một** binary — đó là lý do `--bs N` là cờ
    của `type` chứ không phải công cụ riêng.
 
+### Đo trên app chat thật (GĐ5)
+
+```bash
+/tmp/keyprobe axon --pid <pid Zalo>          # bật cây AX của Electron (AXManualAccessibility)
+/tmp/keyprobe click --x X --y Y --pid <pid>  # chọn cuộc chat với chính mình
+/tmp/keyprobe order --text 'lmaf vieecj ddi' --expect 'làm việc đi' --reps 100 --delay 30 \
+  --wait 0 --pid <pid> --guard 'Nhập @, tin nhắn tới My Documents'   # Telegram: --guard @empty
+```
+
+`--guard` kiểm trước MỖI lượt rằng ô đang focus là ô soạn trống (Zalo trả chữ gợi ý của ô
+trống làm `AXValue`, nên chữ gợi ý ấy định danh luôn cuộc chat). Lệch thì dừng, in số lượt
+đã đo, không gõ phím nào nữa. Đọc lại khi không có `--cdp` thử tới ~1 s, đi qua phần tử app
+khi system-wide không trả phần tử focus (Zalo), so sau khi đổi U+00A0 về dấu cách và bỏ
+xuống dòng cuối, và xoá phần vừa gõ cho tới khi ô về lại như cũ (Zalo xoá theo scalar).
+Không bao giờ gửi Return khi không có `--cdp`: gõ vào chat thật không gửi tin nào.
+
 ### An toàn
 
 `keyprobe` **từ chối chạy** khi app đang focus là terminal (Terminal, iTerm2,
@@ -467,16 +483,80 @@ loại thay đổi mục (e) của `Focused.fieldKind` cảnh báo; chỉ làm k
 sinh dấu sau một lần đổi focus mà không có click / Tab / ⌘ vẫn đọc đúng ô. Chuyển tap sang
 luồng riêng (như PHTV) không giúp: callback vẫn chờ AX như nhau.
 
+## Kết quả đã đo — GĐ5: app chat thật và secure input (2026-12-11)
+
+Đo bằng robot `keyprobe` trên vkey 6.6 cài sẵn. Bản dev `dev.longht.vkey.dev` không dùng
+được: quyền Trợ năng của nó chuyển sang "từ chối" lúc 09:25 cùng ngày, trùng lúc phiên khác
+build test với cùng bundle id. Tầng gửi phím của 6.6 trùng với `main` (GĐ3 không đụng nó).
+
+### keyDown khi một app NỀN giữ secure input
+
+Chrome hồ sơ tạm (`--user-data-dir=/tmp/vkey-probe-profile`): chèn `<input type=password>`
+bằng CDP, focus nó, đưa Chrome lên trước rồi chuyển sang TextEdit. IORegistry báo
+`kCGSSessionSecureInputPID` = pid Chrome suốt lúc TextEdit ở trước. Robot gõ `vieetj nam `
+vào TextEdit:
+
+| Tình huống | Chữ TextEdit nhận |
+|---|---|
+| Không ai giữ secure input | "Việt Nam " 3/3 |
+| Chrome nền giữ ô mật khẩu | "Vieetj nam " 3/3 — vkey không thấy phím nào |
+
+⇒ **Khi một app nền giữ secure input, event tap không nhận keyDown, vkey không gõ được ở
+BẤT KỲ app nào.** Nhánh "app nền giữ thì gõ tiếp" của `resolveSecureInput` không có tác
+dụng; dòng cảnh báo trong menu là thứ duy nhất người dùng có. Thêm một điều: xoá ô mật khẩu
+bằng JS (`blur()` + `remove()`) KHÔNG làm Chrome nhả — chỉ tắt tiến trình Chrome mới nhả.
+
+### T2 trên app "Từng phím" thật (Zalo, Telegram)
+
+Chỉ gõ vào chat với chính mình: Zalo "My Documents", Telegram "Saved Messages". Không phím
+Return nào được gửi, nên không có tin nhắn nào đi. `keyprobe order --guard` kiểm trước mỗi
+lượt rằng ô đang focus là ô soạn TRỐNG; đầu mỗi ca kịch bản còn kiểm tên cuộc chat qua AX.
+Đọc lại bằng `AXValue` (Zalo cần `keyprobe axon` để bật cây AX của Electron). Mỗi ca 100
+lượt, nhịp 30 ms, vkey 6.6.
+
+| App · chế độ gửi | `lam viec di` (đối chứng, không dấu) | `lmaf vieecj ddi` | `tieengs vieetj nam` | `mayy bay xa` | `push` |
+|---|---|---|---|---|---|
+| Zalo · Từng phím (mặc định) | 0/100 | 9/160 | 3/230 | 1/130 | 0/100 |
+| Zalo · Nhanh | — | 0/134 | 0/129 | 0/100 | — |
+| Zalo · Có nhịp nghỉ | — | 2/100 | — | — | — |
+| Telegram · Từng phím (mặc định) | 0/100 | 5/100 | 0/100 | 14/100 | 0/91 |
+| Telegram · Nhanh | — | 1/100 | — | 0/100 | — |
+
+Chỉ đếm lỗi ĐẢO CHỖ ("máy bay ax", "làdm việcđi", "tiế ngviệt nam"). Các lượt ra chuỗi rỗng
+hay cụt ("lmaf việc", "mayy") là robot đọc lại lúc app chưa vẽ xong hoặc AX trả hụt; chúng
+có ở cả hai chế độ và không tính (`push` ở Telegram: 9 lượt đọc rỗng, bỏ khỏi mẫu). Mẫu số
+gộp các lượt 30 và 100 lượt cùng điều kiện. Zalo nhịp 50 ms, Từng phím, `lmaf vieecj ddi`: 1/30
+và 2/100.
+
+Điều rút ra:
+
+1. **Ở Zalo và Telegram, "Từng phím" là chế độ TỆ nhất cho T2**, ngược với lý do nó được
+   chọn. Bản sửa T2 (giữ phím đến sau cho tới khi lệnh thay chữ gửi xong) đủ cho Chrome đặt
+   "Từng phím", nhưng chưa đủ ở hai app này: chúng xử lý phím không đồng bộ, và chuỗi
+   backspace + chữ gửi từng phím kéo dài cửa sổ để phím sau chen vào. "Nhanh" gửi gọn một
+   lần nên gần như hết lỗi.
+2. Zalo vào bảng "Từng phím" từ 4.25 theo suy luận "cùng nhóm với Telegram", chưa từng đo.
+   Đổi mặc định của Zalo / Telegram sang "Nhanh" là việc tiếp theo hợp lý, nhưng phải đo
+   thêm các ca chữ mất / thừa đã từng gặp ở app Electron (`veef`, `dowr`, `fix`, `chuws`,
+   xoá bằng ⌫ giữa từ) ở chế độ "Nhanh" trước khi đổi.
+3. Zalo lưu chữ dạng NFD và xoá theo scalar: 9 Backspace cho "việt nam " (11 scalar) còn sót
+   "vi". Đúng với trục NFD vkey đang dùng cho Zalo.
+
+### Chưa đo được bằng robot
+
+- **Plume / Messenger**: Plume chỉ hiện bong bóng các cuộc chat với người thật, Messenger
+  không có ô "chat với chính mình" nhận ra được qua AX. Gõ thử sẽ hiện "đang soạn tin" cho
+  người kia. Cần chủ nhà mở một cuộc chat an toàn rồi để robot chạy.
+- **Claude**: ô soạn của app Claude có thể là ô lệnh của chính phiên đang chạy; không gõ.
+
+### Bẫy khi đo
+
+- Phiên khác chạy `xcodebuild test` thì app chủ test (`dev.longht.vkey.dev`, chưa có quyền
+  Trợ năng) bật cửa sổ giới thiệu và cướp focus: robot dừng ở `--guard`, `runner` nối tiếp.
+- Đổi app bằng System Events làm Zalo / Telegram mất focus ô soạn: phải bấm lại vào ô.
+
 ## Còn phải đo
 
-- **keyDown có tới event tap không khi một app NỀN giữ secure input.** Chưa đo
-  được: probe cần quyền Giám sát đầu vào mà tiến trình chạy probe hôm 2026-11-10
-  không có. Phép đo: cấp quyền cho `/tmp/evlog`, để Chrome giữ một ô mật khẩu ở
-  nền (kiểm bằng `ioreg -l -w 0 | grep SecureInput`), chạy
-  `/tmp/evlog com.apple.TextEdit 10` và gõ vào TextEdit. Có keyDown → nhánh
-  "app nền giữ thì gõ tiếp" của `resolveSecureInput` đang làm đúng việc; không
-  có → vkey không thể gõ ở BẤT KỲ app nào lúc đó, và dòng cảnh báo trong menu
-  là thứ duy nhất người dùng có.
 - **Screen Sharing với bộ gõ ở cả hai đầu.** Từ bản sau 4.34, vkey ở máy ĐIỀU
   KHIỂN tự đứng ngoài trong cửa sổ Screen Sharing
   (`EventHook.remoteDesktopViewerBundles`), nên ca này chỉ còn xảy ra khi người
@@ -490,9 +570,7 @@ luồng riêng (như PHTV) không giúp: callback vẫn chờ AX như nhau.
   đang nhận phím): event đến mang mã phím gì, chuỗi Unicode gì.
   `EventHook.isPrecomposedRemoteText` giả định chuỗi Unicode của event gốc được
   giữ nguyên qua đường truyền — chưa có số nào đỡ cho giả định đó.
-- **T2 trên app `.stepByStep` thật** (Zalo, Slack, Claude, Telegram, terminal) — đã
-  đo trên Chrome đặt "Từng phím" (mục T2 ở trên), chưa đo trên chính các app đó. Ô
-  soạn tin ở đó không đọc lại được bằng CDP; cần đường đọc khác.
+- **T2 trên Slack, Discord, Claude, terminal thật** — Zalo và Telegram đã đo (mục GĐ5).
 - **Backspace bị gộp ở Plume / Messenger** — không tái hiện trên Blink (mục trên).
   Đo trên chính hai app trước khi gỡ miễn trừ `keepsCushionOnSmallDiffs`.
 - **Ô chứa chữ không do vkey phát ra** (dán vào / app tự điền) — ca duy nhất mà
@@ -502,8 +580,9 @@ luồng riêng (như PHTV) không giúp: callback vẫn chờ AX như nhau.
   Phép đo: `/tmp/evlog com.apple.TextEdit 10`, rồi gõ TAY `ok. viet` vào
   TextEdit, xem event HID sau chữ hoa tổng hợp có `SHIFT` không. Có → cờ đang
   giữ đúng việc; không → cờ vá một thứ không tồn tại và nên gỡ.
-- **Zalo và Messenger thật**, không chỉ Blink nói chung. Cả hai là Electron nên
-  dự kiến giống `contenteditable` ở trên, nhưng dự kiến không phải phép đo.
+- **Messenger thật** (Plume hoặc bản Electron) — Zalo đã đo (mục GĐ5).
+- **Zalo / Telegram ở chế độ "Nhanh" với các ca từng mất chữ** (`veef`, `dowr`, `fix`,
+  `chuws`, ⌫ giữa từ) — điều kiện trước khi đổi mặc định của hai app sang "Nhanh".
 - **TextEdit với "Sửa chính tả tự động" của macOS bật** (GĐ3, giống hệt trước/sau): robot
   gõ `toio lmaf vieecj ddi` ra "Tôi làm việc dì" (lượt đầu "Tôi àm việc dì"); Chrome ra
   đúng "làm việc đi". Nghi tự sửa của macOS chen vào lần thay chữ, như ghi chép 2026-12-05;
