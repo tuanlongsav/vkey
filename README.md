@@ -8,7 +8,12 @@ Bộ gõ tiếng Việt native cho macOS — app menu bar nhỏ gọn, Telex & V
 ![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)
 ![Data: CC BY-SA 4.0](https://img.shields.io/badge/Data-CC%20BY--SA%204.0-orange.svg)
 
-**Phiên bản hiện tại: [6.7](CHANGELOG.md)** — app và DMG đã ký Developer ID và được Apple xác thực (notarized) · 798 test đạt, 6 bỏ qua · [Tải bản mới nhất](../../releases/latest)
+**Phiên bản hiện tại: [6.8](CHANGELOG.md)** — app và DMG đã ký Developer ID và được Apple xác thực (notarized) · 802 test đạt, 6 bỏ qua · [Tải bản mới nhất](../../releases/latest)
+
+## Mới ở v6.8
+
+- **Tự sửa được nhiều chữ gõ nhầm hơn** — chữ gõ nhầm chỉ có một cách sửa hợp lý nay được sửa dù không thành cụm với từ trước: `ông quewe` → "quê", `bị đưa đến labgf` → "làng", `cho hùng thấy khac` → "khác". Chữ đầu câu được sửa ngược khi gõ từ sau (`molwis veef` → "mới về"). Trên 2.000 câu báo chí: sửa đúng 59,9% → 68,4%, bỏ sót 36,5% → 28,0%, tỉ lệ sửa sai giữ 3,6%.
+- **Báo khi phím bị chặn** — khi một app khác (ví dụ Chrome chạy nền còn để focus trong ô mật khẩu) giữ chế độ nhập an toàn, macOS không chuyển phím nào cho vkey. Nay vkey hiện thông báo nổi nêu tên app đó và cách gỡ, thay vì chỉ một dòng cảnh báo trong menu.
 
 ## Mới ở v6.7
 
@@ -286,7 +291,7 @@ Click cờ 🇻🇳/🇺🇸 trên menu bar.
 | Hàng cuối panel | ☕ Ủng hộ tác giả · ℹ️ Giới thiệu vkey · 🔄 **Kiểm tra cập nhật** (cập nhật thủ công) · số phiên bản |
 | Thoát | **Thoát vkey** (⌘Q) |
 
-**Icon menu bar:** 🇻🇳 gõ VN · 🇺🇸 gõ EN · 🖥 đang đứng ngoài trong app điều khiển máy từ xa (bộ gõ ở máy kia lo) · 🔒 đang ở ô password · ⚠️ Secure Input đang bật dù không ở ô password, vkey có thể không nhận được phím (mở menu để xem app nào giữ) · ⚙️ chưa cấp quyền
+**Icon menu bar:** 🇻🇳 gõ VN · 🇺🇸 gõ EN · 🖥 đang đứng ngoài trong app điều khiển máy từ xa (bộ gõ ở máy kia lo) · 🔒 đang ở ô password · ⚠️ Secure Input đang bật dù không ở ô password, vkey có thể không nhận được phím (vkey hiện thông báo nổi nêu tên app đang giữ; menu cũng ghi) · ⚙️ chưa cấp quyền
 
 ### Cài đặt — 6 tab
 
