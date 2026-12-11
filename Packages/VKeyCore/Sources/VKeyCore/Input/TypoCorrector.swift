@@ -227,16 +227,21 @@ public enum TypoCorrector {
     /// Bản thêm dấu của một sửa lỗi kép một nửa, được nâng lên vì hợp ngữ cảnh hơn hẳn
     /// (`CommitPolicy.typoRanking`, `TypoCorrector.halfFixPromoteBits`).
     public var markedByContext = false
+    /// Sửa phỏng đoán không có bằng chứng ngữ cảnh mà không có đối thủ: xếp hạng gộp cả ba tầng
+    /// cho nó hơn mọi ứng viên khác ít nhất `uncontestedGuessGap` / `uncontestedInsertGap`
+    /// (`CommitPolicy.uncontestedGuess`, `nooikj` → "nội", `labgf` → "làng").
+    public var uncontested = false
 
     /// Có bằng chứng ngữ cảnh: khớp cụm từ điển, kết hợp quen trên Wikipedia, hoặc bản thêm dấu
     /// hợp ngữ cảnh hơn hẳn bản sửa một nửa.
     public var hasContextEvidence: Bool { context >= .bigram || corpusCollocation || markedByContext }
 
     /// Được tự áp ở những nhánh chỉ cho sửa "an toàn": sửa tất định (gõ lặp phím, chính tả
-    /// phụ âm đầu) hay bỏ phím đúp dấu mũ, hoặc sửa phỏng đoán bất kỳ (bỏ / đảo / chèn phím,
-    /// phím kề) đã khớp cụm với ngữ cảnh trái (`có` + `hteer` → "thể").
+    /// phụ âm đầu) hay bỏ phím đúp dấu mũ, sửa phỏng đoán bất kỳ (bỏ / đảo / chèn phím,
+    /// phím kề) đã khớp cụm với ngữ cảnh trái (`có` + `hteer` → "thể"), hoặc sửa phỏng đoán
+    /// không có đối thủ (`uncontested`).
     public var isAutoApplicable: Bool {
-      edit.isSafeWithoutContext || hasContextEvidence
+      edit.isSafeWithoutContext || hasContextEvidence || uncontested
     }
   }
 
@@ -346,6 +351,46 @@ public enum TypoCorrector {
   /// Bản lỗi kép (`repeatPlus`) chỉ được nới cách biệt (`relaxingEvidenceMargin`) khi phím thô
   /// có ít nhất chừng này phím: phím thô 3 phím (`cco`, `laa`) quá mơ hồ ("có" / "cho" / "cô").
   public static let relaxedRepeatPlusMinKeys = 4
+
+  /// Sửa phỏng đoán không có bằng chứng ngữ cảnh được tự áp khi xếp hạng gộp cả ba tầng cho nó
+  /// hơn mọi ứng viên khác ít nhất chừng này điểm (`uncontestedScore`): bỏ / đảo phím
+  /// (`uncontestedGuessGap`), chèn phím dấu / phím kề / chèn chữ (`uncontestedInsertGap`, bằng
+  /// `confidenceMargin`: các sửa này vốn chỉ thiếu bằng chứng cụm). Đo trên câu thật (GĐ8, chưa có
+  /// nhánh sửa ngược / VNI phím số / thắng sửa phỏng đoán tầng cơ bản; đúng % / sai ca; nền 59,9 / 656): bỏ-đảo / chèn 3 / 3 → 64,4 / 656 · 2 / 2 → 65,6 / 658 · 2 / 1 →
+  /// 66,3 / 658 · 1,5 / 1,5 → 66,3 / 663 · **1,5 / 1 → 66,7 / 663** · 1,5 / 0,75 → 67,0 / 666 ·
+  /// 1,5 / 0,5 → 67,2 / 680 · 1,25 / 1 → 67,0 / 667 · 1 / 1 → 67,4 / 676 (viết tắt bị đổi 13 → 16).
+  public static let uncontestedGuessGap = 1.5
+  public static let uncontestedInsertGap = 1.0
+  /// Ứng viên duy nhất (không có đối thủ nào) phải phổ biến tối thiểu chừng này (Zipf). Nấc 2,5
+  /// không thêm ca nào, nấc 4 mất 22 ca đúng.
+  public static let uncontestedSoleMinZipf = 3.0
+  /// Chữ sửa không dấu chỉ được tự áp khi phím thô có ít nhất chừng này phím (`lol` → "lo").
+  public static let uncontestedUnmarkedMinKeys = 4
+
+  /// Điểm so cách biệt của `uncontested` (như `isConfident` với ứng viên chưa khớp cụm).
+  static func uncontestedScore(_ c: Candidate) -> Double {
+    (c.confidenceScore ?? c.score) + c.phraseFrequencyBonus + pairBonus(c.pairScore)
+  }
+
+  /// `r` với ứng viên đầu đánh dấu `uncontested` và chắc chắn, khi nó là sửa phỏng đoán một bước
+  /// (`KeySpaceCorrector.Edit.isGuessEdit`) không có bằng chứng ngữ cảnh, không ứng viên nào có bằng chứng,
+  /// và hơn hạng nhì ít nhất cách biệt của loại sửa (ứng viên duy nhất: đủ phổ biến). `nil` nếu không.
+  static func markingUncontested(_ r: Result) -> Result? {
+    guard let top = r.best, top.edit.isGuessEdit, !top.hasContextEvidence,
+          !r.candidates.contains(where: \.hasContextEvidence)
+    else { return nil }
+    if r.candidates.count >= 2 {
+      let gap = top.edit.requiresContext ? uncontestedInsertGap : uncontestedGuessGap
+      guard uncontestedScore(top) - uncontestedScore(r.candidates[1]) >= gap else { return nil }
+    } else {
+      guard top.zipf >= uncontestedSoleMinZipf else { return nil }
+    }
+    var marked = top
+    marked.uncontested = true
+    var out = Result(candidates: [marked] + r.candidates.dropFirst(), isConfident: true)
+    out.originalIsWord = r.originalIsWord
+    return out
+  }
 
   /// Độ hợp ngữ cảnh của một ứng viên, bit: log₂ P(ứng viên | từ trước) trừ hằng số =
   /// tần suất (Zipf × log₂10) + độ gắn cặp với từ trước (PMI, 0 khi không biết).

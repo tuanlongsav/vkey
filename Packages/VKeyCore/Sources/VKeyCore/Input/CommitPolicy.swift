@@ -277,6 +277,7 @@ public enum CommitPolicy {
     if leftContext.isEmpty {
       // Không có ngữ cảnh trái (đầu câu, sau dấu câu): chỉ xét lại một lỗi kép sửa một nửa
       // (`ongg` → "ong", "ông" phổ biến hơn hẳn), theo tần suất: bỏ dở để từ sau sửa ngược.
+      // Sửa phỏng đoán không có đối thủ (`uncontestedGuess`) cũng chờ từ sau (`retroCorrection`).
       guard includeDeepTier, basic.isConfident, let s = basic.best,
             s.edit.isRepeatedKey || s.edit == .dropDoubledMark,
             let full = fullRanking(
@@ -381,7 +382,44 @@ public enum CommitPolicy {
         return TypoCorrector.abstaining(full)
       }
     }
+    // Sửa phỏng đoán không có bằng chứng ngữ cảnh nhưng không có đối thủ trong cả ba tầng
+    // (`nooikj` → "nội", `labgf` → "làng"): tự áp.
+    if includeDeepTier,
+       let u = uncontestedGuess(
+         full, staged: staged, rawInput: rawInput, method: method, env: replayEnv, original: original) {
+      return u
+    }
     return staged
+  }
+
+  /// `full` (xếp hạng gộp cả ba tầng) với ứng viên đầu tự áp như sửa phỏng đoán không có đối thủ
+  /// (`TypoCorrector.markingUncontested`), hoặc `nil`. Chỉ khi: tầng sâu đã xét đủ (phím thô không
+  /// quá `maxInsertKeyKeys`, nên cả chèn chữ), chữ gõ ra không có thật, phím thô có nguyên âm (VNI:
+  /// hoặc phím số dấu, `l7p1` → "lớp") và không dạng viết tắt, `staged` (lựa chọn của các tầng
+  /// trước) không chắc một chữ khác bằng một sửa tự áp được (sửa an toàn, có bằng chứng; một sửa
+  /// phỏng đoán không bằng chứng thì không: `khac` → "khác", không phải "kha"), và chữ sửa có dấu
+  /// hoặc phím thô từ `uncontestedUnmarkedMinKeys` phím (`lol` không thành "lo").
+  static func uncontestedGuess(
+    _ full: TypoCorrector.Result,
+    staged: TypoCorrector.Result,
+    rawInput: String,
+    method: TypingMethods,
+    env: TypingEnvironment,
+    original: String
+  ) -> TypoCorrector.Result? {
+    guard rawInput.count <= KeySpaceCorrector.maxInsertKeyKeys else { return nil }
+    if staged.isConfident, let s = staged.best, s.word != full.best?.word, s.isAutoApplicable {
+      return nil
+    }
+    let lowered = rawInput.lowercased()
+    guard lowered.contains(where: { "aeiouy".contains($0) })
+            || method == .VNI && lowered.contains(where: { "123456789".contains($0) }),
+          !env.isRealSyllable(original.nfcDictionaryToken),
+          !KeySpaceCorrector.looksLikeAbbreviation(rawInput, method: method),
+          let u = TypoCorrector.markingUncontested(full), let top = u.best,
+          rawInput.count >= TypoCorrector.uncontestedUnmarkedMinKeys || VietnameseText.hasDiacritic(top.word)
+    else { return nil }
+    return u
   }
 
   /// Lỗi kép (lặp phím + quên dấu) mà sửa `s` chỉ là một nửa: `s` bỏ phím lặp / nửa cặp dấu mũ,
@@ -442,7 +480,8 @@ public enum CommitPolicy {
   /// tiếng Anh, chữ đầu không do người gõ viết hoa (tên riêng); chữ gõ ra từ phím thô đó không
   /// phải âm tiết thật; `current` là âm tiết của từ điển tự sửa; và xếp hạng với từ sau làm
   /// ngữ cảnh phải (`TypoCorrector.rank(rightContext:)`) chắc chắn, ứng viên đầu cùng cụm với
-  /// từ sau. Điều kiện gửi (không `axDirect`, không terminal, cùng app, ngữ cảnh chưa bị cắt)
+  /// từ sau — hoặc ứng viên đầu là sửa phỏng đoán không có đối thủ (`uncontestedGuess`, thường
+  /// là chữ đầu câu: `cos` + `nhaf` → "có nhà"). Điều kiện gửi (không `axDirect`, không terminal, cùng app, ngữ cảnh chưa bị cắt)
   /// do bên gọi kiểm.
   public static func retroCorrection(
     previous: LeftContext.PreviousWord,
@@ -486,8 +525,19 @@ public enum CommitPolicy {
       typedVariants: variants + deepVariants, leftContext: previous.contextBefore,
       rightContext: next, lookup: table)
     ranked.originalIsWord = table.frequency(typed.nfcLowercased) > TypoCorrector.floorFrequency
-    guard !ranked.originalIsWord, ranked.isConfident, let best = ranked.best,
-          best.context >= .bigram, best.word != typed.nfcLowercased,
+    guard !ranked.originalIsWord else { return nil }
+    // Cùng cụm với từ sau; hoặc sửa phỏng đoán không có đối thủ (`uncontestedGuess`), thường là
+    // chữ đầu câu mà lúc xuống từ chưa có ngữ cảnh để xét. Cũng xét lại chữ vkey đã tự sửa:
+    // sửa rẻ lúc xuống từ có khi sai (`kamf` → "càm", rồi `owr` → "làm ở"); chặn nhánh này cho
+    // chữ đã tự sửa thì câu thật mất 2 ca đúng, không cứu ca nào (GĐ8).
+    let accepted: TypoCorrector.Candidate?
+    if ranked.isConfident, let best = ranked.best, best.context >= .bigram {
+      accepted = best
+    } else {
+      accepted = uncontestedGuess(
+        ranked, staged: .empty, rawInput: raw, method: method, env: replayEnv, original: typed)?.best
+    }
+    guard let best = accepted, best.word != typed.nfcLowercased,
           best.word != previous.shown.nfcLowercased
     else { return nil }
     return MacroExpander.matchCase(of: previous.shown, to: best.word)

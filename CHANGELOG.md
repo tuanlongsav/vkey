@@ -4,9 +4,39 @@
 
 ## [Chưa phát hành]
 
+### ✨ Tự sửa được nhiều chữ gõ nhầm hơn, tỉ lệ sửa sai giữ nguyên
+
+- Chữ gõ nhầm mà chỉ có MỘT cách sửa hợp lý nay được sửa dù không thành cụm với từ trước. Trước đây bỏ phím, đảo phím, chèn phím dấu, phím kề, thiếu chữ chỉ được tự sửa khi chữ sửa ghép thành cụm từ điển hay kết hợp quen trên Wikipedia với từ trước; còn lại vkey để nguyên phím thô. Nay vkey xét cả ba tầng sửa (cơ bản, mở rộng, sâu): khi một cách sửa hơn hẳn mọi cách khác (bỏ / đảo phím hơn ít nhất 1,5 điểm; chèn phím dấu, phím kề, thiếu chữ hơn ít nhất 1 điểm, bằng cách biệt chắc chắn thường; chỉ có một cách sửa thì chữ đó phải phổ biến) thì sửa luôn. Ví dụ `nhập lậu hay` + `nooikj` → "nội", `ông` + `quewe` → "quê", `bị đưa đến` + `labgf` → "làng", `cho hùng thấy` + `khac` → "khác" (trước: để nguyên, vì bỏ `c` ra "kha" cũng là một cách sửa), VNI `giở danh sách` + `l7p1` → "lớp".
+- Chữ đầu câu gõ nhầm kiểu này vẫn không đoán lúc xuống từ (`nooikj` đầu câu giữ nguyên), nhưng được sửa ngược khi gõ từ sau, dù hai từ không thành cụm: `molwis` + `veef` → "mới về", `oongb` + `quee` → "ông quê". Từ sau phải là chữ Việt có trong từ điển (`lmaf github` giữ nguyên).
+- Không áp khi: chữ gõ ra đã là âm tiết có thật; phím thô dạng viết tắt (`hqua`, `mng`) hoặc không có nguyên âm (`cks`, `hkj`; VNI có phím số dấu thì vẫn xét); phím thô quá 8 phím (tầng sâu không thử chèn chữ, nên chưa chắc hết đối thủ: `suhwowngs` giữ nguyên); chữ sửa không dấu từ phím thô 3 phím (`lol` không thành "lo"); chữ hoa đầu do người gõ khi màn hình còn là phím thô (có thể là tên riêng: `Nooikj`), và ở sửa ngược; từ tiếng Anh đã biết. Sửa ngược vẫn xét lại chữ vkey đã tự sửa lúc xuống từ: `thọ` + `kamf` ra "càm" (sửa chính tả `k`/`c`), gõ tiếp `owr` thì thành "làm ở"; chặn việc này chỉ mất 2 ca đúng, không cứu ca nào.
+- Thử 347 từ ngoại lai, tên hãng, tên người, từ khoá lập trình, tiếng lóng gõ sau chữ Việt và ở đầu câu: chỉ `const` đổi thêm (thành "còn"); các chữ còn lại như trước.
+
+### 🔬 Đo lường
+
+- **GĐ8, câu thật** (`TypoRealTextMeasurementTests`, 18.273 ca hợp lệ): **đúng 59,9% → 68,4%, bỏ sót 36,5% → 28,0%, sai 3,6% → 3,6%** (656 → 664 ca). So từng ca: 1.549 ca tốt lên (1.547 bỏ sót thành đúng, 2 sai thành đúng), 10 ca bỏ sót thành sai (`như vậy vừa` + `nhnaf` → "nhà", định gõ "nhàn"; `tuis soi lên` + `ceho` → "cho", định gõ "cheo"). Câu gõ đúng bị đổi giữ 10 / 40.572 âm tiết.
+
+  | Loại lỗi (câu thật) | đúng trước → sau | sai trước → sau |
+  |---|---|---|
+  | Gõ thiếu chữ | 36,8% → 45,5% | 3,9% → 4,0% |
+  | Quên phím dấu | 52,5% → 73,9% | 0,4% → 0,4% |
+  | Đảo hai phím | 41,6% → 52,2% | 1,5% → 1,9% |
+  | Phím kề | 44,4% → 56,1% | 3,6% → 3,8% |
+  | Thừa phím | 53,3% → 77,6% | 0,6% → 0,7% |
+  | Lặp phím | 96,5% → 96,5% | 0,3% → 0,3% |
+  | Lỗi kép (xuôi) | 38,3% → 38,8% | 11,3% → 11,3% |
+  | Lỗi kép (ngược) | 47,7% → 48,2% | 11,4% → 11,5% |
+  | Tổng xuôi / ngược | 54,7% → 64,0% / 65,1% → 72,8% | 3,6% → 3,6% / 3,6% → 3,6% |
+
+- Phân loại 6.667 ca bỏ sót trước khi sửa (`TypoRealTextMeasurementTests`, xếp hạng gộp cả ba tầng): 347 ca không sinh được chữ đúng (cần hai bước sửa); 1.926 ca chữ đúng thua hạng (1.550 ca cả chữ đầu lẫn chữ đúng đều không có bằng chứng ngữ cảnh); 2.800 ca chữ đúng đứng đầu mà chưa chắc (1.719 ca là sửa cần ngữ cảnh — chèn phím dấu, phím kề, thiếu chữ, lỗi kép — mà không có bằng chứng); 723 ca sửa ngược chắc chắn nhưng không cùng cụm với từ sau; 847 ca tầng xếp hạng đã chắc nhưng quyết định chặn vì sửa phỏng đoán không có bằng chứng (154 ca phím thô dạng viết tắt). Đợt này nhắm vào hai nhóm cuối và nhóm "đứng đầu mà chưa chắc" có cách biệt lớn.
+- Các nấc đã đo trên câu thật (đúng % / sai ca; nền 59,9 / 656), trước khi thêm sửa ngược, VNI phím số và thắng sửa phỏng đoán tầng cơ bản. Cách biệt bỏ-đảo phím / chèn-phím kề: 3 / 3 → 64,4 / 656 · 2 / 2 → 65,6 / 658 · 2 / 1 → 66,3 / 658 · 1,5 / 1,5 → 66,3 / 663 · **1,5 / 1 → 66,7 / 663** (chọn) · 1,5 / 0,75 → 67,0 / 666 · 1,5 / 0,5 → 67,2 / 680 · 1,25 / 1 → 67,0 / 667 · 1 / 1 → 67,4 / 676, viết tắt bị đổi 13 → 16 (không dùng). Zipf tối thiểu cho ứng viên duy nhất: 2,5 không thêm ca nào, 4 mất 22 ca đúng; giữ 3. Đòi phím thô ≥ 4 phím cho chữ sửa không dấu: mất 9 ca đúng, chặn `lol` → "lo".
+- Các phần thêm, đo riêng trên nấc 1,5 / 1 (đúng % / sai ca, nền 66,7 / 663): thắng sửa phỏng đoán không bằng chứng của tầng cơ bản 67,2 / 666; VNI không nguyên âm mà có phím số 66,9 / 663; sửa ngược không cần cụm 67,8 / 661; sửa ở đầu câu ngay lúc xuống từ 66,8 / 663 (không dùng: giữ quyết định cũ "đầu câu không đoán", sửa ngược đã gồm phần này). Gộp ba phần dùng: **68,4 / 664**.
+- Bộ tổng hợp (GĐ8): đúng 92,3% giữ, sai 127 → 128 ca (VNI `huan1` + `luye6n5` → "hán luyện", định gõ "huấn luyện"). Cụm gõ đúng 0 / 1.000, tiếng Anh 253 / 10.948, viết tắt 13 / 141, `dup-lạc-cụm` sai 10 / 902 giữ nguyên.
+- Xếp hạng tự sửa không chậm thêm (GĐ8): 8 vòng xen kẽ với bản trước, trung vị các mục `typoRanking` lệch −0,8% … +0,7% (basic 0,301 → 0,301 ms, mở rộng 0,963 → 0,970 ms, ba tầng 2,503 → 2,516 ms).
+
 ### 🔒 Báo khi một app khác chặn phím
 
 - Khi một app khác giữ chế độ nhập an toàn (Secure Input) dù bạn không ở ô mật khẩu, ví dụ Chrome chạy nền còn để focus trong ô mật khẩu, macOS không chuyển phím nào cho vkey, nên gõ ở đâu cũng không ra dấu. Trước đây chỉ có dòng cảnh báo trong menu, mà lúc gõ không ra dấu thì ít ai mở menu. Nay vkey hiện thêm thông báo nổi giữa màn hình, nêu tên app đang giữ và cách gỡ (bấm ra ngoài ô mật khẩu của app đó hoặc thoát nó). Thông báo chỉ hiện khi vkey đang bật gõ, mỗi app tối đa một lần trong 10 phút. Thử trên máy: Chrome hồ sơ tạm focus ô mật khẩu rồi chuyển sang app khác, thông báo hiện với tên "Google Chrome".
+
 
 ## [6.7] - 2026-12-11 — "Tự sửa bớt sai, không mất phím, Zalo và Telegram gửi nhanh"
 

@@ -468,7 +468,7 @@ public final class SpellDecisionEngine {
     let word = best.word
     // Sửa phỏng đoán (chèn phím dấu / phím kề) không áp cho chữ hoa đầu do người gõ — nhiều
     // khả năng là tên riêng.
-    if best.edit.requiresContext, firstLetterUserCapitalized { return nil }
+    if best.edit.requiresContext || best.uncontested, firstLetterUserCapitalized { return nil }
     // Viết tắt khi chat (`mng`, `bnh`, `hqua`, `tgian`, `lquan`, `nma`): bỏ hay chèn một chữ
     // cũng ra chữ thật khớp cụm ("đi qua", "có mang"), nhưng người gõ không gõ sai.
     if KeySpaceCorrector.isAbbreviationMisread(

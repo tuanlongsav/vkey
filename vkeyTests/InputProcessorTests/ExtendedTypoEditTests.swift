@@ -303,6 +303,21 @@ final class ExtendedTypoEditTests: SpellResetTestCase {
     XCTAssertFalse(isReplace(action("cco", after: ["banj"])), "3 phím: có / cô / cho, không đoán")
   }
 
+  /// Sửa phỏng đoán không có bằng chứng ngữ cảnh mà không có đối thủ trong cả ba tầng: tự áp
+  /// sau ngữ cảnh tiếng Việt (`TypoCorrector.markingUncontested`); đầu câu thì chờ từ sau.
+  func testUncontestedGuessIsApplied() {
+    XCTAssertEqual(action("nooikj", after: ["nhaapj", "laauj", "hay"]), .replace("nội"), "thừa phím k")
+    XCTAssertEqual(action("quewe", after: ["oong"]), .replace("quê"), "thừa phím w")
+    XCTAssertEqual(action("labgf", after: ["bij", "dduwa", "ddeens"]), .replace("làng"), "phím kề")
+    XCTAssertEqual(
+      action("l7p1", after: ["gio73", "danh", "sach1"], .VNI), .replace("lớp"), "VNI sót nguyên âm, có phím số")
+    XCTAssertEqual(action("khac", after: ["cho", "hungf", "thaays"]), .replace("khác"), "không phải \"kha\"")
+    XCTAssertFalse(isReplace(action("lol", after: ["tooi", "dduwngf"])), "3 phím, chữ sửa không dấu")
+    XCTAssertFalse(isReplace(action("nooikj")), "đầu câu: chờ từ sau")
+    XCTAssertFalse(isReplace(action("suhwowngs", after: ["thaays"])), "9 phím: tầng sâu không chèn chữ, không chắc hết đối thủ")
+    XCTAssertFalse(isReplace(action("Nooikj", after: ["nhaapj", "laauj", "hay"])), "hoa đầu do người gõ")
+  }
+
   /// Bỏ nửa cặp dấu mũ ra chữ hiếm ("thá") trong khi chèn chữ bị sót ra chữ phổ biến hơn hẳn
   /// ("thấy"): bỏ dở.
   func testDoubledMarkHalfFixIsAbandonedWhenAMissingLetterIsLikelier() {

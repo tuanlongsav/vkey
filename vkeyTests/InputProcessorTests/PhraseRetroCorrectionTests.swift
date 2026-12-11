@@ -335,6 +335,16 @@ final class PhraseRetroCorrectionTests: SpellResetTestCase {
     XCTAssertEqual(line.text, "bna ghế ", "không ứng viên nào chắc chắn cùng cụm với từ sau")
   }
 
+  /// Chữ đầu câu gõ hỏng, sửa phỏng đoán không có đối thủ: sửa ngược khi gõ từ sau dù hai từ
+  /// không thành cụm (`CommitPolicy.uncontestedGuess`).
+  func testRetroAppliesUncontestedGuessAtSentenceStart() {
+    let line = Line()
+    line.type("molwis")
+    XCTAssertEqual(line.text, "molwis ", "đầu câu: chưa đoán")
+    line.type("veef")
+    XCTAssertEqual(line.text, "mới về ")
+  }
+
   // MARK: - Công tắc phím kề
 
   func testAdjacentKeySwitchDropsAdjacentKeyCandidates() {
