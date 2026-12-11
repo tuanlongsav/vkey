@@ -6,6 +6,27 @@
     <description>Most recent changes for vkey.</description>
     <language>vi</language>
     <item>
+      <title>Version 6.8 — Tự sửa nhiều chữ gõ nhầm hơn, báo khi phím bị chặn</title>
+      <sparkle:version>60800</sparkle:version>
+      <sparkle:shortVersionString>6.8</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <pubDate>Fri, 11 Dec 2026 19:37:43 +0700</pubDate>
+      <enclosure
+        url="https://github.com/tuanlongsav/vkey/releases/download/v6.8/vkey-6.8.dmg"
+        sparkle:edSignature="zhIpPRcFMFA3QAfnkswu3OnVixgFUB0F7Yegz/mzHS2juCTx5je5qp4tBjVrV4c6/FiptEkJXprWtb2chtWWCA=="
+        length="9491851"
+        type="application/octet-stream"
+      />
+      <description><![CDATA[
+        <h2>v6.8 — Tự sửa nhiều chữ gõ nhầm hơn, báo khi phím bị chặn</h2>
+        <ul>
+          <li><strong>Tự sửa được nhiều chữ gõ nhầm hơn</strong>: chữ gõ nhầm chỉ có một cách sửa hợp lý nay được sửa dù không thành cụm với từ trước (<code>ông quewe</code> → "quê", <code>cho hùng thấy khac</code> → "khác"); chữ đầu câu được sửa ngược khi gõ từ sau (<code>molwis veef</code> → "mới về"). 2.000 câu báo chí: sửa đúng 59,9% → 68,4%, tỉ lệ sửa sai giữ 3,6%.</li>
+          <li><strong>Báo khi phím bị chặn</strong>: khi một app khác (ví dụ Chrome chạy nền còn để focus trong ô mật khẩu) giữ chế độ nhập an toàn, vkey hiện thông báo nổi nêu tên app đó và cách gỡ.</li>
+        </ul>
+        <p>802 test đạt, 6 bỏ qua.</p>
+      ]]></description>
+    </item>
+    <item>
       <title>Version 6.7 — Tự sửa bớt sai, không mất phím, Zalo và Telegram gửi nhanh</title>
       <sparkle:version>60700</sparkle:version>
       <sparkle:shortVersionString>6.7</sparkle:shortVersionString>
