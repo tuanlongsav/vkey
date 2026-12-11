@@ -11,12 +11,18 @@
 - Hai cụm cùng có trong từ điển nay được phân định khi một cụm hầu như không ai viết trên Wikipedia (hiếm hơn ngẫu nhiên 4 lần) và cụm kia gắn hơn hẳn. Ví dụ sửa ngược `dann` + `số` → "dân số" ("danh số" cũng có trong từ điển cụm). Cụm hợp lệ mà chỉ ít gặp trên Wikipedia ("lịch sự", "hải quan") vẫn để thói quen của bạn quyết, như trước.
 - Độ gắn cặp mạnh (PMI trên 3 bit) cộng thêm điểm cho ứng viên chưa khớp cụm từ điển. Cặp vắng mặt không bị trừ điểm.
 
+### 🐞 Sửa lỗi
+
+- Gõ nhanh ngay sau một lần tự sửa hay sửa ngược, chữ không còn rơi vào giữa từ đang được gõ lại. Lỗi gặp ở app gửi "Từng phím" (Zalo, Slack, Discord, Telegram, Claude, Messenger, terminal, hay app bạn tự đặt "Từng phím"): gõ `lmaf vieecj ddi` nhanh từng phím cách nhau 30 ms ra "Làm vdiệcđi" thay vì "Làm việc đi". Nay khi vkey còn đang gửi phím thay chữ, phím bạn gõ tiếp được giữ lại và gửi ngay sau đó, đúng thứ tự.
+
 ### 🔬 Đo lường
 
 - Bộ đo mới trên câu thật, `TypoRealTextMeasurementTests`. Bộ đo lấy 2.000 câu báo chí từ UD_Vietnamese-VTB (CC BY-SA 4.0, không đóng gói vào app). Lỗi được tiêm vào từng từ với ngữ cảnh cả câu. Chính các câu gõ đúng làm tập không được đổi (`keep-câu`). Kết quả: sửa đúng 49,1% → 54,4%, sửa sai 10,5% → 9,0% (18.234 ca hợp lệ). So từng ca: 979 ca tốt lên, 15 ca kém đi. Lỗi kép sửa sai 49,6% → 41,0% (xuôi), 40,0% → 33,5% (ngược). Số âm tiết bị đổi ở câu gõ đúng giữ nguyên 11 / 40.572.
 - Bộ đo tổng hợp: đúng 91,8% → 92,0%, bỏ sót 6,7% → 6,5%, sai giữ 1,5%. Lỗi kép sửa sai giữ 6,2% (xuôi: đúng 111 ca cũ, bảng không chạm tới), 12,0% → 11,7% (ngược). `dup-lạc-cụm` sai giữ 12 / 902. Cụm gõ đúng 0 / 1.000, tiếng Anh 262 / 10.948, viết tắt 128 / 141 giữ nguyên như trước. Bộ 179 ca: đúng 118, sai 0, sửa nhầm 0.
 - Bộ đo tổng hợp và bộ đo câu thật dùng chung một bộ tiêm lỗi (`vkeyTests/Helpers/TypoInjection.swift`). Tệp ca của bộ tổng hợp không đổi dòng nào sau khi tách.
 - Xếp hạng tự sửa không chậm thêm (ba tầng ~2,5 ms mỗi từ hỏng ở bản Debug). Nạp từ điển tự sửa ở nền lâu thêm ~40 ms để dựng chỉ mục bảng cặp.
+- Robot gõ `keyprobe order` có thêm `--expect` (so với chữ phải ra), `--pid` (chỉ gõ khi đúng tiến trình đó đang ở trước) và `--cdp` (đọc, xoá ô của `probe.html` bằng JS). Đo trên Chrome đặt "Từng phím", 30 lượt mỗi ca, ở nhịp 30 ms: sửa ngược sai 30/30 lượt trước khi sửa và 0/30 sau khi sửa; tự sửa ở Space rồi sửa ngược sai 18/30 trước và 0/30 sau. Sau khi sửa, cả bốn ca đo đều 0 lệch ở mọi nhịp 80, 50, 30 và 20 ms. Số đầy đủ ở `Tools/probe/README.md`.
+- Công cụ đo mới `Tools/probe/bscoalesce.swift`: xem Backspace tái dùng một cặp event có bị app gộp không. Trên Chrome (ô `<input>` và `contenteditable`) không mất phím nào, cả khi tái dùng lẫn khi tạo mới, nên cách gửi Backspace giữ nguyên.
 
 ### 🧪 Kiểm thử
 

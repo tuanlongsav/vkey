@@ -278,6 +278,11 @@ private func handleTapEvent(
     return Unmanaged.passUnretained(event)
   }
 
+  // Phím người dùng vkey đã hoãn rồi tự phát lại (T2): đã xử lý xong, cho đi thẳng.
+  if event.getIntegerValueField(.eventSourceUserData) == EventSimulator.replayedKeyMarker {
+    return Unmanaged.passUnretained(event)
+  }
+
   if !eventHook.isUserInput(event) {
     return Unmanaged.passUnretained(event)
   }
@@ -414,7 +419,8 @@ private func handleTapEvent(
       input.newWord()
       return Unmanaged.passUnretained(event)
     }
-    return input.handleEvent(event: event)
+    // Phím đi thẳng không được vượt lệnh thay chữ còn dở trên `simulationQueue` (T2).
+    return EventSimulator.orderAfterPendingSends(input.handleEvent(event: event))
   } else if type == .leftMouseDown || type == .rightMouseDown {
     input.newWord()
     input.resetSentenceCapitalizeState()

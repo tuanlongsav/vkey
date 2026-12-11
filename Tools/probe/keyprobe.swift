@@ -314,39 +314,129 @@ func cmdCountBackspaces(delayMs: UInt32, wait: Int, maxBS: Int) {
   print("Sau \(maxBS) backspace vẫn chưa về trạng thái ban đầu — ô có thể đang nuốt backspace.")
 }
 
+// MARK: - Đọc ngược bằng CDP (Chrome hồ sơ tạm + probe.html)
+
+/// Shell KHÔNG đọc được AX (README, cạm bẫy 1), nên phép đo trên Blink đọc ô bằng JS
+/// qua `cdp.mjs`. Đường dẫn script lấy từ `--cdp` (mặc định: cạnh thư mục làm việc).
+struct CDPField {
+  let script: String
+  let fieldId: String
+
+  func eval(_ expr: String) -> String? {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+    p.arguments = ["node", script, expr]
+    let out = Pipe()
+    p.standardOutput = out
+    p.standardError = FileHandle.nullDevice
+    do { try p.run() } catch { return nil }
+    p.waitUntilExit()
+    guard p.terminationStatus == 0 else { return nil }
+    let data = out.fileHandleForReading.readDataToEndOfFile()
+    var s = String(decoding: data, as: UTF8.self)
+    if s.hasSuffix("\n") { s.removeLast() }
+    return s
+  }
+
+  /// `value` cho input/textarea, `innerText` cho contenteditable (giữ xuống dòng).
+  func read() -> String? {
+    eval("(()=>{const e=document.getElementById('\(fieldId)');return e.value!==undefined?e.value:e.innerText})()")
+  }
+
+  /// Xoá sạch ô và đặt focus vào nó — KHÔNG qua phím, để vkey không thấy gì.
+  func clearAndFocus() -> Bool {
+    eval("(()=>{const e=document.getElementById('\(fieldId)');if(e.value!==undefined)e.value='';else e.innerHTML='';e.focus();return 'ok'})()") == "ok"
+  }
+}
+
+/// Chốt an toàn theo PID: trên máy thường có hai Chrome cùng bundle id (hồ sơ thật và
+/// hồ sơ tạm của phép đo). Gõ lạc vào hồ sơ thật là gõ chữ vào tab của người dùng.
+func assertFrontmostPID(_ pid: pid_t) {
+  let f = NSWorkspace.shared.frontmostApplication
+  guard f?.processIdentifier == pid else {
+    fail("DỪNG: app đang trước là pid \(f?.processIdentifier ?? -1) (\(f?.bundleIdentifier ?? "?")), không phải pid đích \(pid). Không gõ tiếp.")
+  }
+}
+
+/// Dạng so sánh: NFC + chữ thường (tự viết hoa đầu câu của vkey không tính là lệch).
+func canon(_ s: String) -> String { s.precomposedStringWithCanonicalMapping.lowercased() }
+
 /// Đo T2: gõ một chuỗi rồi kiểm xem app nhận có ĐÚNG THỨ TỰ không.
 /// Đây là ca "push" → "pussh" trong docstring effectiveTypingStrategy.
-func cmdOrder(text: String, reps: Int, delayMs: UInt32, wait: Int) {
-  assertSafeTarget()
+///
+/// Có `--expect`: so với chuỗi mong đợi (NFC, không phân biệt hoa thường) — dùng cho
+/// ca tự sửa ở Space và sửa ngược, nơi chữ ra KHÁC chữ gõ. Không có: so với lần đầu.
+/// Có `--pid` + `--cdp`: đọc/xoá ô bằng JS trong probe.html, trước mỗi lượt kiểm pid
+/// đích còn đang trước, và gõ Return sau mỗi lượt để vkey bỏ ngữ cảnh từ trước
+/// (`newWord()`), nên lượt sau không sửa ngược vào chữ của lượt trước.
+func cmdOrder(text: String, expect: String?, reps: Int, delayMs: UInt32, wait: Int,
+              pid: pid_t?, cdp: CDPField?) {
+  if let pid {
+    // `NSRunningApplication.activate()` bị macOS 14+ từ chối khi app gọi không đang
+    // trước (kích hoạt hợp tác); System Events thì được.
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+    p.arguments = ["-e", "tell application \"System Events\" to set frontmost of (first process whose unix id is \(pid)) to true"]
+    try? p.run()
+    p.waitUntilExit()
+    for _ in 0..<20 where NSWorkspace.shared.frontmostApplication?.processIdentifier != pid {
+      usleep(100_000)
+    }
+    assertFrontmostPID(pid)
+  } else {
+    assertSafeTarget()
+  }
   print("=== ĐO T2: thứ tự phím ===")
-  print("app đích  : \(frontmostBundleId() ?? "?")")
+  print("app đích  : \(frontmostBundleId() ?? "?")\(pid.map { " (pid \($0))" } ?? "")")
   print("gõ        : \"\(text)\" × \(reps), nhịp \(delayMs)ms/phím")
+  if let expect { print("mong đợi  : \"\(expect)\"") }
   countdown(wait)
 
   let src = makeSource()
   var mismatches = 0
-  var samples: [String] = []
+  var samples: [String: Int] = [:]
+  var first: String?
   for i in 1...reps {
-    let base = readFocusedValue() ?? ""
+    if let pid { assertFrontmostPID(pid) }
+    let base: String
+    if let cdp {
+      guard cdp.clearAndFocus() else { fail("CDP: không xoá/focus được ô \(cdp.fieldId).") }
+      usleep(150_000)
+      base = ""
+    } else {
+      base = readFocusedValue() ?? ""
+    }
     typeString(text, source: src, delayMs: delayMs)
     usleep(400_000)
-    let now = readFocusedValue() ?? ""
+    let now = (cdp?.read() ?? readFocusedValue()) ?? ""
     let got = now.hasPrefix(base) ? String(now.dropFirst(base.count)) : now
-    if got.unicodeScalars.count != text.unicodeScalars.count || samples.first.map({ $0 != got }) == true {
-      mismatches += 1
-      if samples.count < 8 { samples.append(got) }
+    if first == nil { first = got }
+    let bad: Bool
+    if let expect {
+      bad = canon(got) != canon(expect)
+    } else {
+      bad = got.unicodeScalars.count != text.unicodeScalars.count || got != first
     }
-    if samples.isEmpty { samples.append(got) }
-    // dọn: xoá đúng số grapheme vừa thêm
-    backspace(got.count, source: src, delayMs: delayMs)
+    if bad {
+      mismatches += 1
+      samples[got, default: 0] += 1
+    }
+    if cdp != nil {
+      // Return: vkey `newWord()` (bỏ ngữ cảnh), ô <input> không chèn gì.
+      if let pid { assertFrontmostPID(pid) }
+      tap(kReturn, source: src, delayMs: 50)
+    } else {
+      backspace(got.count, source: src, delayMs: delayMs)
+    }
     usleep(200_000)
     if i % 10 == 0 { print("  … \(i)/\(reps), lệch: \(mismatches)") }
   }
   print("")
   print("=== KẾT QUẢ ===")
   print("lệch \(mismatches)/\(reps) = \(String(format: "%.1f", Double(mismatches) * 100 / Double(reps)))%")
-  if !samples.isEmpty {
-    print("mẫu nhận được: \(samples.map { "\"\($0)\"" }.joined(separator: ", "))")
+  if let first { print("lượt đầu nhận: \"\(first)\"") }
+  for (s, n) in samples.sorted(by: { $0.value > $1.value }).prefix(8) {
+    print("  lệch ×\(n): \"\(s)\"")
   }
   print("")
   print("Ngưỡng quyết định: dưới 0,5% thì KHÔNG đáng làm nhánh T2 — ghi số này lại")
@@ -363,8 +453,12 @@ func usage() {
                              ĐO T4: ô nhập xoá backspace theo scalar hay grapheme
       count [--delay N] [--wait N] [--max N]
                              Đếm số backspace cần để xoá 'ề' (chặt hơn t4 một bậc)
-      order --text S [--reps N] [--delay N] [--wait N]
-                             ĐO T2: gõ S nhiều lần, đếm số lần app nhận sai thứ tự
+      order --text S [--expect S] [--reps N] [--delay N] [--wait N]
+            [--pid P --cdp Tools/probe/cdp.mjs [--field f1]]
+                             ĐO T2: gõ S nhiều lần, đếm số lần app nhận sai thứ tự.
+                             --expect: chữ phải ra (ca tự sửa ở Space / sửa ngược).
+                             --pid + --cdp: Chrome hồ sơ tạm mở probe.html; đọc và xoá ô
+                             bằng JS, chỉ gõ khi pid đó đang trước, Return sau mỗi lượt.
       type  --text S [--delay N] [--wait N]
                              Chỉ gõ, không đo (để thử tay)
 
@@ -420,7 +514,14 @@ case "focus": cmdFocus()
 case "t4": cmdMeasureT4(delayMs: delay, wait: wait)
 case "count": cmdCountBackspaces(delayMs: delay, wait: wait, maxBS: intArg("--max", 6))
 case "order":
-  cmdOrder(text: strArg("--text", "push"), reps: intArg("--reps", 50), delayMs: delay, wait: wait)
+  let pidArg = intArg("--pid", 0)
+  let cdpScript = strArg("--cdp", "")
+  let cdp = cdpScript.isEmpty ? nil : CDPField(script: cdpScript, fieldId: strArg("--field", "f1"))
+  let expectArg = strArg("--expect", "")
+  cmdOrder(
+    text: strArg("--text", "push"), expect: expectArg.isEmpty ? nil : expectArg,
+    reps: intArg("--reps", 50), delayMs: delay, wait: wait,
+    pid: pidArg > 0 ? pid_t(pidArg) : nil, cdp: cdp)
 case "type":
   // `--bs N` gửi N phím Backspace SAU phần text. Phải nằm trong CÙNG một binary
   // với phần gõ: macOS cấp quyền Accessibility theo từng executable, nên một

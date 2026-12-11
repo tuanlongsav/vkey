@@ -315,6 +315,86 @@ làm đổi giá trị nào trong hai nơi trên.
 
 ---
 
+## Kết quả đã đo — T2: phím đi thẳng vượt lệnh thay chữ còn dở (2026-12-10/11)
+
+**Câu hỏi:** vkey phát lệnh thay chữ bất đồng bộ trên `simulationQueue`, còn phím nó
+cho đi thẳng (`passThrough`) thì tới app ngay. Ở app `.stepByStep`, một lần sửa ngược
+(xoá ~8 ký tự, gõ lại ~9 ký tự, 2 ms mỗi phím) kéo dài ~40–60 ms. Phím người dùng gõ
+trong khoảng đó có rơi vào giữa chữ đang gõ lại không?
+
+**Cách đo:** `keyprobe order --expect … --pid <Chrome đo> --cdp Tools/probe/cdp.mjs`
+vào ô `<input>` của `probe.html` trong Chrome hồ sơ tạm, đặt Chrome = "Từng phím" trong
+Cài đặt vkey (khoá `app-sending-modes`, giá trị `"\"stepByStep\""`), tắt Thống kê.
+Đọc và xoá ô bằng JS, Return sau mỗi lượt để vkey bỏ ngữ cảnh. Mỗi ô 30 lượt, macOS 27,
+MacBook. Bốn ca: sửa ngược `lmaf vieecj ddi` → "làm việc đi"; tự sửa ở Space + sửa ngược
+`mayy bay xa` → "máy bay xa"; thay chữ trong từ `tieengs vieetj nam`; đối chứng `push`.
+
+| Nhịp (ms/phím) | `lmaf vieecj ddi` | `mayy bay xa` | `tieengs vieetj nam` | `push` |
+|---|---|---|---|---|
+| **6.5**, 80 | 0/30 | 0/30 | 1/30 ¹ | 0/30 |
+| **6.5**, 50 | 0/30 | 0/30 | 0/30 | 0/30 |
+| **6.5**, 30 | **30/30** ("Làm vdiệcđi") | **18/30** ("Máy bayx a") | 0/30 | 0/30 |
+| 6.5, Chrome "Tự động" (hybrid), 30 · 20 | 0/30 · 0/30 | 0/30 · — | — | — |
+| **sau sửa**, 80 · 50 · 30 · 20 | 0/30 · 0/30 · 0/30 · 0/30 | 0/30 ×4 | 0/30 ×4 | 0/30 ×4 |
+| sau sửa, Chrome "Tự động", 20 | 0/30 | 0/30 | 0/30 | — |
+
+¹ Một lượt "tieengs việt nam" ngay sau khi app khác chiếm focus; không phải T2.
+
+Vượt xa ngưỡng 0,5% ở nhịp nhanh, nên đã sửa (`EventSimulator.orderAfterPendingSends`,
+gọi ở `EventHook` cho mọi keyDown vkey để đi thẳng). Từng bước, mỗi bước đo lại — ghi cả
+bước hỏng để lần sau khỏi thử lại:
+
+| Cách phát lại phím đã hoãn | 30 ms `lmaf` / `mayy` | 20 ms `lmaf` / `mayy` |
+|---|---|---|
+| Bản sao event HID, sau việc đã xếp | — / 4/30 | 0/30 / 7/30 |
+| + đóng timestamp mới lúc phát | 3/30 / 4/30 | — |
+| Dựng lại từ nguồn private của vkey | 0/30 / 6/30 | 0/30 / 4/30 |
+| + hoãn cả keyUp (đã gỡ, không hơn) | — / 2/30 | — / 9/30 |
+| + còn hoãn 20 ms sau khi hàng đợi rỗng | 0/30 / 0/30 | 0/30 / 2/30 |
+| + chờ 50 ms | 0/30 / 1/30 | **6/30** / 1/30 |
+| **+ phím chữ phát lại dạng "chỉ mang Unicode"** (chờ 50 ms) | **0/30 / 0/30** | **0/30 / 0/30** |
+| + phím chữ phát lại đủ cặp down+up (bản cuối; cả 4 ca) | 0/30 ×4 | 0/30 ×4 |
+
+Ba điều rút ra, cả ba trái với giả định ban đầu "cùng hàng đợi là đúng thứ tự":
+
+1. Log `T2: hoãn phím` cho thấy phím đã được hoãn ở mọi lượt hỏng — vậy mà app vẫn nhận
+   nó lẫn vào giữa chữ đang gõ lại. Thứ tự post không phải thứ tự app nhận.
+2. Post là bất đồng bộ: hàng đợi rỗng chưa có nghĩa app đã nhận phím vừa post. Phím đi
+   thẳng ngay sau đó vượt được ("Máy bay ax"). Nên còn hoãn thêm 50 ms sau khi rỗng
+   (`drainGraceNanoseconds`); phím trong khoảng đó đi qua hàng đợi đang rỗng, phát ngay.
+3. **Chrome đảo thứ tự giữa phím "chỉ mang Unicode"** (mã `unicodeOnly` + chuỗi — cách vkey
+   phát chữ) **và phím có mã thật**, kể cả khi cùng nguồn, post sau: chờ 50 ms mà phát lại
+   `i` bằng mã thật thì ra "Làm việc iđ". Phím chữ (chuỗi in được, không ⌘⌃⌥) vì thế được
+   phát lại đúng dạng vkey phát chữ; Return, Tab, ⌫, mũi tên, phím tắt giữ mã và cờ.
+
+Khoá bằng `KeyOrderingTests`: không có việc dở thì trả đúng event gốc; có việc dở thì
+nuốt, phát lại sau việc đó theo đúng thứ tự, mang dấu `replayedKeyMarker` (`EventHook`
+cho phím mang dấu này đi thẳng); phím chữ phát lại ở dạng "chỉ mang Unicode", phím khác
+giữ mã. Đổi `drainGraceNanoseconds` hay dạng phát lại thì chạy lại bảng trên.
+
+## Kết quả đã đo — backspace tái dùng một cặp CGEvent có bị gộp không (2026-12-10)
+
+OpenKey PR #333 tạo event Backspace mới mỗi lần vì event tái dùng mang cùng timestamp.
+`bscoalesce.swift` post N Backspace `.privateState` vào session tap (vkey bỏ qua) vào ô
+đầy 40 ký tự trong Chrome hồ sơ tạm, đọc lại độ dài bằng CDP. N = 2, 3, 5, 8; nghỉ 0,
+800, 2000 µs; tái dùng một cặp và tạo mới; 10 lượt mỗi ô.
+
+| Ô | Tái dùng | Tạo mới |
+|---|---|---|
+| `<input>` | 0 phím mất / 540 | 0 / 540 |
+| `contenteditable` | 0 / 540 | 0 / 540 |
+
+⇒ Blink không gộp Backspace tái dùng. `EventSimulator.sendBackspace` giữ nguyên, miễn
+trừ nhịp nghỉ của Plume/Messenger (`keepsCushionOnSmallDiffs`) giữ nguyên: lỗi gộp đã
+ghi ở hai app đó chưa tái hiện được trên Chrome, và chưa đo trên chính hai app.
+
+```bash
+swiftc -O Tools/probe/bscoalesce.swift -o /tmp/bscoalesce
+/tmp/bscoalesce <pid Chrome đo> Tools/probe/cdp.mjs 10 f1   # f3 = contenteditable
+```
+
+---
+
 ## Còn phải đo
 
 - **keyDown có tới event tap không khi một app NỀN giữ secure input.** Chưa đo
@@ -338,9 +418,11 @@ làm đổi giá trị nào trong hai nơi trên.
   đang nhận phím): event đến mang mã phím gì, chuỗi Unicode gì.
   `EventHook.isPrecomposedRemoteText` giả định chuỗi Unicode của event gốc được
   giữ nguyên qua đường truyền — chưa có số nào đỡ cho giả định đó.
-- **T2 (thứ tự phím)** — `keyprobe order --text push --reps 50` vào từng app
-  `.stepByStep`. Ngưỡng quyết định: **dưới 0,5% ở nhịp 80cps thì KHÔNG đáng làm**
-  nhánh T2 — ghi số lại rồi bỏ qua.
+- **T2 trên app `.stepByStep` thật** (Zalo, Slack, Claude, Telegram, terminal) — đã
+  đo trên Chrome đặt "Từng phím" (mục T2 ở trên), chưa đo trên chính các app đó. Ô
+  soạn tin ở đó không đọc lại được bằng CDP; cần đường đọc khác.
+- **Backspace bị gộp ở Plume / Messenger** — không tái hiện trên Blink (mục trên).
+  Đo trên chính hai app trước khi gỡ miễn trừ `keepsCushionOnSmallDiffs`.
 - **Ô chứa chữ không do vkey phát ra** (dán vào / app tự điền) — ca duy nhất mà
   bất biến v4.15 không phủ.
 - **Chữ cái thứ hai đầu câu có thật bị viết hoa trên BÀN PHÍM THẬT hay không** —

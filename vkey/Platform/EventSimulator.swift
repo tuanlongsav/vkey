@@ -7,6 +7,7 @@
 
 import CoreGraphics
 import Foundation
+import os
 import os.log
 import VKeyCore
 
@@ -21,7 +22,127 @@ class EventSimulator {
 
   /// Expose dispatch helper for callers needing serial CGEvent posts on `simulationQueue`.
   static func simulationQueueAsync(_ block: @escaping () -> Void) {
-    simulationQueue.async(execute: block)
+    enqueue(block)
+  }
+
+  // MARK: - Thứ tự phím (T2)
+
+  private struct PendingState {
+    /// Việc đã xếp lên `simulationQueue` mà chưa chạy xong.
+    var count = 0
+    /// Lúc (uptime ns) hàng đợi vừa chạy xong việc cuối.
+    var drainedAt: UInt64 = 0
+  }
+
+  /// Tăng trên tap thread lúc xếp, giảm trên `simulationQueue` khi việc xong.
+  private static let pendingSends = OSAllocatedUnfairLock(initialState: PendingState())
+
+  /// Post là bất đồng bộ: hàng đợi rỗng chưa có nghĩa app đã nhận các phím vừa post. Đo
+  /// 11/12/2026, Chrome "Từng phím", nhịp 20 ms, `mayy bay xa`: không chờ thì phím đi
+  /// thẳng ngay sau khi hàng đợi rỗng vượt phím vừa phát lại ("Máy bay ax" 4/30), chờ
+  /// 20 ms còn 2/30, chờ 50 ms cùng phát lại phím chữ dạng Unicode: 0/30. Phím trong
+  /// khoảng này đi qua hàng đợi (đang rỗng, phát ngay). Bảng đo: Tools/probe/README.md.
+  nonisolated(unsafe) static var drainGraceNanoseconds: UInt64 = 50_000_000
+
+  static var hasPendingSends: Bool {
+    let now = DispatchTime.now().uptimeNanoseconds
+    return pendingSends.withLock {
+      $0.count > 0 || ($0.drainedAt > 0 && now &- $0.drainedAt < drainGraceNanoseconds)
+    }
+  }
+
+  /// Mọi việc gửi lên `simulationQueue` đều đi qua đây để đếm việc còn dở.
+  private static func enqueue(_ block: @escaping () -> Void) {
+    pendingSends.withLock { $0.count += 1 }
+    simulationQueue.async {
+      block()
+      let now = DispatchTime.now().uptimeNanoseconds
+      pendingSends.withLock {
+        $0.count -= 1
+        if $0.count == 0 { $0.drainedAt = now }
+      }
+    }
+  }
+
+  /// Dấu `eventSourceUserData` trên phím người dùng mà vkey hoãn rồi phát lại ("vkeyT2").
+  static let replayedKeyMarker: Int64 = 0x766B_6579_5432
+
+  /// Nơi phát phím đã hoãn; test thay bằng bộ ghi để không post event thật.
+  nonisolated(unsafe) static var replayPoster: (CGEvent) -> Void = { event in
+    event.post(tap: .cgSessionEventTap)
+  }
+
+  /// Dựng lại phím người dùng TỪ NGUỒN PRIVATE của vkey, lúc phát. Đo 11/12/2026 (Chrome
+  /// "Từng phím"): phát lại bản sao event HID, kể cả đóng timestamp mới, vẫn bị app nhận
+  /// lẫn vào giữa các phím thay chữ đã post trước nó; và Chrome còn đảo thứ tự giữa phím
+  /// "chỉ mang Unicode" (mã `unicodeOnly` + chuỗi, cách vkey phát chữ) với phím có mã thật
+  /// post SAU nó ("Làm việc iđ"). Nên phím CHỮ (chuỗi in được, không ⌘⌃⌥) phát lại đúng dạng
+  /// vkey phát chữ; phím khác (Return, Tab, ⌫, mũi tên, phím tắt) giữ mã phím và cờ.
+  static func replayEvent(of original: CGEvent) -> CGEvent? {
+    let keyDown = original.type != .keyUp
+    var length = 0
+    var units = [UniChar](repeating: 0, count: 8)
+    original.keyboardGetUnicodeString(
+      maxStringLength: units.count, actualStringLength: &length, unicodeString: &units)
+    let text = Array(units.prefix(length))
+    guard let source = privateEventSource() else { return original.copy() }
+
+    if isPlainText(text, flags: original.flags) {
+      guard let event = CGEvent(
+        keyboardEventSource: source, virtualKey: KeyCode.unicodeOnly, keyDown: keyDown)
+      else { return original.copy() }
+      applyUnicodePayload(event, units: text)
+      return event
+    }
+
+    let keyCode = CGKeyCode(truncatingIfNeeded: original.getIntegerValueField(.keyboardEventKeycode))
+    guard let event = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: keyDown)
+    else { return original.copy() }
+    event.flags = original.flags
+    if !text.isEmpty { event.keyboardSetUnicodeString(stringLength: text.count, unicodeString: text) }
+    event.setIntegerValueField(
+      .keyboardEventAutorepeat, value: original.getIntegerValueField(.keyboardEventAutorepeat))
+    return event
+  }
+
+  /// Chuỗi in được (không ký tự điều khiển, không vùng phím chức năng U+F700–F8FF) và không
+  /// kèm ⌘ ⌃ ⌥: phím gõ chữ, đi được dạng "chỉ mang Unicode".
+  static func isPlainText(_ units: [UniChar], flags: CGEventFlags) -> Bool {
+    guard !units.isEmpty,
+          !flags.contains(.maskCommand), !flags.contains(.maskControl),
+          !flags.contains(.maskAlternate)
+    else { return false }
+    return String(utf16CodeUnits: units, count: units.count).unicodeScalars.allSatisfy {
+      $0.value >= 0x20 && $0.value != 0x7F && !(0xF700...0xF8FF).contains($0.value)
+        && !CharacterSet.controlCharacters.contains($0)
+    }
+  }
+
+  /// T2: phím vkey để đi thẳng (`passThrough`) trong lúc `simulationQueue` còn lệnh thay
+  /// chữ dở sẽ VƯỢT lệnh đó và rơi vào giữa chữ đang gõ lại. Đo bằng `keyprobe order`
+  /// (Tools/probe/README.md): Chrome "Từng phím", nhịp 30 ms, `lmaf vieecj ddi` ra
+  /// "Làm vdiệcđi" 30/30 lượt. Khi còn việc dở: nuốt event gốc, phát lại phím đó (đánh
+  /// dấu `replayedKeyMarker`) SAU các việc đã xếp, trên chính hàng đợi đó. Phím phát lại
+  /// post vào session tap nên được chèn sau tap của vkey, không quay lại engine.
+  static func orderAfterPendingSends(_ result: Unmanaged<CGEvent>?) -> Unmanaged<CGEvent>? {
+    guard let result, hasPendingSends else { return result }
+    guard let original = result.takeUnretainedValue().copy() else { return result }
+    os_log("T2: hoãn phím kc=%d", log: simLog, type: .debug,
+           Int(original.getIntegerValueField(.keyboardEventKeycode)))
+    enqueue {
+      guard let event = replayEvent(of: original) else { return }
+      event.setIntegerValueField(.eventSourceUserData, value: replayedKeyMarker)
+      replayPoster(event)
+      // Phím chữ dạng Unicode đi đủ cặp down+up như chữ vkey tự phát: keyDown mã 0 lẻ
+      // khiến app tưởng phím A còn đang giữ. keyUp thật của phím gốc đã tới app trước đó.
+      if event.getIntegerValueField(.keyboardEventKeycode) == Int64(KeyCode.unicodeOnly),
+         event.type == .keyDown, let up = event.copy()
+      {
+        up.type = .keyUp
+        replayPoster(up)
+      }
+    }
+    return nil
   }
 
   /// Nguồn `.privateState` DÙNG CHUNG cho mọi phím vkey tự phát.
@@ -317,14 +438,14 @@ class EventSimulator {
     switch effectiveStrategy {
     case .batch:
       let source = privateEventSource()
-      simulationQueue.async {
+      enqueue {
         sendBackspace(backspaceCount, source: source, delayMicroseconds: 0)
         sendString(String(diffChars), source: source)
       }
 
     case .stepByStep:
       guard let source = privateEventSource() else { return }
-      simulationQueue.async {
+      enqueue {
         sendBackspace(backspaceCount, source: source, delayMicroseconds: 2000)
         usleep(3000)
         sendStringStepByStep(String(diffChars), source: source, delayMicroseconds: 2000)
@@ -332,7 +453,7 @@ class EventSimulator {
       }
 
     case .axDirect:
-      simulationQueue.async {
+      enqueue {
         for attempt in 0..<3 {
           if attempt > 0 { usleep(5000) }
           if AXDirectInjector.axDirectReplace(
@@ -350,7 +471,7 @@ class EventSimulator {
 
     case .hybrid(let backspaceDelay):
       guard let source = privateEventSource() else { return }
-      simulationQueue.async {
+      enqueue {
         sendBackspace(backspaceCount, source: source, delayMicroseconds: backspaceDelay)
         sendString(String(diffChars), source: source)
       }
