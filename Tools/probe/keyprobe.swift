@@ -93,7 +93,14 @@ func makeSource() -> CGEventSource {
   return src
 }
 
+/// PID app đích của lệnh đang chạy (`--pid`). Khi có, MỖI phím kiểm lại app đang trước:
+/// 2026-12-11 một lượt đo Plume đọc lại ra chữ của Terminal — người dùng bấm sang Terminal
+/// giữa lượt, phím của lượt đó và các Backspace dọn ô đã vào ô lệnh ở đó. Kiểm trước mỗi
+/// lượt là không đủ.
+var targetPID: pid_t?
+
 func tap(_ code: CGKeyCode, shift: Bool = false, source: CGEventSource, delayMs: UInt32) {
+  if let targetPID { assertFrontmostPID(targetPID) }
   guard let down = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true),
     let up = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false)
   else { fail("Không tạo được CGEvent cho keycode \(code).") }
@@ -435,6 +442,7 @@ func cmdOrder(text: String, expect: String?, reps: Int, delayMs: UInt32, wait: I
       usleep(100_000)
     }
     assertFrontmostPID(pid)
+    targetPID = pid
   } else {
     assertSafeTarget()
   }

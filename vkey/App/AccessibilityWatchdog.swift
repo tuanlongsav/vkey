@@ -114,7 +114,21 @@ final class AccessibilityWatchdog {
       let holder = trusted
         ? appState.eventHook.secureInputWarningHolder(systemFlag: secureInputOn) : nil
       if appState.secureInputHolderName != holder {
+        let previous = appState.secureInputHolderName
         appState.secureInputHolderName = holder
+        if let holder,
+          appState.eventHook.shouldShowSecureInputNotice(
+            holder: holder, previousHolder: previous, typingEnabled: appState.enabled)
+        {
+          os_log(
+            "Secure input held by %{public}@ — showing notice",
+            log: watchdogLog, type: .info, holder)
+          MainActor.assumeIsolated {
+            NoticeHUDWindow.shared.show(
+              message: SecureInputMonitor.noticeMessage(holder: holder),
+              title: "vkey không nhận được phím", duration: 7)
+          }
+        }
       }
     }
     timer.tolerance = 0.5

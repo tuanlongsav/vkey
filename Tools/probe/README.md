@@ -562,11 +562,41 @@ Không lượt nào mất hay thừa chữ ở cả hai chế độ. Cộng vớ
 (`.batch`). Người dùng vẫn chọn lại "Từng phím" theo app trong Cài đặt được. Bẫy đo: cửa
 sổ cuộc gọi Zalo (`com.vng.zalo.zalocall`) bật lên cướp focus, `--guard` dừng đúng lúc.
 
+### Plume, TextEdit, hộp thoại Lưu (2026-12-11, bản dev sau 6.7)
+
+Robot `keyprobe order --pid` (từ đợt này chốt app đích ở MỖI phím, không chỉ đầu lượt: một
+lượt đo Plume đọc lại ra chữ của Terminal vì người dùng bấm sang Terminal giữa lượt).
+
+**TextEdit, "Sửa chính tả tự động" của macOS** (`toio lmaf vieecj ddi` → "Tôi làm việc đi",
+30 ms): bật 2/14 lệch ("Tôi àm việc đi", "Tôi làm việc dì"), tắt 0/20. Lỗi cũ GĐ3 là do tự
+sửa của macOS chen vào lần thay chữ, không phải vkey; tắt mục đó trong menu Sửa → Chính tả
+và ngữ pháp là hết.
+
+**Hộp thoại Lưu (sheet của TextEdit), ô tên tệp** — lỗi GĐ3 "gõ lại sau khi xoá ra thô" không
+tái hiện: `vieetj nam` 0/10 (30 ms), đối chứng `tin nhan` 0/20, `tieengs vieetj` 0/20 (80 ms).
+Một lượt trước đó `tieengs vieetj` 2/10 ra "iếng việt" (mất `t` đầu), đo lại không thấy.
+
+**Plume** (cuộc chat chủ nhà mở sẵn; không Return nào được gửi):
+
+| Kịch bản · chế độ · nhịp | lệch | chữ lỗi |
+|---|---|---|
+| ca mất chữ · Từng phím · 30 ms | 5/30 | "veef dở…" ×2, "fixvchuws", 2 đọc cụt |
+| `lmaf vieecj ddi` · Từng phím · 30 ms | 0/24 | — |
+| `ddeer laij guwir tin` · Từng phím · 30 ms | 2/30 | "gvwir", 1 đọc cụt |
+| ca mất chữ · Từng phím · 80 ms | 2/20 + 2/20 | "dduuiwowcj", "đượđđể", 2 đọc cụt |
+| ca mất chữ + `ddeer` · Nhanh · 80 ms | 1/19 | "chưứ" (lượt còn lại là lượt bị cướp focus) |
+| ca mất chữ + `ddeer` · Có nhịp nghỉ · 80 ms | 2/20 | "vệt", "vềdở" |
+
+Không chế độ nào sạch, và lỗi lẫn cả phím chưa gõ ("gvwir", "dduuiwowcj"): giống ô soạn của
+Plume (Lexical trong WKWebView) xử lý lệnh thay chữ sai hơn là vkey gửi sai. Giữ "Từng phím".
+Hướng tiếp: đo trong chính mã Plume (log phía Lexical) thay vì đổi vkey.
+
 ### Chưa đo được bằng robot
 
 - **Plume / Messenger**: Plume chỉ hiện bong bóng các cuộc chat với người thật, Messenger
   không có ô "chat với chính mình" nhận ra được qua AX. Gõ thử sẽ hiện "đang soạn tin" cho
-  người kia. Cần chủ nhà mở một cuộc chat an toàn rồi để robot chạy.
+  người kia. Cần chủ nhà mở một cuộc chat an toàn rồi để robot chạy (Plume đã đo như vậy
+  ngày 2026-12-11, mục trên).
 - **Claude**: ô soạn của app Claude có thể là ô lệnh của chính phiên đang chạy; không gõ.
 
 ### Bẫy khi đo
@@ -736,13 +766,7 @@ bước kiểm đếm số ô khác 0, phải đúng bằng số mục; `testRej
   Phép đo: `/tmp/evlog com.apple.TextEdit 10`, rồi gõ TAY `ok. viet` vào
   TextEdit, xem event HID sau chữ hoa tổng hợp có `SHIFT` không. Có → cờ đang
   giữ đúng việc; không → cờ vá một thứ không tồn tại và nên gỡ.
-- **Messenger thật** (Plume hoặc bản Electron) — Zalo đã đo (mục GĐ5).
-- **TextEdit với "Sửa chính tả tự động" của macOS bật** (GĐ3, giống hệt trước/sau): robot
-  gõ `toio lmaf vieecj ddi` ra "Tôi làm việc dì" (lượt đầu "Tôi àm việc dì"); Chrome ra
-  đúng "làm việc đi". Nghi tự sửa của macOS chen vào lần thay chữ, như ghi chép 2026-12-05;
-  chưa đo với tự sửa macOS tắt.
-- **Hộp thoại Lưu (sheet native) gõ lại sau khi xoá hết** (GĐ3, giống hệt trước/sau):
-  `vieetj nam` lượt đầu ra "việt nam", gõ lại sau 8 Backspace thì ra thô "vieetj nam".
-  Trong ô soạn thảo TextEdit cùng kịch bản thì đúng. Chưa rõ do vkey hay do ô tên tệp.
-- **Spotlight với bản GĐ3**: robot mở Spotlight bằng ⌘Space qua System Events không ổn
-  định (phím rơi về TextEdit), nên chưa đo. Thử tay: ⌘Space, gõ `vieetj nam`.
+- **Messenger bản Electron** — chưa cài trên máy đo. Plume đã đo (mục "Plume, TextEdit, hộp
+  thoại Lưu").
+- **Spotlight**: robot không mở được Spotlight trên macOS 27 (⌘Space qua System Events không
+  tác dụng, `open Spotlight.app` bị launchd từ chối). Thử tay: ⌘Space, gõ `vieetj nam`.

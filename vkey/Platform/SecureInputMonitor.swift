@@ -88,6 +88,46 @@ final class SecureInputMonitor {
     return "pid \(pid)"
   }
 
+  // MARK: - Notice
+
+  /// Lần cuối đã hiện thông báo nổi cho từng tiến trình giữ secure input.
+  private var noticeShownAt: [String: Date] = [:]
+
+  /// Đo GĐ5: khi một app NỀN giữ secure input, event tap không nhận keyDown nào, vkey không
+  /// gõ được ở BẤT KỲ app nào. Dòng cảnh báo trong menu không đủ (người dùng không mở menu
+  /// khi gõ không ra dấu), nên báo thêm một lần bằng HUD. Trả `true` khi nên hiện.
+  func shouldShowNotice(
+    holder: String?, previousHolder: String?, typingEnabled: Bool, now: Date = Date()
+  ) -> Bool {
+    guard
+      Self.shouldShowNotice(
+        holder: holder, previousHolder: previousHolder, typingEnabled: typingEnabled,
+        lastShown: holder.flatMap { noticeShownAt[$0] }, now: now),
+      let holder
+    else { return false }
+    noticeShownAt[holder] = now
+    return true
+  }
+
+  /// Khoảng tối thiểu giữa hai lần báo cho cùng một tiến trình.
+  static let noticeCooldown: TimeInterval = 600
+
+  /// Báo khi một tiến trình VỪA bắt đầu bị coi là giữ secure input ngoài ý muốn (cảnh báo
+  /// trong menu vừa hiện hoặc đổi tên), vkey đang bật gõ, và chưa báo nó trong 10 phút.
+  static func shouldShowNotice(
+    holder: String?, previousHolder: String?, typingEnabled: Bool,
+    lastShown: Date?, now: Date
+  ) -> Bool {
+    guard let holder, holder != previousHolder, typingEnabled else { return false }
+    if let lastShown, now.timeIntervalSince(lastShown) < noticeCooldown { return false }
+    return true
+  }
+
+  static func noticeMessage(holder: String) -> String {
+    "\(holder) đang giữ chế độ nhập an toàn (Secure Input) nên macOS không chuyển phím cho "
+      + "vkey. Bấm ra ngoài ô mật khẩu của \(holder) hoặc thoát nó để gõ tiếng Việt lại."
+  }
+
   // MARK: - System Queries & Pure Decision Logic
 
   /// PID của tiến trình đang giữ secure input từ IORegistry (`IOConsoleUsers[].kCGSSessionSecureInputPID`).

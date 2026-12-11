@@ -261,6 +261,13 @@ class EventHook {
   func secureInputWarningHolder(systemFlag: Bool) -> String? {
     secureInputMonitor.warningHolder(systemFlag: systemFlag)
   }
+
+  func shouldShowSecureInputNotice(
+    holder: String, previousHolder: String?, typingEnabled: Bool
+  ) -> Bool {
+    secureInputMonitor.shouldShowNotice(
+      holder: holder, previousHolder: previousHolder, typingEnabled: typingEnabled)
+  }
 }
 
 // MARK: - Event Tap Callback

@@ -426,6 +426,48 @@ final class SecureInputLockScopeTests: XCTestCase {
       ownerPID: 3788, ownPID: 77, screenLocked: true, standingAsideForPasswordEntry: aside())
     XCTAssertEqual(asked, 0)
   }
+
+  // MARK: Thông báo nổi (6.8)
+
+  /// HUD báo một lần khi cảnh báo vừa hiện (hoặc đổi tên kẻ giữ), chỉ khi đang bật gõ,
+  /// và không báo lại cùng kẻ giữ trong `noticeCooldown`.
+  func testNoticeShowsOnceWhenAHolderAppears() throws {
+    let t0 = Date(timeIntervalSince1970: 1_000_000)
+    func notice(_ holder: String?, prev: String? = nil, enabled: Bool = true,
+                last: Date? = nil, at now: Date = t0) -> Bool {
+      SecureInputMonitor.shouldShowNotice(
+        holder: holder, previousHolder: prev, typingEnabled: enabled, lastShown: last, now: now)
+    }
+    XCTAssertTrue(notice("Google Chrome"), "cảnh báo vừa hiện")
+    XCTAssertTrue(notice("Google Chrome", prev: "1Password"), "đổi kẻ giữ")
+    XCTAssertFalse(notice("Google Chrome", prev: "Google Chrome"), "vẫn kẻ giữ cũ: đã báo rồi")
+    XCTAssertFalse(notice(nil, prev: "Google Chrome"), "hết bị giữ")
+    XCTAssertFalse(notice("Google Chrome", enabled: false), "đang tắt gõ: không cần báo")
+    XCTAssertFalse(
+      notice("Google Chrome", last: t0.addingTimeInterval(-60)), "vừa báo 1 phút trước")
+    XCTAssertTrue(
+      notice("Google Chrome", last: t0.addingTimeInterval(-SecureInputMonitor.noticeCooldown)),
+      "hết thời gian chờ")
+  }
+
+  func testNoticeCooldownIsRememberedPerHolder() throws {
+    let monitor = SecureInputMonitor()
+    let t0 = Date(timeIntervalSince1970: 1_000_000)
+    XCTAssertTrue(monitor.shouldShowNotice(
+      holder: "Google Chrome", previousHolder: nil, typingEnabled: true, now: t0))
+    // Cảnh báo tắt rồi bật lại ngay (ô mật khẩu vừa đóng mở): không báo lần hai.
+    XCTAssertFalse(monitor.shouldShowNotice(
+      holder: "Google Chrome", previousHolder: nil, typingEnabled: true,
+      now: t0.addingTimeInterval(30)))
+    XCTAssertTrue(monitor.shouldShowNotice(
+      holder: "1Password", previousHolder: "Google Chrome", typingEnabled: true,
+      now: t0.addingTimeInterval(40)), "kẻ giữ khác có thời gian chờ riêng")
+    XCTAssertTrue(monitor.shouldShowNotice(
+      holder: "Google Chrome", previousHolder: nil, typingEnabled: true,
+      now: t0.addingTimeInterval(SecureInputMonitor.noticeCooldown + 1)))
+    XCTAssertTrue(SecureInputMonitor.noticeMessage(holder: "Google Chrome")
+      .contains("Google Chrome"))
+  }
 }
 
 
