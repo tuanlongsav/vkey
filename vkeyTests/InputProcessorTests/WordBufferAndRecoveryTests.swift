@@ -527,3 +527,79 @@ final class CommitReplacementPreviousWordStateTests: XCTestCase {
     XCTAssertEqual(p.transformed, "", "Backspace sau macro không được hồi sinh 'dc'")
   }
 }
+
+// MARK: - Phím dấu gỡ dấu không liền kề (không được nuốt phím)
+
+/// `ootoo` ("ôtô") từng ra "ôt": phím `o` thứ ba gỡ mũ của cặp `oo` đầu dù không gõ liền
+/// (`ôt` → `ot`, phím biến mất), rồi phím thứ tư đặt lại mũ và huỷ dấu kiểu gõ đúp không nối
+/// phím thô → mất 2 phím. Gỡ một dấu do phím KHÔNG liền trước đặt = các phím không còn là
+/// một âm tiết → khoá phím thô như `eekip` / VNI `o6to6`, ⌫ về lại chữ trước đó.
+final class NonAdjacentMarkToggleTests: SpellResetTestCase {
+
+  func testTelexNonAdjacentCircumflexRepeatKeepsEveryKey() {
+    XCTAssertEqual(telex("ootoo"), "ootoo")
+    XCTAssertEqual(telex("ooto"), "ooto")
+    XCTAssertEqual(telex("aataa"), "aataa")
+    XCTAssertEqual(telex("eetee"), "eetee")
+    XCTAssertEqual(telex("oocoo"), "oocoo")
+    XCTAssertEqual(telex("ootoos"), "ootoos")
+    XCTAssertEqual(telex("ootoox"), "ootoox")
+    XCTAssertEqual(telex("tieetee"), "tieetee")
+  }
+
+  func testTelexNonAdjacentHornBreveAndToneRepeatKeepsEveryKey() {
+    XCTAssertEqual(telex("tuwtw"), "tuwtw")
+    XCTAssertEqual(telex("awtw"), "awtw")
+    XCTAssertEqual(telex("tasts"), "tasts")
+    XCTAssertEqual(telex("tastss"), "tastss")
+  }
+
+  func testVniNonAdjacentMarkRepeatKeepsEveryKey() {
+    XCTAssertEqual(vni("o6to6"), "o6to6")
+    XCTAssertEqual(vni("o6t6"), "o6t6")
+    XCTAssertEqual(vni("o6t66"), "o6t66")
+    XCTAssertEqual(vni("ta1t1"), "ta1t1")
+    XCTAssertEqual(vni("to7t7"), "to7t7")
+  }
+
+  /// Đối chứng: huỷ dấu gõ đúp liền kề, đặt mũ muộn, đổi thanh giữ nguyên hành vi.
+  func testAdjacentCancelAndLateMarksUnchanged() {
+    XCTAssertEqual(telex("ooo"), "oo")
+    XCTAssertEqual(telex("tass"), "tas")
+    XCTAssertEqual(telex("uww"), "uw")
+    XCTAssertEqual(telex("benhe"), "bênh")
+    XCTAssertEqual(telex("tieengs"), "tiếng")
+    XCTAssertEqual(telex("tasf"), "tà")
+    XCTAssertEqual(telex("ddoongf"), "đồng")
+    XCTAssertEqual(vni("o66"), "o6")
+    XCTAssertEqual(vni("a11"), "a1")
+    XCTAssertEqual(vni("benh6"), "bênh")
+  }
+
+  /// Xuống từ bằng Space thật: không bước nào sau đó (chính tả, tự sửa) làm mất phím.
+  func testSpaceAfterNonAdjacentToggleKeepsEveryKey() {
+    let snapshot = MeasurementTyping.applyMeasurementDefaults()
+    defer { snapshot.restore() }
+    for (method, raw) in [(TypingMethods.Telex, "ootoo"), (.Telex, "aataa"), (.Telex, "eetee"),
+                          (.Telex, "oocoo"), (.VNI, "o6to6"), (.VNI, "o6t6")] {
+      let outcome = MeasurementTyping.runSingle(method: method, context: [], raw: raw)
+      XCTAssertEqual(outcome.rawTyped, raw, "\(method) \(raw)")
+      XCTAssertEqual(outcome.final, raw, "\(method) \(raw) sau Space")
+    }
+  }
+
+  /// ⌫ sau khi khoá phím thô quay về đúng chữ trước phím gỡ dấu.
+  func testBackspaceAfterNonAdjacentToggleRollsBack() {
+    let p = InputProcessor(method: .Telex)
+    p.newWord()
+    for c in "ooto" { p.push(char: c) }
+    XCTAssertEqual(p.transformed, "ooto")
+    XCTAssertTrue(p.stopProcessing)
+    _ = p.pop(usesNFC: true)
+    XCTAssertEqual(p.transformed, "ôt")
+    XCTAssertFalse(p.stopProcessing)
+    p.push(char: "o")
+    p.push(char: "o")
+    XCTAssertEqual(p.transformed, "ootoo")
+  }
+}

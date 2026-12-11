@@ -4,6 +4,10 @@
 
 ## [Chưa phát hành]
 
+### 🐛 Gõ lại phím dấu cách quãng không còn mất phím
+
+- Gõ `ootoo` (định gõ "ôtô") từng ra "ôt": phím `o` thứ ba gỡ mũ của cặp `oo` đầu dù không gõ liền, rồi phím `o` thứ tư đặt lại mũ, mất hai phím. Cùng lỗi ở `aataa`, `eetee`, `oocoo`, `tuwtw` ("tut"), `tasts` ("tat"), VNI `o6t6` ("ot"), `ta1t1` ("tat"), `u7u7` ("uu"). Nay phím dấu gỡ một dấu mà phím đặt dấu đó không gõ ngay trước được xử lý như chữ không thành âm tiết: vkey trả đúng các phím đã gõ (`ootoo`, `o6t6`), giống `eekip` hay VNI `o6to6` vốn đã vậy, và ⌫ quay về chữ trước đó ("ôt"). Huỷ dấu bằng hai phím liền nhau giữ nguyên: `ooo` → "oo", `tass` → "tas", VNI `o66` → "o6".
+
 ### ⚡ Gõ nhẹ hơn cho cả máy
 
 - vkey bớt hỏi Trợ năng (Accessibility) ở mỗi phím. Trước đây mỗi lần bấm phím, vkey hỏi app đang gõ "ô này là ô gì" bằng nhiều câu hỏi Trợ năng (7–8 câu ở TextEdit, 21 câu ở thanh địa chỉ Chrome), kể cả khi vkey đang tắt gõ. Phím phải chờ app trả lời xong mới tới app. Nay vkey nhớ câu trả lời theo đúng ô đang gõ, và chỉ hỏi lại khi ô đổi, khi bạn click, bấm Tab, Return, Esc, phím mũi tên, phím ⌘, hoặc sau 2 giây.

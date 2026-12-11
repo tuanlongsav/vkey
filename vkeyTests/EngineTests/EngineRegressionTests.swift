@@ -321,7 +321,10 @@ final class EngineFixesV423Tests: XCTestCase {
   func testE2_VNIHornToggleOffStillWorks() {
     XCTAssertEqual(vni("u7"), "ư")
     XCTAssertEqual(vni("o7"), "ơ")
-    XCTAssertEqual(vni("u7u7"), "uu", "hai phím 7 kề nhau vẫn huỷ móc")
+    XCTAssertEqual(vni("u77"), "u7", "hai phím 7 kề nhau vẫn huỷ móc")
+    // Phím 7 KHÔNG liền kề gỡ móc từng nuốt cả hai phím 7 (`u7u7` → "uu"); nay khoá phím
+    // thô như `o6t6` (`NonAdjacentMarkToggleTests`).
+    XCTAssertEqual(vni("u7u7"), "u7u7")
   }
 
   // MARK: E3 — VNI thiếu guard `conLai` (đối xứng với Telex)

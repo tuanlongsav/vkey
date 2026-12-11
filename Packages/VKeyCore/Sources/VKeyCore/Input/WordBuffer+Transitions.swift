@@ -43,6 +43,28 @@ extension WordBuffer {
     return state
   }
 
+  /// Phím dấu vừa GỠ một dấu mà phím đặt dấu đó không gõ liền trước (`oot` + `o`,
+  /// `tast` + `s`, VNI `o6t` + `6`). Engine đảo dấu theo trạng thái (`withMu` / `withTone`
+  /// bật–tắt) nên coi phím đó là lần gõ thứ hai, còn huỷ dấu gõ đúp
+  /// (`engine.shouldStopProcessing`, `stopOnEngineCancel`) chỉ nhận cặp phím liền nhau —
+  /// phím bị nuốt: `ooto` → "ot", rồi `ootoo` → "ôt" (mất 2 phím). Các phím đó không còn
+  /// là một âm tiết nên `push` xử lý như recovery: khoá phím thô, ⌫ về lại chữ trước.
+  /// Gỡ dấu do phím liền trước (`ooo`, `tass`, VNI `o66`) vẫn là huỷ dấu gõ đúp.
+  static func removesNonAdjacentMark(
+    from old: TiengVietState,
+    to new: TiengVietState,
+    appliedMark: Bool,
+    keys: ArraySlice<Character>
+  ) -> Bool {
+    guard appliedMark, keys.count >= 2 else { return false }
+    let removedMark = (old.dauMu != .khongMu && new.dauMu == .khongMu)
+      || (old.dauThanh != .bang && new.dauThanh == .bang)
+    guard removedMark else { return false }
+    let last = keys[keys.endIndex - 1].lowercased()
+    let previous = keys[keys.endIndex - 2].lowercased()
+    return last != previous
+  }
+
   /// Gõ đúp huỷ dấu (`engine.shouldStopProcessing`): dừng xử lý, và nối phím thô
   /// khi lần huỷ không làm chuỗi dài thêm (J2, xem `shouldAppendRawKey`).
   private mutating func stopOnEngineCancel(
@@ -201,10 +223,14 @@ extension WordBuffer {
       stoppedByEnglishWord = false
       wordState = .empty
       var replayValid = true
-      for k in keys {
-        let result = engine.push(char: k, state: wordState, options: options)
+      for i in keys.indices {
+        let before = wordState
+        let result = engine.push(char: keys[i], state: wordState, options: options)
         wordState = result.state
-        if wordState.needsRecovery(options: options) {
+        if wordState.needsRecovery(options: options)
+          || Self.removesNonAdjacentMark(
+            from: before, to: wordState, appliedMark: result.appliedMark, keys: keys[...i])
+        {
           replayValid = false
           break
         }
@@ -244,12 +270,21 @@ extension WordBuffer {
       return
     }
 
+    let stateBeforeKey = wordState
     let result = engine.push(char: char, state: wordState, options: options)
     wordState = result.state
 
     if isPossibleToneCancel, wordState.dauThanh == .bang, keys.count >= 4,
        env.isInstantRestoreEnglish(keysStr) {
       applyToneCancelEnglishLock(fullKeys: keys, lastChar: char, options: options)
+      return
+    }
+
+    if Self.removesNonAdjacentMark(
+      from: stateBeforeKey, to: wordState, appliedMark: result.appliedMark, keys: keys[...])
+    {
+      lockToRaw(rawKeys, englishWord: false, pushing: nil, rollback: rollback, options: options)
+      wordState = Self.rawState(for: keys, options: options)
       return
     }
 
