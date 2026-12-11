@@ -6,6 +6,28 @@
     <description>Most recent changes for vkey.</description>
     <language>vi</language>
     <item>
+      <title>Version 6.6 — Tự sửa theo cặp âm tiết, gõ nhanh đúng thứ tự</title>
+      <sparkle:version>60600</sparkle:version>
+      <sparkle:shortVersionString>6.6</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <pubDate>Fri, 11 Dec 2026 07:51:41 +0700</pubDate>
+      <enclosure
+        url="https://github.com/tuanlongsav/vkey/releases/download/v6.6/vkey-6.6.dmg"
+        sparkle:edSignature="KlmfPj2wCbOrgpRwhNhPytkwZ6v6/i3yFpC7jKCziU9oJuSfGcbs95kgAgFJvxunpZnSzLfXnTyr/Oc5q9mODA=="
+        length="8382872"
+        type="application/octet-stream"
+      />
+      <description><![CDATA[
+        <h2>v6.6 — Tự sửa theo cặp âm tiết, gõ nhanh đúng thứ tự</h2>
+        <ul>
+          <li><strong>Tự sửa theo cặp âm tiết trên Wikipedia</strong>: vkey biết hai âm tiết nào hay đứng cạnh nhau, nên sửa được lỗi kép ở hư từ dù cặp không có trong từ điển cụm (<code>tôi khongg</code> → "không") và phân định hai cụm cùng có trong từ điển (<code>dann số</code> → "dân số"). Cặp yếu thì vkey không đoán.</li>
+          <li><strong>Gõ nhanh không còn lẫn chữ ở app gửi "Từng phím"</strong> (Zalo, Slack, Discord, Telegram, Claude, Messenger, terminal): gõ tiếp ngay sau một lần tự sửa hay sửa ngược, phím mới không còn rơi vào giữa từ đang được gõ lại (trước: <code>lmaf vieecj ddi</code> gõ nhanh ra "Làm vdiệcđi").</li>
+          <li><strong>Đo trên câu thật</strong>: 2.000 câu báo chí, sửa đúng 49,1% → 54,4%, sửa sai 10,5% → 9,0%.</li>
+        </ul>
+        <p>760 test đạt, 4 bỏ qua.</p>
+      ]]></description>
+    </item>
+    <item>
       <title>Version 6.5 — Tự sửa thiếu chữ và lỗi kép</title>
       <sparkle:version>60500</sparkle:version>
       <sparkle:shortVersionString>6.5</sparkle:shortVersionString>
