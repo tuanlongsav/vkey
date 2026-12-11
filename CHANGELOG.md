@@ -19,6 +19,12 @@
 - "Kết hợp quen" trên Wikipedia nới từ "chiếm ≥ 1% số lần xuất hiện của từ trước và ≥ 300 lần" xuống "≥ 0,3% và ≥ 100 lần". Thêm nhiều cặp hư từ làm bằng chứng ngữ cảnh (`hùng thì` + `vaax` → "vẫn", trước: "vã").
 - Gõ nửa đầu một từ láy không còn bị sửa: `dốc` + `thoai` giữ "thoai" (để gõ tiếp "thoai thoải"), trước đây thành "dốc thoải".
 
+### 🪶 Nhẹ bộ nhớ hơn, mở app nhanh hơn
+
+- Từ điển cụm tự sửa (77.534 cụm cùng tiền tố của chúng) nay được dựng sẵn thành tệp `autocorrect-phrases.bin`; mở app chỉ ánh xạ tệp vào bộ nhớ, không còn dựng hơn 100 nghìn chuỗi lẻ. Phần này giảm từ khoảng 6,1 MB heap xuống gần 0, cả từ điển tự sửa từ 8,5 xuống khoảng 2,2 MB. Kết quả tra giữ nguyên: test đối chiếu từng cụm, từng tiền tố với cách lưu cũ, và bộ đo tự sửa cho kết quả trùng từng byte với bản trước.
+- Đo trên MacBook (bản dev ký Apple Development, 5 lần mở mỗi bản): footprint 45–48 MB còn 39–42 MB. Nạp từ điển tự sửa khi mở app từ 23 ms (trung vị) còn 5 ms.
+- Tệp `.bin` thiếu, hỏng hoặc không khớp `autocorrect-phrases.txt` thì app tự dựng từ `.txt` như trước. Đổi `.txt` thì phải sinh lại `.bin` (lệnh trong `AutocorrectDictionary.swift`); test và script phát hành chặn khi quên.
+
 ### 🔬 Đo lường
 
 - Tự sửa trên câu thật (`TypoRealTextMeasurementTests`, 18.234 ca hợp lệ): **đúng 54,4% → 58,6%, bỏ sót 36,6% → 36,0%, sai 9,0% → 5,4%**. So từng ca: 1.345 ca tốt lên, 27 ca kém đi. Câu gõ đúng bị đổi 11 → 10 / 40.572 âm tiết (bỏ được `thoai`; 10 ca còn lại do Telex đổi chữ khi gõ: `boong`, `êkip`, `nilông`…).
@@ -40,6 +46,8 @@
 - Ngưỡng để sửa chính tả `k`/`c` nhường cho ứng viên có bằng chứng ngữ cảnh: chỉ áp cho sửa chính tả và bỏ đúp dấu mũ. Áp cả cho sửa lặp phím thì mất 15 ca lặp phím thuần, nên không áp. Đo chênh cặp âm tiết ở 3 / 2 / 1 bit: 21 / 23 / 25 ca tốt lên so với nền, không ca nào kém đi. Nấc 0 bit chỉ thêm 2 ca, nên chọn 1 bit.
 - Bộ đo tổng hợp: đúng 92,0% → 92,2%, bỏ sót 6,5% → 6,4%, sai 1,5% → 1,4%. Lỗi kép xuôi sửa sai 6,2% → 5,7% (khép mục cổng còn lệch của đợt cặp âm tiết). Lỗi kép ngược đúng 76,3% → 81,0%, sai giữ 11,7%. `dup-lạc-cụm`: sai giữ 12 / 902, đúng 867 → 862 (5 ca thành bỏ sót, là chữ hiếm gõ lặp phím thuần). Cụm gõ đúng 0 / 1.000, tiếng Anh 262 / 10.948, viết tắt 128 / 141 giữ nguyên. Bộ 179 ca: đúng 118, sai 0, sửa nhầm 0, như trước.
 - Xếp hạng tự sửa không chậm thêm: hai đợt đo xen kẽ với bản trước (6 và 8 vòng), trung vị mọi mục của `typoRanking` lệch trong ±2%. Một đợt khác chạy lúc máy quá tải lệch tới +18% ở mục nhanh nhất (0,4 ms), nhưng đợt đó nhiễu, không đo được gì.
+- Bộ đo bộ nhớ mới `MemoryFootprintMeasurementTests` (tự chọn, `TEST_RUNNER_VKEY_MEASURE=1`): heap của từng bảng từ điển, từ điển cá nhân và thống kê, cộng phép so tốc độ bảng cụm cũ / mới trong cùng tiến trình. Bộ đo đọc dữ liệu của máy qua bản sao tạm. Số đầy đủ ở `Tools/probe/README.md`, mục "GĐ6".
+- Mốc khởi động: mỗi bước nạp từ điển ghi một dòng log (category `startup`) gồm thời gian của bước và số mili giây tính từ lúc mở app; xem bằng `log stream --level info --predicate 'subsystem == "dev.longht.vkey" AND category == "startup"'`.
 - Bộ đo đường nóng mới, tắt mặc định (`defaults write dev.longht.vkey.dev debug-hot-path-meter -bool true`). Bộ đo ghi thời gian xử lý mỗi phím, số câu hỏi Trợ năng mỗi phím, số lần macOS tắt event tap, số lần trục NFC/NFD đổi giữa một từ. Bộ đo không ghi phím hay chữ. Cách đo và số đầy đủ ở `Tools/probe/README.md` (mục "GĐ3"), script `Tools/probe/hotpath_measure.sh`.
 - Các công tắc mà event tap đọc mỗi phím (Smart Switch, phím tắt chỉ-modifier, chạm phím giữ từ, viết hoa đầu câu, chính tả, thống kê, sửa ngược, macro) nay đọc qua bộ đệm, không đọc thẳng UserDefaults mỗi lần.
 

@@ -11,10 +11,20 @@
 //  tiếng Việt lọc bot, CC BY-SA 4.0). Dòng cũ không có cột tần suất vẫn đọc được.
 //  Chỉ phục vụ xếp hạng ứng viên của `TypoCorrector`; tách hẳn khỏi từ điển cá nhân.
 //
+//  Bảng cụm nạp từ tệp dựng sẵn `Resources/autocorrect-phrases.bin` (`CompactPhraseTable`,
+//  ánh xạ `mmap`, khỏi dựng lúc mở app); thiếu tệp, hỏng, hoặc kích thước `.txt` không khớp
+//  tệp đã ghi trong đó → dựng từ `.txt` như cũ. Đổi `autocorrect-phrases.txt` (hay cách chuẩn
+//  hoá khoá) thì sinh lại tệp:
+//    TEST_RUNNER_VKEY_UPDATE_PHRASE_BIN=1 xcodebuild -project vkey.xcodeproj -scheme vkey \
+//      -destination 'platform=macOS' -derivedDataPath /tmp/vkey-dd \
+//      -only-testing:vkeyTests/CompactPhraseTableTests/testBundledBinaryMatchesText test
+//  Không sinh lại thì test đó hỏng, và `Tools/release_build.sh` dừng (so SHA-256).
+//
 
 import Foundation
 import os
 import VKeyCore
+import VKeyPhraseTable
 
 final class AutocorrectDictionary {
   static let shared = AutocorrectDictionary()
@@ -26,18 +36,17 @@ final class AutocorrectDictionary {
     /// Gộp biến thể dấu cũ/mới (`hòa` ≡ `hoà`, `tụy` ≡ `tuỵ`) lấy tần suất lớn hơn.
     let frequency: [String: Int]
     /// Khoá = các âm tiết chuẩn hoá nối bằng dấu cách (2–4 âm tiết); giá trị = Zipf × 100 (> 0).
-    let phrases: [String: Int]
-    /// Mọi tiền tố thực sự (1…n−1 âm tiết) của mỗi cụm, nối bằng dấu cách.
-    let prefixes: Set<String>
+    /// Kèm mọi tiền tố thực sự (1…n−1 âm tiết) của mỗi cụm. Bảng gọn thay `[String: Int]` +
+    /// `Set<String>` (~6,1 → ~2,5 MB heap, GĐ6).
+    let phrases: CompactPhraseTable
     /// Cặp âm tiết liền nhau trên Wikipedia (`Resources/autocorrect-bigrams.bin`).
     let bigrams: BigramTable
 
-    static let empty = Tables(frequency: [:], phrases: [:], prefixes: [], bigrams: .empty)
+    static let empty = Tables(frequency: [:], phrases: .empty, bigrams: .empty)
 
-    init(frequency: [String: Int], phrases: [String: Int], prefixes: Set<String>, bigrams: BigramTable) {
+    init(frequency: [String: Int], phrases: CompactPhraseTable, bigrams: BigramTable) {
       self.frequency = frequency
       self.phrases = phrases
-      self.prefixes = prefixes
       self.bigrams = bigrams
     }
   }
@@ -58,12 +67,44 @@ final class AutocorrectDictionary {
   private let parseLock = NSLock()
   private let loader: () -> Tables
 
-  /// Nạp từ bundle app (mặc định).
+  private static let log = Logger(subsystem: "dev.longht.vkey", category: "autocorrect")
+
+  /// Nạp từ bundle app (mặc định). Bảng cụm lấy từ tệp dựng sẵn; `.txt` chỉ đọc khi tệp đó
+  /// không dùng được.
   convenience init() {
     self.init(syllableTSV: Bundle.textResource("autocorrect-syllables", withExtension: "tsv") ?? "",
               phraseText: Bundle.textResource("autocorrect-phrases", withExtension: "txt") ?? "",
-              bigramData: Bundle.dataResource("autocorrect-bigrams", withExtension: "bin"))
+              bigramData: Bundle.dataResource("autocorrect-bigrams", withExtension: "bin"),
+              prebuiltPhrases: Self.bundledPhraseTable())
   }
+
+  /// Bảng cụm ánh xạ từ `autocorrect-phrases.bin`; `nil` (kèm log) khi phải dựng từ `.txt`.
+  static func bundledPhraseTable() -> CompactPhraseTable? {
+    guard let bin = Bundle.resourceURL("autocorrect-phrases", withExtension: "bin") else {
+      log.error("thiếu autocorrect-phrases.bin, dựng bảng cụm từ .txt")
+      return nil
+    }
+    var sourceBytes: Int?
+    if let txt = Bundle.resourceURL("autocorrect-phrases", withExtension: "txt") {
+      var st = stat()
+      if stat(txt.path, &st) == 0 { sourceBytes = Int(st.st_size) }
+    }
+    guard let table = CompactPhraseTable(mappingFile: bin, expectedSourceBytes: sourceBytes) else {
+      log.error("autocorrect-phrases.bin hỏng hoặc lệch .txt, dựng bảng cụm từ .txt")
+      return nil
+    }
+    return table
+  }
+
+  /// Bảng cụm dựng từ nội dung `autocorrect-phrases.txt` (đúng luật của bộ nạp).
+  static func phraseTable(fromText text: String) -> CompactPhraseTable {
+    var text = text
+    var cache: [SmallUTF8Key: String] = [:]
+    return parsePhrases(&text, cache: &cache)
+  }
+
+  /// Bảng cụm đang dùng là bảng ánh xạ từ tệp dựng sẵn (test).
+  var usesPrebuiltPhraseTable: Bool { loadSynchronously().phrases.isMapped }
 
   /// Khoá tạm 16 byte lưu trực tiếp tối đa 15 byte UTF-8 thô + độ dài, dùng riêng trong
   /// `loader()` để cache `rawWord → lookupKey` bằng so sánh 2 thanh ghi `UInt64` (tránh băm
@@ -97,12 +138,12 @@ final class AutocorrectDictionary {
   init(
     syllableTSV: @escaping @autoclosure () -> String,
     phraseText: @escaping @autoclosure () -> String,
-    bigramData: @escaping @autoclosure () -> Data? = nil
+    bigramData: @escaping @autoclosure () -> Data? = nil,
+    prebuiltPhrases: @escaping @autoclosure () -> CompactPhraseTable? = nil
   ) {
     loader = {
       let bigrams = bigramData().flatMap { BigramTable(data: $0) } ?? .empty
       var sylRaw = syllableTSV()
-      var phrRaw = phraseText()
 
       var frequency: [String: Int] = [:]
       var keyCache: [SmallUTF8Key: String] = [:]
@@ -143,84 +184,95 @@ final class AutocorrectDictionary {
         }
       }
 
-      var phrases: [String: Int] = [:]
-      var prefixes: Set<String> = []
-      if !phrRaw.isEmpty {
-        phrases.reserveCapacity(min(100_000, max(16, phrRaw.utf8.count / 16)))
-        prefixes.reserveCapacity(min(70_000, max(16, phrRaw.utf8.count / 28)))
-        if keyCache.isEmpty {
-          keyCache.reserveCapacity(min(12_000, max(16, phrRaw.utf8.count / 120)))
-        }
+      let phrases: CompactPhraseTable
+      if let prebuilt = prebuiltPhrases() {
+        phrases = prebuilt
+      } else {
+        var phrRaw = phraseText()
+        phrases = Self.parsePhrases(&phrRaw, cache: &keyCache)
       }
+      return Tables(frequency: frequency, phrases: phrases, bigrams: bigrams)
+    }
+  }
 
-      var words: [String] = []
-      words.reserveCapacity(AutocorrectDictionary.phraseSyllableRange.upperBound + 1)
+  /// Quét `autocorrect-phrases.txt` thành bảng cụm. `cache`: khoá chuẩn của âm tiết ngắn đã
+  /// gặp (dùng chung với bước đọc tệp âm tiết).
+  private static func parsePhrases(
+    _ phrRaw: inout String, cache keyCache: inout [SmallUTF8Key: String]
+  ) -> CompactPhraseTable {
+    // Số dòng (ước số cụm) để định cỡ bảng một lần, khỏi dựng lại ô băm khi đang nạp.
+    var lineCount = 0
+    phrRaw.withUTF8 { buf in
+      guard var p = buf.baseAddress else { return }
+      let end = p + buf.count
+      while p < end, let hit = memchr(p, 0x0A, end - p) {
+        lineCount &+= 1
+        p = UnsafePointer(hit.assumingMemoryBound(to: UInt8.self)) + 1
+      }
+    }
+    var phrases = CompactPhraseTable.Builder(
+      expectedPhrases: phrRaw.isEmpty ? 0 : lineCount &+ 1,
+      expectedBlobBytes: phrRaw.utf8.count)
+    if !phrRaw.isEmpty {
+      if keyCache.isEmpty {
+        keyCache.reserveCapacity(min(12_000, max(16, phrRaw.utf8.count / 120)))
+      }
+    }
 
-      phrRaw.withUTF8 { buf in
-        let count = buf.count
-        var lineStart = 0
-        while lineStart < count {
-          var pos = lineStart
-          while pos < count && buf[pos] != 0x0A { pos &+= 1 }
-          var lineEnd = pos
-          if lineEnd > lineStart && buf[lineEnd &- 1] == 0x0D { lineEnd &-= 1 }
+    var words: [String] = []
+    words.reserveCapacity(AutocorrectDictionary.phraseSyllableRange.upperBound + 1)
 
-          if lineEnd > lineStart {
-            var tab = lineStart
-            while tab < lineEnd && buf[tab] != 0x09 { tab &+= 1 }
-            let phraseEnd: Int
-            var value = AutocorrectDictionary.defaultPhraseFrequency
-            if tab < lineEnd {
-              phraseEnd = tab
-              if let n = Self.parseInt(buf, start: tab &+ 1, end: lineEnd, positiveOnly: true) {
-                value = n
-              }
-            } else {
-              phraseEnd = lineEnd
+    phrRaw.withUTF8 { buf in
+      let count = buf.count
+      var lineStart = 0
+      while lineStart < count {
+        var pos = lineStart
+        while pos < count && buf[pos] != 0x0A { pos &+= 1 }
+        var lineEnd = pos
+        if lineEnd > lineStart && buf[lineEnd &- 1] == 0x0D { lineEnd &-= 1 }
+
+        if lineEnd > lineStart {
+          var tab = lineStart
+          while tab < lineEnd && buf[tab] != 0x09 { tab &+= 1 }
+          let phraseEnd: Int
+          var value = AutocorrectDictionary.defaultPhraseFrequency
+          if tab < lineEnd {
+            phraseEnd = tab
+            if let n = Self.parseInt(buf, start: tab &+ 1, end: lineEnd, positiveOnly: true) {
+              value = n
             }
+          } else {
+            phraseEnd = lineEnd
+          }
 
-            words.removeAll(keepingCapacity: true)
-            var i = lineStart
-            while i < phraseEnd {
-              while i < phraseEnd && buf[i] == 0x20 { i &+= 1 }
-              if i >= phraseEnd { break }
-              let wordStart = i
-              while i < phraseEnd && buf[i] != 0x20 { i &+= 1 }
-              let key = Self.lookupCached(buf, start: wordStart, end: i, cache: &keyCache)
-              if !key.isEmpty {
-                words.append(key)
-                if words.count > AutocorrectDictionary.phraseSyllableRange.upperBound {
-                  break
-                }
-              }
-            }
-
-            if AutocorrectDictionary.phraseSyllableRange.contains(words.count) {
-              // Không gọi `reserveCapacity` trên `phraseKey` để giữ nguyên SSO nội tuyến (≤ 15 byte)
-              // cho toàn bộ tiền tố 1 âm tiết và phần lớn cụm 2 âm tiết (tránh cấp phát heap).
-              let first = words[0]
-              prefixes.insert(first)
-              var phraseKey = first
-              for idx in 1..<words.count {
-                phraseKey.append(" ")
-                phraseKey.append(words[idx])
-                if idx < words.count &- 1 {
-                  prefixes.insert(phraseKey)
-                }
-              }
-              if let existing = phrases[phraseKey] {
-                if value > existing { phrases[phraseKey] = value }
-              } else {
-                phrases[phraseKey] = value
+          words.removeAll(keepingCapacity: true)
+          var i = lineStart
+          while i < phraseEnd {
+            while i < phraseEnd && buf[i] == 0x20 { i &+= 1 }
+            if i >= phraseEnd { break }
+            let wordStart = i
+            while i < phraseEnd && buf[i] != 0x20 { i &+= 1 }
+            let key = Self.lookupCached(buf, start: wordStart, end: i, cache: &keyCache)
+            if !key.isEmpty {
+              words.append(key)
+              if words.count > AutocorrectDictionary.phraseSyllableRange.upperBound {
+                break
               }
             }
           }
-          lineStart = pos &+ 1
-        }
-      }
 
-      return Tables(frequency: frequency, phrases: phrases, prefixes: prefixes, bigrams: bigrams)
+          if AutocorrectDictionary.phraseSyllableRange.contains(words.count) {
+            // Khoá = các âm tiết nối bằng một dấu cách (đúng như `phraseLookupKey`); trùng
+            // khoá → giữ giá trị lớn hơn; tiền tố 1…n−1 âm tiết thêm khi cụm mới.
+            phrases.beginPhrase()
+            for word in words { phrases.appendWord(word) }
+            phrases.commitPhrase(value: value)
+          }
+        }
+        lineStart = pos &+ 1
+      }
     }
+    return phrases.build()
   }
 
   @inline(__always)
@@ -295,7 +347,7 @@ final class AutocorrectDictionary {
   /// `0` khi không phải cụm trong từ điển (hoặc chưa nạp xong).
   func phraseFrequency(_ words: [String]) -> Int {
     guard Self.phraseSyllableRange.contains(words.count) else { return 0 }
-    return loaded().phrases[Self.phraseKey(words)] ?? 0
+    return loaded().phrases.value(forKey: Self.phraseKey(words)) ?? 0
   }
 
   /// `words` (2–4 âm tiết, theo thứ tự) là một từ ghép / thành ngữ trong từ điển.
@@ -306,7 +358,7 @@ final class AutocorrectDictionary {
   /// `words` (1…3 âm tiết) là tiền tố THỰC SỰ (ngắn hơn) của ít nhất một cụm trong từ điển.
   func isPhrasePrefix(_ words: [String]) -> Bool {
     guard !words.isEmpty, words.count < Self.phraseSyllableRange.upperBound else { return false }
-    return loaded().prefixes.contains(Self.phraseKey(words))
+    return loaded().phrases.containsPrefix(Self.phraseKey(words))
   }
 
   /// Bảng cặp âm tiết liền nhau trên Wikipedia (`BigramTable`); rỗng khi thiếu / hỏng tệp.

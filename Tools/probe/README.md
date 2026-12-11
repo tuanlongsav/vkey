@@ -555,6 +555,142 @@ và 2/100.
   Trợ năng) bật cửa sổ giới thiệu và cướp focus: robot dừng ở `--guard`, `runner` nối tiếp.
 - Đổi app bằng System Events làm Zalo / Telegram mất focus ô soạn: phải bấm lại vào ô.
 
+## Kết quả đã đo — GĐ6: bộ nhớ từ điển và thời gian khởi động (2026-12-11)
+
+**Câu hỏi:** vkey 6.6 chạy có footprint 41–52 MB, trong đó Malloc Small 25–32 MB. Bảng từ
+điển nào chiếm bao nhiêu? Ngưỡng sửa: chỉ đổi cấu trúc bảng nào chiếm trên 5 MB, và kết
+quả tra phải giữ nguyên.
+
+**Cách đo:**
+
+1. Bộ đo tự chọn `MemoryFootprintMeasurementTests`. Mỗi bảng dựng lại từ tệp và giữ sống
+   trong lúc đo. Số đo là chênh lệch `malloc_zone_statistics(nil).size_in_use` trước và sau
+   (byte heap đang dùng, gồm phần dư của khối malloc), lấy trung vị của 3 lần. Gói cập nhật
+   và thống kê của máy được chép vào thư mục tạm rồi mới đọc. Báo cáo ra
+   `/tmp/vkey-memory-measure.txt`.
+
+   ```bash
+   TEST_RUNNER_VKEY_MEASURE=1 xcodebuild -project vkey.xcodeproj -scheme vkey \
+     -destination 'platform=macOS' -derivedDataPath /tmp/vkey-dd-gd6 \
+     -only-testing:vkeyTests/MemoryFootprintMeasurementTests test
+   ```
+
+2. `heap -sortBySize <pid>` và `footprint <pid>` trên app thật để đối chiếu.
+3. Mốc khởi động (`vkey/App/StartupTrace.swift`):
+   - Mỗi bước nạp ghi một khoảng `OSSignposter` (subsystem `dev.longht.vkey`, category
+     `startup`) và một dòng log, gồm thời gian của bước và số mili giây tính từ lúc tiến
+     trình mở (kernel `p_starttime`).
+   - Xem bằng lệnh:
+
+     ```bash
+     log stream --level info --predicate 'subsystem == "dev.longht.vkey" AND category == "startup"'
+     ```
+
+   - Đo trên bản Release ký Apple Development (bundle `dev.longht.vkey.dev`, đặt sẵn tắt gõ
+     và tắt Smart Switch). Mỗi bản mở 5 lần, lần nào cũng đọc `footprint` sau 8 giây.
+
+**Heap theo bảng** (bộ đo trên, máy có gói cập nhật v13 cùng thống kê thật; số trước/sau
+đo cùng ngày, cùng máy):
+
+Cột "Sau" là đường mặc định của app: bảng cụm ánh xạ từ `autocorrect-phrases.bin`. Trong ngoặc là
+bảng gọn dựng từ `.txt` (đường dự phòng).
+
+| Bảng | Mục | Trước (KB) | Sau (KB) |
+|---|---|---|---|
+| `AutocorrectDictionary`: tần suất âm tiết | 8,8 nghìn | 510 | 400 |
+| `AutocorrectDictionary`: cụm + tiền tố | 77.534 cụm, 30.120 tiền tố | **6.120** | **≈ 0** (2.544) |
+| ↳ `phrases [String: Int]` (cũ, dựng riêng) | 77.534 (14.019 khoá > 15 byte) | 3.974 | — |
+| ↳ `prefixes Set<String>` (cũ, dựng riêng) | 30.120 | 1.206 | — |
+| `BigramTable` (chép `.bin` ra mảng + chỉ mục `[String: Int]`) | 451.705 cặp | 1.841 | 1.842 |
+| **`AutocorrectDictionary` cộng lại** | | **8.471** | **≈ 2.240** (4.786) |
+| `LexiconManager` (snapshot đủ, gói) | | 1.617 | 1.617 |
+| ↳ `SyllableIndex` (gói vn + keep) | 8.793 âm tiết | 1.072 | — |
+| ↳ `vnCanonicalKeys` | 8.710 | 544 | — |
+| ↳ `vnLexicon` / `enLexicon` (mỗi bảng) | 8.793 / 10.960 | 272 | — |
+| `EnVnReference` (`en_vn_mapping`) | 3.019 | 112 | 112 |
+| `SuggestionService` (bảng gập dấu) | | 432 | 432 |
+| Thống kê: tuần hiện tại / `MeaningfulUsageModel` | — / 7,5 nghìn | 164 / 594 | 161 / 591 |
+| `PersonalUsage` | 3,5 nghìn | 387 | 383 |
+| Tiếng Anh nhúng `english-common.txt` (chỉ khi không có gói) | 10.948 | 272 | 272 |
+| Giải mã `lexicon-update.json` (đỉnh tạm, thả sau `reload`) | 446 KB | 673 | 692 |
+
+Chỉ có cặp cụm + tiền tố vượt ngưỡng 5 MB. Các bảng khác đều dưới 2 MB nên giữ nguyên:
+`BigramTable` nằm trong VKeyCore, thuộc phần việc của GĐ4.
+
+**Đối chiếu trên app thật** (`heap -sortBySize`, 6.6 đang chạy, footprint 41,7 MB):
+- Heap tổng là 21,9 MB.
+- `_DictionaryStorage<String, Int>` 4,5 MB (21 khối) và `_SetStorage<String>` 4,1 MB (54 khối),
+  cộng `StringStorage` 1,3 MB (20.553 chuỗi). Từ điển chiếm khoảng một nửa heap.
+- Phần Malloc Small còn lại là AppKit, SwiftUI và khoảng trống phân mảnh.
+
+**Đã sửa, hai bước:**
+
+1. `CompactPhraseTable` thay cặp `[String: Int]` + `Set<String>`:
+   - Một blob UTF-8 chứa mọi khoá cụm, cộng hai bảng băm địa chỉ mở `UInt32`. Tiền tố trỏ thẳng
+     vào blob, không chép chuỗi. Từ 6,1 xuống 2,5 MB heap.
+   - Riêng bước này làm Debug chậm đi: warmUp +12,8%, `hotLookups` +2,9%. Ở `-Onone`, mã con trỏ
+     viết tay chậm hơn `Dictionary` của thư viện chuẩn (vốn đã tối ưu) khoảng 45% mỗi lần tra.
+2. Bảng dựng sẵn và gói tối ưu:
+   - **Tệp dựng sẵn `vkey/Resources/autocorrect-phrases.bin`** (2,5 MB): chính các mảng của bảng,
+     ánh xạ chỉ đọc bằng `mmap`, nên mở app không còn bước dựng. Trang sạch của tệp không tính
+     vào heap lẫn footprint.
+   - Phần đầu tệp ghi kích thước và SHA-256 của `autocorrect-phrases.txt`. Lúc chạy, nếu kích
+     thước `.txt` lệch, hoặc tệp thiếu, hỏng hay có chỉ số vượt mảng, app ghi log rồi dựng từ
+     `.txt`.
+   - `CompactPhraseTableTests.testBundledBinaryMatchesText` hỏng khi `.bin` cũ hơn `.txt`;
+     đặt `TEST_RUNNER_VKEY_UPDATE_PHRASE_BIN=1` thì test sinh lại tệp. `Tools/release_build.sh`
+     dừng khi SHA-256 lệch.
+   - **Gói cục bộ `Packages/VKeyPhraseTable`**, luôn biên dịch `-O` (`unsafeFlags`), nên ở Debug
+     bảng cũng tra nhanh hơn `Dictionary`.
+   - `CompactPhraseTableTests` đối chiếu cả bảng dựng lẫn bảng ánh xạ với bản `Dictionary`/`Set`
+     cũ: mọi cụm, mọi tiền tố, 50.000 tổ hợp ngẫu nhiên và các biến thể. Test còn kiểm tệp cụt,
+     sai magic hoặc phiên bản, lệch kích thước, chỉ số vượt mảng.
+
+**Tốc độ bảng cụm ở Debug** (A/B cùng tiến trình, `testPhraseTableSpeedAB`, trung vị):
+
+| | Bảng cũ | Bảng gọn `-Onone` (bước 1) | Gói `-O` (bước 2) |
+|---|---|---|---|
+| Dựng từ `.txt` | 30–31 ms | 45 ms | 15 ms |
+| Một lần tra (khoá chuẩn ASCII) | 75–77 ns | 114 ns | 56 ns (bảng ánh xạ cũng 56) |
+
+**`LatencyBenchmarkTests` (Debug)**, 8 vòng xen kẽ với `main`, trung vị:
+
+| Mục | `main` | Bước 1 | Bước 2 |
+|---|---|---|---|
+| `autocorrectDictionary warmUp` | 120–124 ms | +12,8% | **50,1 ms (−58%)** |
+| `dictionary hotLookups` | 4,08 µs | +2,9% | −0,2% |
+| `typoRanking` (8 ca) | — | +0,2 … +2,2% | −1,6 … +1,2% |
+| Các mục còn lại | — | −1,3 … +1,0% | −2,0 … +0,4% |
+
+XCTest ở cấu hình Release không chạy được (app chủ của test treo trước khi nối với bộ chạy
+test). Vì vậy số Release lấy từ mốc khởi động bên dưới.
+
+**Khởi động và footprint, app Release ký Apple Development**, 5 lần mở mỗi bản, cùng máy, liền nhau:
+
+| | Trước (6.6 + mốc đo) | Bước 1 | Bước 2 |
+|---|---|---|---|
+| `autocorrect-dictionary` (nạp từ điển tự sửa) | 20,7–23,9 ms, trung vị 22,9 | trung vị 17,1 | **4,6–5,3 ms, trung vị 4,7** |
+| `warm-up` (cả khối nạp nền) | 32,7–37,0 ms | — | 19,2–26,8 ms |
+| Từ điển sẵn sàng, tính từ lúc mở tiến trình | +282 … +378 ms | +291 … +413 ms | +278 … +362 ms (một lần +796) |
+| Footprint 8 giây sau khi mở | 45–48 MB | 43–44 MB | **39–42 MB** |
+
+Phần lớn ~300 ms trước khi từ điển sẵn sàng là khởi động app: khối nạp nền chỉ bắt đầu sau
+`applicationDidFinishLaunching`, còn bản thân việc nạp giờ chỉ khoảng 20 ms. Lần +796 ms là do
+`lexicon-reload` bắt đầu muộn (+547 ms), không phải do nạp chậm.
+
+**Kết quả tra không đổi:** ba bộ đo tự sửa (phrase, synthetic, real text) chạy trên `main` và
+trên nhánh này. `/tmp/vkey-typo-synth-cases.tsv` (28.291 dòng) và `/tmp/vkey-typo-real-cases.tsv`
+(32.667 dòng) trùng từng byte.
+
+**Sau lượt rà bước 1:** tệp có dòng mà không có cụm 2–4 âm tiết hợp lệ nào làm tra tiền tố đọc
+con trỏ rỗng. Mảng rỗng giờ luôn có con trỏ `nil` và hai hàm tra kiểm trước khi đọc;
+`testFileWithoutValidPhrasesIsEmptyNotCrash` giữ ca này.
+
+**Sau lượt rà bước 2:** chỉ so số ô băm với số mục là chưa đủ. Một tệp hỏng có mọi ô khác 0 (giá
+trị vẫn trong biên) làm vòng dò lặp mãi khi tra khoá vắng mặt, ngay trên luồng event tap. Giờ
+bước kiểm đếm số ô khác 0, phải đúng bằng số mục; `testRejectsMissingCorruptOrStaleFile` giữ ca
+"không còn ô trống" và "thiếu ô".
+
 ## Còn phải đo
 
 - **Screen Sharing với bộ gõ ở cả hai đầu.** Từ bản sau 4.34, vkey ở máy ĐIỀU

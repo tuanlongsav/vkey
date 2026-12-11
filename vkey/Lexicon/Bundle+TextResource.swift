@@ -21,7 +21,8 @@ extension Bundle {
     return try? Data(contentsOf: url, options: .mappedIfSafe)
   }
 
-  private static func resourceURL(_ name: String, withExtension ext: String) -> URL? {
+  /// Đường dẫn của `name.ext` trong bundle; `nil` khi không có tệp.
+  static func resourceURL(_ name: String, withExtension ext: String) -> URL? {
     Bundle.main.url(forResource: name, withExtension: ext)
       ?? Bundle.allBundles.compactMap { $0.url(forResource: name, withExtension: ext) }.first
   }

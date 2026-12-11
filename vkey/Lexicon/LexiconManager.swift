@@ -181,6 +181,8 @@ final class LexiconManager {
   func reload(completion: (() -> Void)?) {
     let performReload = { [weak self] in
       guard let self = self else { return }
+      let trace = StartupTrace.begin("lexicon-reload")
+      defer { StartupTrace.end(trace) }
 
       let selectedVN: InMemoryLexicon
       let selectedEN: InMemoryLexicon

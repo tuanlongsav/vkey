@@ -111,9 +111,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject, UNUserNoti
     LexiconManager.shared.checkAndPromptForDictionaryUpdate()
     // Nạp sẵn từ điển tự sửa + bảng gập dấu + tín hiệu cá nhân ở nền: lần tự sửa đầu khỏi phải chờ.
     DispatchQueue.global(qos: .utility).async {
-      AutocorrectDictionary.shared.warmUp()
-      SuggestionService.shared.warmUp()
-      UsageStatistics.shared.rebuildPersonalUsageNow()
+      let all = StartupTrace.begin("warm-up")
+      StartupTrace.measure("autocorrect-dictionary") { AutocorrectDictionary.shared.warmUp() }
+      StartupTrace.measure("suggestion-service") { SuggestionService.shared.warmUp() }
+      StartupTrace.measure("personal-usage") { UsageStatistics.shared.rebuildPersonalUsageNow() }
+      StartupTrace.end(all)
     }
     runWeeklyFeedbackIfDue()
     UserDataMigration.handleVersionChange(previousVersion: versionBeforeLaunch)

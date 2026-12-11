@@ -143,6 +143,19 @@ PBX_VERSION="$(xcodebuild -project vkey.xcodeproj -scheme vkey \
   || die "Release MARKETING_VERSION is $PBX_VERSION, expected $VERSION.
        Bump the version first (RELEASE.md step 2)."
 
+# The prebuilt phrase table must come from the phrase list being shipped. The
+# app checks only the .txt size at launch (and quietly rebuilds from .txt on a
+# mismatch, costing startup time), so compare the SHA-256 recorded at byte 24
+# of the .bin header here. Regenerate: header of vkey/Lexicon/AutocorrectDictionary.swift.
+PHRASE_TXT="vkey/Resources/autocorrect-phrases.txt"
+PHRASE_BIN="vkey/Resources/autocorrect-phrases.bin"
+[[ -f "$PHRASE_BIN" ]] || die "$PHRASE_BIN is missing (see vkey/Lexicon/AutocorrectDictionary.swift)."
+TXT_SHA="$(shasum -a 256 "$PHRASE_TXT" | awk '{ print $1 }')"
+BIN_SHA="$(xxd -s 24 -l 32 -p "$PHRASE_BIN" | tr -d '\n')"
+[[ "$TXT_SHA" == "$BIN_SHA" ]] \
+  || die "$PHRASE_BIN was built from a different $PHRASE_TXT.
+       Regenerate it (TEST_RUNNER_VKEY_UPDATE_PHRASE_BIN=1, see vkey/Lexicon/AutocorrectDictionary.swift)."
+
 if [[ "$SKIP_NOTARIZE" -eq 0 ]]; then
   xcrun notarytool history --keychain-profile "$KEYCHAIN_PROFILE" >/dev/null 2>&1 \
     || die "notarytool keychain profile '$KEYCHAIN_PROFILE' is missing or rejected.
