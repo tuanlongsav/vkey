@@ -395,7 +395,7 @@ final class SecureInputLockScopeTests: XCTestCase {
     }
     XCTAssertTrue(AppCompatibilityRegistry.isTerminalApp("dev.warp.Warp-Stable"))
     XCTAssertFalse(AppCompatibilityRegistry.isTerminalApp("com.google.Chrome"))
-    XCTAssertFalse(AppCompatibilityRegistry.isTerminalApp("com.vng.zalo"), "stepByStep nhưng không phải terminal")
+    XCTAssertFalse(AppCompatibilityRegistry.isTerminalApp("com.tinyspeck.slackmacgap"), "stepByStep nhưng không phải terminal")
     XCTAssertFalse(AppCompatibilityRegistry.isTerminalApp(nil))
   }
 

@@ -542,6 +542,26 @@ và 2/100.
 3. Zalo lưu chữ dạng NFD và xoá theo scalar: 9 Backspace cho "việt nam " (11 scalar) còn sót
    "vi". Đúng với trục NFD vkey đang dùng cho Zalo.
 
+### Zalo / Telegram "Nhanh" với các ca từng mất chữ (6.7, 2026-12-11)
+
+Bản dev (`main` sau `1488195`), cùng cách đo như trên, nhịp 30 ms. `⌫` trong `--text` là
+một phím Backspace (thêm vào `keyprobe` đợt này). Kịch bản `veef dowr fix chuws⌫s
+vieetj⌫⌫tj dduwowcj⌫j` → "về dở fix chứ việt được" gồm các ca từng mất / thừa chữ ở app
+Electron và ⌫ giữa từ (⌫ bỏ phím vừa gõ, gõ lại phím đó). Thêm ca "gửi", lý do cũ của
+Telegram vào "Từng phím": `guwir tin nhawns gaaps ddi` → "gửi tin nhắn gấp đi".
+
+| App · chế độ gửi | ca mất chữ | "gửi" |
+|---|---|---|
+| Zalo · Nhanh | 0/100 | 0/40 |
+| Zalo · Từng phím | 0/50 | — |
+| Telegram · Nhanh | 0/100 | 0/60 |
+| Telegram · Từng phím | 1/50 (đảo chỗ "việ tđược") | — |
+
+Không lượt nào mất hay thừa chữ ở cả hai chế độ. Cộng với bảng T2 ở trên ("Từng phím"
+đảo chỗ nhiều nhất ở hai app này), 6.7 đổi mặc định của Zalo và Telegram sang "Nhanh"
+(`.batch`). Người dùng vẫn chọn lại "Từng phím" theo app trong Cài đặt được. Bẫy đo: cửa
+sổ cuộc gọi Zalo (`com.vng.zalo.zalocall`) bật lên cướp focus, `--guard` dừng đúng lúc.
+
 ### Chưa đo được bằng robot
 
 - **Plume / Messenger**: Plume chỉ hiện bong bóng các cuộc chat với người thật, Messenger
@@ -717,8 +737,6 @@ bước kiểm đếm số ô khác 0, phải đúng bằng số mục; `testRej
   TextEdit, xem event HID sau chữ hoa tổng hợp có `SHIFT` không. Có → cờ đang
   giữ đúng việc; không → cờ vá một thứ không tồn tại và nên gỡ.
 - **Messenger thật** (Plume hoặc bản Electron) — Zalo đã đo (mục GĐ5).
-- **Zalo / Telegram ở chế độ "Nhanh" với các ca từng mất chữ** (`veef`, `dowr`, `fix`,
-  `chuws`, ⌫ giữa từ) — điều kiện trước khi đổi mặc định của hai app sang "Nhanh".
 - **TextEdit với "Sửa chính tả tự động" của macOS bật** (GĐ3, giống hệt trước/sau): robot
   gõ `toio lmaf vieecj ddi` ra "Tôi làm việc dì" (lượt đầu "Tôi àm việc dì"); Chrome ra
   đúng "làm việc đi". Nghi tự sửa của macOS chen vào lần thay chữ, như ghi chép 2026-12-05;

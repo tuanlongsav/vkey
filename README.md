@@ -8,7 +8,14 @@ Bộ gõ tiếng Việt native cho macOS — app menu bar nhỏ gọn, Telex & V
 ![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)
 ![Data: CC BY-SA 4.0](https://img.shields.io/badge/Data-CC%20BY--SA%204.0-orange.svg)
 
-**Phiên bản hiện tại: [6.6](CHANGELOG.md)** — app và DMG đã ký Developer ID và được Apple xác thực (notarized) · 760 test đạt, 4 bỏ qua · [Tải bản mới nhất](../../releases/latest)
+**Phiên bản hiện tại: [6.7](CHANGELOG.md)** — app và DMG đã ký Developer ID và được Apple xác thực (notarized) · 798 test đạt, 6 bỏ qua · [Tải bản mới nhất](../../releases/latest)
+
+## Mới ở v6.7
+
+- **Tự sửa bớt sai trên câu thật** — lỗi kép (gõ lặp phím và quên dấu) không còn bị sửa một nửa: `cũng noii` không còn thành "noi", `gặp bba` để nguyên thay vì đoán "ba"; bản có dấu hay đi sau từ trước thì sửa luôn (`kẻ qquaay` → "quấy"). Thiếu `h` sau `k` sửa theo ngữ cảnh (`tôi koong` → "không"). Đo trên 2.000 câu báo chí: sửa đúng 54,4% → 59,9%, sửa sai 9,0% → 3,6%.
+- **Không mất phím khi gõ lại phím dấu** — `ootoo` ra đúng phím đã gõ thay vì "ôt"; từ tiếng Anh đang hiện nguyên phím gõ thêm phím huỷ dấu cũng không mất phím (`totoo`, `seee`).
+- **Zalo, Telegram gửi chữ "Nhanh"** — đo bằng robot gõ, chế độ "Từng phím" để phím gõ tiếp chen vào giữa lệnh thay chữ ("máy bay ax"); "Nhanh" không đảo chỗ, không mất chữ ở các ca từng lỗi (`veef`, `chuws`, ⌫ giữa từ, "gửi").
+- **Nhẹ và nhanh hơn** — vkey bớt hỏi Trợ năng mỗi phím (thanh địa chỉ Chrome 21 → 2,4 câu hỏi, giữ phím trung vị 7,5 → 0,9 ms); từ điển cụm dựng sẵn và ánh xạ vào bộ nhớ, footprint 45–48 → 39–42 MB.
 
 ## Mới ở v6.6
 

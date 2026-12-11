@@ -118,6 +118,8 @@ func typeString(_ s: String, source: CGEventSource, delayMs: UInt32) {
     if ch == " " { tap(kSpace, source: source, delayMs: delayMs); continue }
     if ch == "\n" { tap(kReturn, source: source, delayMs: delayMs); continue }
     if ch == "\t" { tap(kTab, source: source, delayMs: delayMs); continue }
+    // "⌫" trong --text = một phím Backspace (đo ⌫ giữa từ: `chuws⌫s` → "chứ").
+    if ch == "⌫" { tap(kDelete, source: source, delayMs: delayMs); continue }
     let lower = Character(ch.lowercased())
     guard let code = keyCodes[lower] else {
       fail("Chưa map keycode cho ký tự '\(ch)'. Thêm vào bảng keyCodes.")

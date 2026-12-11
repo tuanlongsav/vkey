@@ -79,7 +79,6 @@ enum AppCompatibilityRegistry {
 
     // Electron / chat / custom text-engine apps
     AppSendingConfig(bundlePrefix: "com.anthropic.claudefordesktop", strategy: .stepByStep, name: "Claude"),
-    AppSendingConfig(bundlePrefix: "com.vng.zalo", strategy: .stepByStep, name: "Zalo"),
     AppSendingConfig(bundlePrefix: "com.tinyspeck.slackmacgap", strategy: .stepByStep, name: "Slack"),
     AppSendingConfig(bundlePrefix: "com.hnc.Discord", strategy: .stepByStep, name: "Discord"),
     AppSendingConfig(bundlePrefix: "com.facebook.archon", strategy: .stepByStep, name: "Messenger"),
@@ -87,8 +86,14 @@ enum AppCompatibilityRegistry {
     // WhatsApp bản Electron (bản MAS Catalyst "net.whatsapp.WhatsApp" giữ mặc định .hybrid).
     AppSendingConfig(bundlePrefix: "desktop.WhatsApp", strategy: .stepByStep, name: "WhatsApp"),
     AppSendingConfig(bundlePrefix: "com.viber.osx", strategy: .stepByStep, name: "Viber"),
-    AppSendingConfig(bundlePrefix: "ru.keepcoder.Telegram", strategy: .stepByStep, name: "Telegram"),
     AppSendingConfig(bundlePrefix: "com.apple.dock", strategy: .stepByStep, name: "Launchpad/Dock"),
+    // Zalo / Telegram gửi "Nhanh" (`.batch`, 6.7). Đo bằng robot gõ 30 ms/phím vào chat với
+    // chính mình (Tools/probe/README.md, "GĐ5" và "6.7"): "Từng phím" để phím sau chen vào
+    // giữa lệnh thay chữ (Zalo 13/720, Telegram 19/491 lượt đảo chỗ), "Nhanh" gần như không
+    // (Zalo 0/363, Telegram 1/200), và các ca từng mất chữ (`veef dowr fix chuws`, ⌫ giữa từ,
+    // "gửi") 0/140 ở Zalo, 0/160 ở Telegram.
+    AppSendingConfig(bundlePrefix: "com.vng.zalo", strategy: .batch, name: "Zalo"),
+    AppSendingConfig(bundlePrefix: "ru.keepcoder.Telegram", strategy: .batch, name: "Telegram"),
     // VS Code / Cursor / Windsurf (Electron, editor Monaco dựa trên <textarea>) cố ý giữ
     // mặc định hybrid 800µs như trình duyệt: ô web nên đi NFD theo scalar (`.webContent`),
     // còn `.stepByStep` là dành cho editor rich-text xử lý input bất đồng bộ (Slate,

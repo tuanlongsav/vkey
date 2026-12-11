@@ -4,9 +4,18 @@ import Defaults
 @testable import vkey
 
 final class EventSimulatorCoreTests: SpellResetTestCase {
-  func testTelegramUsesStepByStep() throws {
-    guard case .stepByStep = AppCompatibilityRegistry.getStrategy(for: "ru.keepcoder.Telegram") else {
-      return XCTFail("Telegram phải dùng .stepByStep để tránh rớt chữ đầu ('gửi'→'ửi')")
+  /// 6.7: Zalo / Telegram gửi "Nhanh" — đo bằng robot, "Từng phím" để phím sau chen vào
+  /// lệnh thay chữ; "Nhanh" không đảo chỗ, không rớt chữ ("gửi" 0/100 lượt).
+  func testZaloAndTelegramUseBatch() throws {
+    for app in ["ru.keepcoder.Telegram", "com.vng.zalo"] {
+      guard case .batch = AppCompatibilityRegistry.getStrategy(for: app) else {
+        return XCTFail("\(app) phải gửi .batch (\"Nhanh\")")
+      }
+    }
+    // Người dùng chọn "Từng phím" vẫn thắng bảng dựng sẵn.
+    guard case .stepByStep = AppCompatibilityRegistry.resolveStrategy(
+      for: "com.vng.zalo", userMode: .stepByStep) else {
+      return XCTFail("Lựa chọn của người dùng phải thắng bảng dựng sẵn")
     }
     // Đối chứng: app không khai báo vẫn fallback .hybrid (default).
     guard case .hybrid = AppCompatibilityRegistry.getStrategy(for: "com.example.khongkhaibao") else {
@@ -117,10 +126,10 @@ final class AppSendingStrategyTests: XCTestCase {
   /// composition → rớt/lặp chữ đúng lớp lỗi Claude Desktop ("gửi"→"ửi",
   /// "điêu"→"điều" hụt). Chat là chỗ gõ tiếng Việt nhiều nhất nên đổi
   /// stepByStep (chậm hơn) là đánh đổi có chủ ý.
+  /// Zalo / Telegram đã ra khỏi danh sách ở 6.7: đo bằng robot, "Nhanh" không rớt chữ
+  /// ("gửi" 0/100 lượt) và ít đảo chỗ hơn "Từng phím" (`testZaloAndTelegramUseBatch`).
   func testChatAppsUseStepByStep() throws {
     for bundle in [
-      "com.vng.zalo",                 // Electron (đã kiểm trên máy)
-      "com.vng.zalo.zalocall",        // helper cùng prefix
       "com.tinyspeck.slackmacgap",    // Slack
       "com.hnc.Discord",              // Discord (bao cả Canary/PTB)
       "com.facebook.archon",          // Messenger
@@ -459,13 +468,15 @@ final class RemoteDesktopAndSendingModeTests: XCTestCase {
     }
     // Không chọn gì: bảng dựng sẵn.
     XCTAssertEqual(resolved("com.example.unknown", nil), "hybrid(800)")
-    XCTAssertEqual(resolved("com.vng.zalo", nil), "stepByStep")
+    XCTAssertEqual(resolved("com.vng.zalo", nil), "batch")
+    XCTAssertEqual(resolved("com.tinyspeck.slackmacgap", nil), "stepByStep")
     XCTAssertEqual(resolved("com.microsoft.Word", nil), "hybrid(1000)")
 
     // Người dùng chọn: thắng bảng, cả hai chiều.
     XCTAssertEqual(resolved("com.example.unknown", .stepByStep), "stepByStep")
     XCTAssertEqual(resolved("com.example.unknown", .paced), "hybrid(2000)")
-    XCTAssertEqual(resolved("com.vng.zalo", .fast), "batch")
+    XCTAssertEqual(resolved("com.vng.zalo", .stepByStep), "stepByStep")
+    XCTAssertEqual(resolved("com.tinyspeck.slackmacgap", .fast), "batch")
 
     // Spotlight đi AX: lựa chọn của người dùng không được kéo nó về event.
     XCTAssertEqual(resolved("com.apple.Spotlight", nil), "axDirect")
