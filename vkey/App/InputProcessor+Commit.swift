@@ -54,7 +54,7 @@ extension InputProcessor {
       firstLetterAutoCapitalized: wordBuffer.firstLetterAutoCapitalized,
       keepsAsTyped: wordBuffer.keepsAsTyped,
       hadVietnameseLeftContext: !leftContext.words.isEmpty,
-      retroEligible: !wordBuffer.keys.isEmpty && Defaults[.spellCheckEnabled]
+      retroEligible: !wordBuffer.keys.isEmpty && HotPathFlags.current.spellCheckEnabled
         && !wordBuffer.keepsAsTyped && !typoUndo.suppressed && !englishDecision
     )
   }
@@ -111,7 +111,7 @@ extension InputProcessor {
     guard !wordBuffer.keys.isEmpty, !wordBuffer.transformed.isEmpty else {
       return nil
     }
-    guard Defaults[.spellCheckEnabled] else {
+    guard HotPathFlags.current.spellCheckEnabled else {
       return nil
     }
     return CommitPolicy.evaluate(
@@ -124,7 +124,7 @@ extension InputProcessor {
       config: .currentFromDefaults,
       exceptions: TypoCorrectionExceptions.current,
       lookup: { .current },
-      autoApplySuggestion: { Defaults[.autoApplyHighConfidenceSuggestion] },
+      autoApplySuggestion: { HotPathFlags.current.autoApplyHighConfidenceSuggestion },
       isEnglishWord: { LexiconManager.shared.isKnownEnglish($0) }
     )
   }
@@ -152,7 +152,7 @@ extension InputProcessor {
   /// Ghi thống kê cho từ không qua nhánh đánh giá (đặc biệt từ không dấu `current == rawInput`:
   /// `anh`, `em`, `cho`, `sinh`, `ty`, `hello`, `swift`…) để không bị đứt chuỗi cụm và đẻ cụm ma.
   private func recordUnmarkedCommit(_ pending: PendingCommit, keepsPhraseContext: Bool) {
-    guard Defaults[.statisticsEnabled] else { return }
+    guard HotPathFlags.current.statisticsEnabled else { return }
     guard !pending.rawKeys.isEmpty, !pending.shown.isEmpty, !pending.keepsAsTyped else {
       UsageStatistics.shared.breakPhraseContext()
       return
@@ -165,7 +165,7 @@ extension InputProcessor {
         hasVietnameseLeftContext: pending.hadVietnameseLeftContext,
         keepsPhraseContext: keepsPhraseContext
       )
-    } else if !Defaults[.spellCheckEnabled],
+    } else if !HotPathFlags.current.spellCheckEnabled,
               LexiconManager.shared.isMeaningfulVietnameseSyllable(pending.shown) {
       UsageStatistics.shared.recordCommit(
         decision: .keepVietnamese,
@@ -181,7 +181,7 @@ extension InputProcessor {
 
   /// Ghi nhẹ từ cuối dòng trước phím Enter (chỉ thống kê từ sạch có nghĩa, không đụng màn hình).
   func recordWordBeforeEnterIfEligible() {
-    guard Defaults[.statisticsEnabled],
+    guard HotPathFlags.current.statisticsEnabled,
           !wordBuffer.keys.isEmpty,
           !wordBuffer.transformed.isEmpty,
           !wordBuffer.keepsAsTyped
@@ -274,7 +274,7 @@ extension InputProcessor {
     guard let previous = leftContext.previous,
           previous.appBundleId == activeApp,
           !pending.rawKeys.isEmpty, pending.retroEligible,
-          Defaults[.phraseRetroCorrection]
+          HotPathFlags.current.phraseRetroCorrection
     else { return false }
     // Chữ cuối của từ đang xuống: từ trả phím thô / tiếng Anh thì không sửa ngược.
     let currentFinal: String
@@ -347,7 +347,7 @@ extension InputProcessor {
 
   @discardableResult
   func expandMacroAndAdvance(endingChar: Character) -> Bool {
-    guard Defaults[.macroEnabled], !wordBuffer.keepsAsTyped else { return false }
+    guard HotPathFlags.current.macroEnabled, !wordBuffer.keepsAsTyped else { return false }
     let current = wordBuffer.transformed
     guard
       let target = MacroExpander.macroTarget(

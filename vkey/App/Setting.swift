@@ -61,6 +61,42 @@ extension EngineOptions {
   }
 }
 
+/// GĐ3 (12/2026): công tắc mà event tap đọc MỖI event (EventHook) hoặc đường gõ đọc mỗi
+/// ký tự / mỗi lần xuống từ (`InputProcessor`). Đọc `Defaults[...]` thẳng là một lần
+/// tra `UserDefaults` + giải mã mỗi khoá; đợt 6.0 đã đo hai công tắc đọc thẳng làm gõ cả
+/// từ chậm 8–10 %. Một bộ đệm chung, KVO làm mới đồng bộ khi bất kỳ khoá nguồn nào đổi.
+struct HotPathFlags: Sendable {
+  let modifierOnlyToggleHotkey: Int
+  let keepWordModifier: Int
+  let smartSwitchEnabled: Bool
+  let autoCapitalizeEnabled: Bool
+  let spellCheckEnabled: Bool
+  let statisticsEnabled: Bool
+  let phraseRetroCorrection: Bool
+  let macroEnabled: Bool
+  let autoApplyHighConfidenceSuggestion: Bool
+
+  static var current: HotPathFlags { cache.value }
+
+  private static let cache = DefaultsDerivedCache<HotPathFlags>(
+    .modifierOnlyToggleHotkey, .keepWordModifier, .smartSwitchEnabled, .autoCapitalizeEnabled,
+    .spellCheckEnabled, .statisticsEnabled, .phraseRetroCorrection, .macroEnabled,
+    .autoApplyHighConfidenceSuggestion
+  ) {
+    HotPathFlags(
+      modifierOnlyToggleHotkey: Defaults[.modifierOnlyToggleHotkey],
+      keepWordModifier: Defaults[.keepWordModifier],
+      smartSwitchEnabled: Defaults[.smartSwitchEnabled],
+      autoCapitalizeEnabled: Defaults[.autoCapitalizeEnabled],
+      spellCheckEnabled: Defaults[.spellCheckEnabled],
+      statisticsEnabled: Defaults[.statisticsEnabled],
+      phraseRetroCorrection: Defaults[.phraseRetroCorrection],
+      macroEnabled: Defaults[.macroEnabled],
+      autoApplyHighConfidenceSuggestion: Defaults[.autoApplyHighConfidenceSuggestion]
+    )
+  }
+}
+
 extension Defaults.Keys {
   // MARK: - Appearance & Theme
   static let uiTheme = Key<UITheme>("ui-theme", default: .tonal)

@@ -2,6 +2,20 @@
 
 > **Lưu ý về Bản quyền và Đóng góp (Credits & Attribution)**: Kể từ phiên bản v1.3.9 đến v1.5.0, vkey đã học tập, cải tiến và tích hợp các ý tưởng thiết kế, giải pháp kỹ thuật xuất sắc từ các dự án mã nguồn mở **[Caffee](https://github.com/khanhicetea/Caffee)** của tác giả KhanhIceTea, **[XKey](https://github.com/xmannv/xkey)** của tác giả Xuan Manh Nguyen (@xmannv), **[GoNhanh.org](https://github.com/khaphanspace/gonhanh.org)** của tác giả Khaphan, và tích hợp bộ cơ sở dữ liệu từ điển 7.184 âm tiết tiếng Việt chuẩn từ dự án mã nguồn mở **[common-vietnamese-syllables](https://github.com/vietnameselanguage/syllable)** của tác giả Luông Hiếu Thi (@hieuthi). Từ **v1.5.0** ("Bilingual Reborn") còn tích hợp thêm nguồn dữ liệu Anh ↔ Việt từ **[English Wiktionary](https://en.wiktionary.org/)** qua [Wiktextract / Kaikki.org](https://kaikki.org) (CC BY-SA 4.0) và **[wordfreq](https://github.com/rspeer/wordfreq)** của Robyn Speer. Từ **v1.6.1** bổ sung **[undertheseanlp/dictionary](https://github.com/undertheseanlp/dictionary)** của tác giả Vũ Anh (GPL-3.0) — tổng hợp từ Hồ Ngọc Đức + tudientv + Wiktionary VN. Xem [`LICENSE-DATA.md`](LICENSE-DATA.md) để biết chi tiết license dữ liệu.
 
+## [Chưa phát hành]
+
+### ⚡ Gõ nhẹ hơn cho cả máy
+
+- vkey bớt hỏi Trợ năng (Accessibility) ở mỗi phím. Trước đây mỗi lần bấm phím, vkey hỏi app đang gõ "ô này là ô gì" bằng nhiều câu hỏi Trợ năng (7–8 câu ở TextEdit, 21 câu ở thanh địa chỉ Chrome), kể cả khi vkey đang tắt gõ. Phím phải chờ app trả lời xong mới tới app. Nay vkey nhớ câu trả lời theo đúng ô đang gõ, và chỉ hỏi lại khi ô đổi, khi bạn click, bấm Tab, Return, Esc, phím mũi tên, phím ⌘, hoặc sau 2 giây.
+- Phím có ⌘, ⌃, ⌥ không còn bị hỏi Trợ năng (vkey không đổi chữ của chúng). Khi tắt gõ và tắt Smart Switch, vkey không hỏi gì cả.
+- Smart Switch dùng lại câu trả lời vừa có, không hỏi lần hai.
+- Đo bằng robot gõ trên MacBook (bản dev): thanh địa chỉ Chrome còn 2,4 câu hỏi mỗi phím thay vì 20,9. Thời gian giữ phím trung vị giảm từ 7,5 ms xuống 0,9 ms, chậm nhất từ 112 ms xuống 12 ms. TextEdit còn 1,3 câu hỏi thay vì 8,1, trung vị 2,2 → 0,8 ms. Tắt gõ và tắt Smart Switch: trung vị 1,1 → 0,3 ms, p95 6,2 → 0,6 ms. Chữ gõ ra không đổi.
+
+### 🔬 Đo lường
+
+- Bộ đo đường nóng mới, tắt mặc định (`defaults write dev.longht.vkey.dev debug-hot-path-meter -bool true`). Bộ đo ghi thời gian xử lý mỗi phím, số câu hỏi Trợ năng mỗi phím, số lần macOS tắt event tap, số lần trục NFC/NFD đổi giữa một từ. Bộ đo không ghi phím hay chữ. Cách đo và số đầy đủ ở `Tools/probe/README.md` (mục "GĐ3"), script `Tools/probe/hotpath_measure.sh`.
+- Các công tắc mà event tap đọc mỗi phím (Smart Switch, phím tắt chỉ-modifier, chạm phím giữ từ, viết hoa đầu câu, chính tả, thống kê, sửa ngược, macro) nay đọc qua bộ đệm, không đọc thẳng UserDefaults mỗi lần.
+
 ## [6.6] - 2026-12-11 — "Tự sửa theo cặp âm tiết, gõ nhanh đúng thứ tự"
 
 ### ✨ Tự sửa theo cặp âm tiết trên Wikipedia

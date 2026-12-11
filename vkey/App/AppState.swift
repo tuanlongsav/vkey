@@ -285,7 +285,8 @@ class AppState: ObservableObject {
     focusTracker.noteFocusedBundleId(bid)
   }
 
-  public func syncFocusedContextForKeystroke() {
+  @discardableResult
+  public func syncFocusedContextForKeystroke() -> Focused.FocusSnapshot {
     focusTracker.syncForKeystroke()
   }
 

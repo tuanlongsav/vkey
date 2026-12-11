@@ -130,11 +130,12 @@ Quick check: `swift build --package-path Packages/VKeyCore` builds the core alon
 - `Updater.swift` - Sparkle wrapper · `FileExportService.swift` - shared `NSSavePanel`/`NSOpenPanel` JSON/text helpers
 
 **Platform/** - macOS system interaction
-- `EventHook.swift` - Global CGEvent tap for keyboard interception (requires Accessibility permission)
+- `EventHook.swift` - Global CGEvent tap for keyboard interception (requires Accessibility permission); `needsKeystrokeSnapshot` skips the synchronous AX snapshot for ⌘/⌃/⌥ keys and when typing + Smart Switch are both off; per-event toggles come from `HotPathFlags` (cached `Defaults`, `App/Setting.swift`)
 - `SecureInputMonitor.swift` / `RemoteInputPolicy.swift` / `ModifierHotkeyTracker.swift` - Secure Input scoping, Screen Sharing / remote-desktop stand-aside, and modifier-only hotkeys (⇧⌥ toggle + single ⌃/⌥ "keep word as typed" tap → `WordBuffer.keepsAsTyped`)
 - `EventSimulator.swift` / `AXDirectInjector.swift` - Synthetic CGEvent posting + Accessibility direct value replacement for Spotlight/omnibox
 - `AppCompatibilityRegistry.swift` - Single source of truth (callers use it directly, no forwarders) for per-app sending strategies, NFC/NFD classification, terminals, browsers, overlays, remote viewers, and `canonicalAppBundle`
-- `Focused.swift` / `AXHelpers.swift` / `FocusContextTracker.swift` - Accessibility API helpers, `FieldKind`, and coalesced focus tracking
+- `Focused.swift` / `AXHelpers.swift` / `FocusContextTracker.swift` - Accessibility API helpers, `FieldKind` (per-keystroke `snapshot` caches the tree walk by focused-element identity for 2 s, cleared by every `refreshAsync`), and coalesced focus tracking
+- `HotPathMeter.swift` - Opt-in tap-callback meter (`debug-hot-path-meter`; `notifyutil -p dev.longht.vkey.hotpath.dump` → `/tmp/vkey-hotpath.txt`): callback time, AX messages per key, mid-word axis flips. Measure with it before touching the per-key AX path (`Tools/probe/README.md`, "GĐ3")
 - `FocusedFieldClassifier.swift` - App + focused `FieldKind` → NFC/NFD axis and browser-chrome flag of an `EmitPlan`
 - `FloatingHUDPanel.swift` / `ToggleHUDWindow.swift` / `NoticeHUDWindow.swift` - Borderless floating HUDs · `AccessibilityPermissionPane.swift` · `InputSourceMonitor.swift`
 - `ModifierFormatting.swift` - Canonical macOS modifier glyph formatting (`⌃⌥⇧⌘`, AppKit — kept out of the core)

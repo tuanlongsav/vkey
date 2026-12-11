@@ -283,7 +283,7 @@ class InputProcessor {
 
     let (newChar, didAutoCapitalize) = autoCapitalizer.transformIncomingChar(
       incomingChar,
-      enabled: Defaults[.autoCapitalizeEnabled]
+      enabled: HotPathFlags.current.autoCapitalizeEnabled
     )
     if wordBuffer.keys.isEmpty {
       wordBuffer.firstLetterAutoCapitalized = didAutoCapitalize

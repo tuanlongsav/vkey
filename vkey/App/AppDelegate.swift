@@ -140,6 +140,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject, UNUserNoti
   func setupTrustedSession() {
     isTrusted = true
     appState.storeTrustedAppVersion()
+    HotPathMeter.startIfEnabled()
     appState.eventHook.setupEventTap(give: appState)
     appState.setEnabled(set: Defaults[.lastUserEnabled])
     accessibilityWatchdog?.startRevocationWatchdog()

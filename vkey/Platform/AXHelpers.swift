@@ -25,6 +25,7 @@ enum AXHelpers {
     let appEl = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(appEl, timeout)
     var ref: CFTypeRef?
+    HotPathMeter.noteAXMessage()
     guard
       AXUIElementCopyAttributeValue(appEl, kAXFocusedUIElementAttribute as CFString, &ref)
         == .success,
@@ -42,6 +43,7 @@ enum AXHelpers {
       editableTextRoles.contains(role)
     else { return false }
     var settable: DarwinBoolean = false
+    HotPathMeter.noteAXMessage()
     AXUIElementIsAttributeSettable(el, kAXValueAttribute as CFString, &settable)
     return settable.boolValue
   }
@@ -50,6 +52,7 @@ enum AXHelpers {
 extension AXUIElement {
   public func getAttribute<T>(property: String) -> T? {
     var ptr: AnyObject?
+    HotPathMeter.noteAXMessage()
     if AXUIElementCopyAttributeValue(self, property as CFString, &ptr) != AXError.success {
       return nil
     }
@@ -59,6 +62,7 @@ extension AXUIElement {
   /// Đọc `kAXSelectedTextRangeAttribute` dưới dạng `CFRange`.
   func selectedTextRange() -> CFRange? {
     var rangeRef: CFTypeRef?
+    HotPathMeter.noteAXMessage()
     guard
       AXUIElementCopyAttributeValue(
         self, kAXSelectedTextRangeAttribute as CFString, &rangeRef) == .success,

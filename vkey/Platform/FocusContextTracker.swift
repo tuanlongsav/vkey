@@ -36,16 +36,22 @@ final class FocusContextTracker {
   }
 
   /// Snapshot AX đồng bộ ngay trước transform (chạy trên tap thread với `hotPathAXTimeout`).
-  func syncForKeystroke() {
+  /// Trả về chính snapshot đó để người gọi khỏi hỏi AX lần nữa (Smart Switch / overlay).
+  @discardableResult
+  func syncForKeystroke() -> Focused.FocusSnapshot {
     let snap = Focused.snapshot()
     if let bid = snap.bundleId {
       currentFocusedBundleId = bid
     }
     currentFocusedFieldKind = snap.fieldKind
+    return snap
   }
 
   /// Làm mới bất đồng bộ (gộp nhịp ngay + nhịp trễ 0,5s bắt hộp thoại Save/Open panel).
+  /// Xoá đệm phân loại ô theo phần tử (GĐ3): mọi tín hiệu focus có thể đổi — click,
+  /// Tab/Return/Esc/mũi tên, phím ⌘ — buộc lần chụp kế tiếp leo lại cây.
   func refreshAsync() {
+    Focused.invalidateFieldKindCache()
     let alreadyQueued = immediateRefreshQueued.withLock { queued -> Bool in
       defer { queued = true }
       return queued

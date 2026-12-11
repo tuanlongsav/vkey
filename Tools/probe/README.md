@@ -395,6 +395,78 @@ swiftc -O Tools/probe/bscoalesce.swift -o /tmp/bscoalesce
 
 ---
 
+## Kết quả đã đo — GĐ3: thời gian callback của event tap (2026-12-11)
+
+**Câu hỏi:** event tap của vkey là `defaultTap` đặt đầu hàng, nên mọi phím của cả máy chờ
+callback chạy xong mới tới app. Mỗi keyDown, callback chụp AX đồng bộ (`Focused.snapshot`:
+lấy phần tử focus rồi leo cây `role`/`parent` để biết ô web / hộp thoại / cửa sổ). Việc đó
+tốn bao lâu, bao nhiêu message AX?
+
+**Bộ đo** (`vkey/Platform/HotPathMeter.swift`, tắt mặc định, không ghi phím hay chữ):
+
+```bash
+defaults write dev.longht.vkey.dev debug-hot-path-meter -bool true   # rồi mở lại bản dev
+notifyutil -p dev.longht.vkey.hotpath.reset
+notifyutil -p dev.longht.vkey.hotpath.dump    # → /tmp/vkey-hotpath.txt
+```
+
+Bảng in thời gian callback (p50/p95/p99/max), thời gian riêng phần chụp focus, số message AX
+gửi từ tap thread mỗi event, số lần macOS tắt tap, phân loại ô của từng keyDown, và số lần
+phân loại ô hay trục NFC/NFD đổi GIỮA MỘT TỪ cùng app (điều kiện (f)(i) ở
+`Focused.fieldKind`). Phím vkey tự phát / phát lại cũng đi qua tap; chúng đứng riêng một
+dòng ("phím không do người", ~1 µs) để khỏi làm loãng số của phím người gõ.
+
+**Cách đo:** `Tools/probe/hotpath_measure.sh` chạy `keyprobe order` với 8 lượt
+`toio lmaf vieecj ddi hocj sibh mayy bay xa nguwowif vieetj nam ` (≈ 900 keyDown người gõ
+mỗi ô), nhịp 50 ms, bản dev `-O` ký Apple Development, macOS 27, MacBook. "Trước" = `main`
+`ba42052` + bộ đo; "sau" = thêm các tối ưu bên dưới. Hai bản đo liền nhau, cùng máy.
+
+| Ô · chế độ | AX / phím trước → sau | p50 (ms) | p95 (ms) | max (ms) |
+|---|---|---|---|---|
+| Thanh địa chỉ Chrome, bật gõ | 20,9 → 2,4 | 7,47 → 0,90 | 23,7 → 6,2 | 112 → 11,6 |
+| TextEdit, bật gõ, Smart Switch bật | 8,1 → 1,3 | 2,16 → 0,82 | 10,7 → 10,7 | 36 → 52 |
+| TextEdit, bật gõ, Smart Switch tắt | 7,1 → 1,3 | 1,87 → 0,74 | 15,6 → 5,6 | 90 → 11 |
+| TextEdit, tắt gõ, Smart Switch bật | 8,0 → 1,2 | 1,55 → 0,58 | 11,6 → 5,4 | 16,7 → 9,1 |
+| TextEdit, tắt gõ, Smart Switch tắt | 7,0 → 0 | 1,08 → 0,31 | 6,2 → 0,59 | 10,0 → 2,0 |
+| Ô `<input>` Chrome, Smart Switch bật | 2,2 → 1,2 | 0,96 → 0,70 | 8,2 → 6,3 | 15 → 14 |
+| Ô `<input>` Chrome, Smart Switch tắt | 1,2 → 1,2 | 0,76 → 0,78 | 6,6 → 6,2 | 10 → 14 |
+
+Chữ robot nhận giống hệt nhau trước/sau ở mọi ô (Chrome `<input>` 0/8 lệch so với
+`--expect`). Tap không bị macOS tắt lần nào. Bốn ca T2 ở nhịp 30, Chrome "Từng phím", bản
+sau: `lmaf vieecj ddi` 0/30, `mayy bay xa` 0/30, `push` 0/30, `tieengs vieetj nam` 1/150
+(một lượt "Tiếng veệt nam" ở loạt đầu; hai loạt 60 sau đó 0/60, bản trước 0/60).
+
+Điều rút ra:
+
+1. **Cái giá nằm ở app đích, không ở vkey.** App trả lời AX trên chính main thread đang
+   bận vẽ phím trước, nên một message có lúc chờ hàng mili giây. Thanh địa chỉ Chrome nằm
+   sâu trong cây Views, leo tới nó mất ~20 message mỗi phím.
+2. **Phân loại ô hầu như không đổi trong một từ.** ~5.600 keyDown người gõ ở bản trước:
+   phân loại ô đổi giữa từ 0–4 lần mỗi ô (đều là `.windowField` ↔ `.unknown` do đọc hụt),
+   trục NFC/NFD lật 0 lần ở loạt này (1 lần ở loạt thử đầu). Đây là số đầu tiên cho điều
+   kiện (f)(i): F1 có thật nhưng hiếm.
+3. **Ô `<input>` của Chrome luôn ra `.unknown`**: Chrome không trả phần tử focus cho AX
+   hệ thống khi không có trình đọc màn hình, nên ở đó chỉ tốn 1–2 message.
+
+Đã sửa (mỗi bước đo lại ở bảng trên):
+
+- `Focused.snapshot` đệm kết quả leo cây theo DANH TÍNH phần tử focus (`CFEqual`), sống
+  2 giây, chỉ đệm lần leo trọn vẹn, xoá ở mọi `FocusContextTracker.refreshAsync` (click,
+  Tab/Return/Esc/mũi tên, phím ⌘). Mỗi phím vẫn hỏi AX phần tử đang focus — không có
+  trạng thái theo từ, nên không phải chốt trục đã lùi ở mục (b)–(e).
+- Smart Switch đọc bundle overlay từ snapshot vừa chụp thay vì hỏi phần tử focus lần hai.
+- Không chụp AX cho phím có ⌘ / ⌃ / ⌥ (không phát chữ), và khi tắt gõ + tắt Smart Switch
+  (`EventHook.needsKeystrokeSnapshot`).
+- Các công tắc đọc mỗi event / mỗi lần xuống từ đi qua một `DefaultsDerivedCache`
+  (`HotPathFlags`) thay vì `Defaults[...]`.
+
+**Còn lại:** p95 TextEdit bật gõ ~10 ms và p99 omnibox ~8 ms là MỘT message
+`kAXFocusedUIElement` chờ app bận. Muốn bớt nữa phải bỏ hẳn AX khỏi callback — dùng kết
+quả phím trước cho phím này rồi làm mới ở nền. Đó là đổi thời điểm đo so với HEAD, đúng
+loại thay đổi mục (e) của `Focused.fieldKind` cảnh báo; chỉ làm khi đo được phím đầu tiên
+sinh dấu sau một lần đổi focus mà không có click / Tab / ⌘ vẫn đọc đúng ô. Chuyển tap sang
+luồng riêng (như PHTV) không giúp: callback vẫn chờ AX như nhau.
+
 ## Còn phải đo
 
 - **keyDown có tới event tap không khi một app NỀN giữ secure input.** Chưa đo
@@ -432,3 +504,12 @@ swiftc -O Tools/probe/bscoalesce.swift -o /tmp/bscoalesce
   giữ đúng việc; không → cờ vá một thứ không tồn tại và nên gỡ.
 - **Zalo và Messenger thật**, không chỉ Blink nói chung. Cả hai là Electron nên
   dự kiến giống `contenteditable` ở trên, nhưng dự kiến không phải phép đo.
+- **TextEdit với "Sửa chính tả tự động" của macOS bật** (GĐ3, giống hệt trước/sau): robot
+  gõ `toio lmaf vieecj ddi` ra "Tôi làm việc dì" (lượt đầu "Tôi àm việc dì"); Chrome ra
+  đúng "làm việc đi". Nghi tự sửa của macOS chen vào lần thay chữ, như ghi chép 2026-12-05;
+  chưa đo với tự sửa macOS tắt.
+- **Hộp thoại Lưu (sheet native) gõ lại sau khi xoá hết** (GĐ3, giống hệt trước/sau):
+  `vieetj nam` lượt đầu ra "việt nam", gõ lại sau 8 Backspace thì ra thô "vieetj nam".
+  Trong ô soạn thảo TextEdit cùng kịch bản thì đúng. Chưa rõ do vkey hay do ô tên tệp.
+- **Spotlight với bản GĐ3**: robot mở Spotlight bằng ⌘Space qua System Events không ổn
+  định (phím rơi về TextEdit), nên chưa đo. Thử tay: ⌘Space, gõ `vieetj nam`.

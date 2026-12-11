@@ -202,6 +202,26 @@ class EventHook {
     remoteInputPolicy.isUserInput(event)
   }
 
+  /// GĐ3: keyDown có cần chụp AX đồng bộ (`Focused.snapshot`) trên tap thread không.
+  ///
+  /// Đo (Tools/probe/README.md, "GĐ3"): mỗi lần chụp chẹn tap hàng mili giây ngay cả khi
+  /// vkey đang tắt gõ. Không cần khi:
+  /// - phím có ⌘ / ⌃ / ⌥: `InputProcessor.handleEvent` chỉ `newWord()` rồi cho đi thẳng,
+  ///   không phát chữ, nên trục NFC/NFD và chiến lược gửi không dùng tới; ⌘ còn kích
+  ///   `refreshAsync` làm mới focus ở nền;
+  /// - vkey tắt gõ và Smart Switch tắt: không ai đọc bundle hay phân loại ô của phím này.
+  ///   Bật gõ lại thì phím kế tiếp chụp lại.
+  static func needsKeystrokeSnapshot(
+    processing: Bool, smartSwitchEnabled: Bool, flags: CGEventFlags
+  ) -> Bool {
+    if flags.contains(.maskCommand) || flags.contains(.maskControl)
+      || flags.contains(.maskAlternate)
+    {
+      return false
+    }
+    return processing || smartSwitchEnabled
+  }
+
   fileprivate func resetModifierGestures(currentMods: UInt64? = nil) {
     let trackedMods = currentMods.map { $0 & ModifierHotkeyTracker.trackedModifierMask }
     modifierHotkeyTracker.reset(currentMods: trackedMods)
@@ -250,8 +270,16 @@ class EventHook {
 func eventTapCallback(
   proxy: CGEventTapProxy, type: CGEventType, event: CGEvent, refcon: UnsafeMutableRawPointer?
 ) -> Unmanaged<CGEvent>? {
-  autoreleasepool {
-    handleTapEvent(type: type, event: event, refcon: refcon)
+  guard HotPathMeter.isEnabled, let refcon else {
+    return autoreleasepool {
+      handleTapEvent(type: type, event: event, refcon: refcon)
+    }
+  }
+  let processing = Unmanaged<EventHook>.fromOpaque(refcon).takeUnretainedValue().processing
+  return HotPathMeter.measure(type: type, processing: processing) {
+    autoreleasepool {
+      handleTapEvent(type: type, event: event, refcon: refcon)
+    }
   }
 }
 
@@ -324,7 +352,8 @@ private func handleTapEvent(
   }
 
   // ── Modifier-only Hotkey ──────────────────────────────────────────────────
-  let toggleTarget = UInt64(Defaults[.modifierOnlyToggleHotkey])
+  let flags = HotPathFlags.current
+  let toggleTarget = UInt64(flags.modifierOnlyToggleHotkey)
   let currentMods = event.flags.rawValue & ModifierHotkeyTracker.trackedModifierMask
   if eventHook.handleModifierOnlyHotkey(
     type: type, currentMods: currentMods, modifierTarget: toggleTarget),
@@ -338,7 +367,7 @@ private func handleTapEvent(
   // ── Chạm phím bổ trợ: giữ nguyên từ đang gõ (6.0, mặc định tắt) ──────────────
   // Luôn gọi (kể cả khi tắt) để tracker biết modifier đang giữ: bật công tắc giữa chừng
   // khi đang giữ ⌃/⌥ không làm lần thả đó thành "chạm".
-  let keepMask = Defaults[.keepWordModifier]
+  let keepMask = flags.keepWordModifier
   let keepTarget = KeepWordModifier.isValid(keepMask) ? UInt64(keepMask) : 0
   if eventHook.handleKeepWordTap(
     type: type,
@@ -353,8 +382,20 @@ private func handleTapEvent(
   // ⚠️ v4.28: chụp AX trước → phân giải activeApp ưu tiên bundle AX focused element,
   // overlay Spotlight thắng khi Smart Switch bật, event-target chỉ fallback khi AX hụt.
   if let appState = eventHook.appState {
-    if type == .keyDown {
-      appState.syncFocusedContextForKeystroke()
+    // Bộ đo GĐ3: trước khi chụp focus, ghi lại phân loại ô / trục / app để đếm số lần
+    // chúng đổi giữa một từ (điều kiện (f)(i) ở `Focused.fieldKind`).
+    let meterBefore = HotPathMeter.isEnabled && type == .keyDown
+      ? (kind: input.focusedFieldKind, nfc: input.usesNFCForFocusedField(), app: input.activeApp)
+      : nil
+    // GĐ3: phím vkey chắc chắn không xử lý thì không chụp AX đồng bộ (xem
+    // `EventHook.needsKeystrokeSnapshot`); bundle / phân loại ô giữ giá trị phím trước.
+    var keySnapshot: Focused.FocusSnapshot?
+    if type == .keyDown,
+       EventHook.needsKeystrokeSnapshot(
+         processing: eventHook.processing, smartSwitchEnabled: flags.smartSwitchEnabled,
+         flags: event.flags)
+    {
+      keySnapshot = HotPathMeter.timeFocus { appState.syncFocusedContextForKeystroke() }
     }
 
     let isInputInteraction =
@@ -371,10 +412,13 @@ private func handleTapEvent(
       }
 
       var focusedBid = appState.currentFocusedBundleId ?? eventHook.lastEventTargetBundleId
-      if Defaults[.smartSwitchEnabled],
-         let ov = AXDirectInjector.focusedOverlayBundle()
-      {
-        focusedBid = ov
+      if flags.smartSwitchEnabled {
+        // GĐ3: keyDown đã chụp focus ở trên — overlay (Spotlight…) đọc từ chính snapshot
+        // đó thay vì hỏi AX phần tử focus lần hai. Chuột thì vẫn hỏi như cũ.
+        let ov = type == .keyDown
+          ? keySnapshot?.bundleId.flatMap { AppCompatibilityRegistry.isOverlayBundle($0) ? $0 : nil }
+          : HotPathMeter.timeFocus({ AXDirectInjector.focusedOverlayBundle() })
+        if let ov { focusedBid = ov }
       }
       if let focusedBid {
         let resolved = AppCompatibilityRegistry.canonicalAppBundle(
@@ -384,6 +428,15 @@ private func handleTapEvent(
           appState.noteFocusedBundleId(resolved)
         }
       }
+    }
+
+    if let meterBefore {
+      HotPathMeter.noteKeyDownFocus(
+        fieldKind: input.focusedFieldKind,
+        wordInProgress: !input.keys.isEmpty,
+        sameApp: meterBefore.app == input.activeApp,
+        kindChanged: meterBefore.kind != input.focusedFieldKind,
+        axisFlipped: meterBefore.nfc != input.usesNFCForFocusedField())
     }
 
     var isFocusShiftingKey = false
@@ -399,7 +452,7 @@ private func handleTapEvent(
       appState.refreshFocusedBundleIdAsync()
     }
 
-    if Defaults[.smartSwitchEnabled], isInputInteraction,
+    if flags.smartSwitchEnabled, isInputInteraction,
        let rawFocusedBundleId = appState.currentFocusedBundleId
     {
       appState.applySmartSwitchIfNeeded(

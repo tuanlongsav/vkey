@@ -6,6 +6,7 @@
 import AppKit
 import ApplicationServices
 import Foundation
+import os
 import VKeyCore
 
 public struct Focused {
@@ -180,31 +181,99 @@ public struct Focused {
   ///     `Tools/probe`, đừng suy luận — (i) trục có THẬT SỰ lật giữa một từ
   ///     không, và tần suất bao nhiêu; (ii) sau click/⌘S thì bao lâu AX mới báo
   ///     đúng ô. Không có hai con số đó thì mọi hàng rào chỉ là phỏng đoán.
+  /// (g) SỐ ĐẦU TIÊN CHO (f)(i) (GĐ3, 2026-12-11, `HotPathMeter`): ~5.600 keyDown robot
+  ///     gõ ở 7 ô, phân loại ô đổi giữa từ 0–4 lần mỗi ô, trục lật 0 lần (1 lần ở loạt thử
+  ///     đầu). (f)(ii) vẫn chưa đo. Đệm theo phần tử (`fieldKindCache` bên dưới) không
+  ///     đổi điều gì ở trên: mỗi phím vẫn hỏi phần tử focus, khác phần tử là leo lại.
   private static func fieldKind(from element: AXUIElement, timeout: Float) -> FieldKind {
+    fieldKindWalk(from: element, timeout: timeout).kind
+  }
+
+  /// Như `fieldKind(from:)`, kèm cờ `complete`: mọi node trên đường leo đều đọc
+  /// được `AXRole` và kết quả không phải `.unknown`. Cờ này CHỈ quyết định có được
+  /// vào đệm theo phần tử (`fieldKindCache`) hay không — kết quả trả cho người gọi
+  /// y như HEAD (mục (d), (e): đọc hụt vẫn leo parent, không cờ tin cậy ở ngoài).
+  private static func fieldKindWalk(
+    from element: AXUIElement, timeout: Float
+  ) -> (kind: FieldKind, complete: Bool) {
     var current: AXUIElement? = element
     var depth = 0
+    var missedRole = false
     // Trần 25 cấp: vòng lặp luôn có cận trên để không treo trên cây bệnh/đệ quy.
     while let el = current, depth < 25 {
       AXUIElementSetMessagingTimeout(el, timeout)
       guard let role: String = el.getAttribute(property: kAXRoleAttribute) else {
         // Role không đọc được ở node này (AX timeout/lỗi) — leo parent thay vì
         // bỏ cuộc sớm (sheet/dialog có thể nằm sâu hơn node lỗi).
+        missedRole = true
         current = el.getAttribute(property: kAXParentAttribute)
         depth += 1
         continue
       }
-      if role == "AXWebArea" { return .webContent }
-      if role == "AXSheet" { return .nativePanel }
+      if role == "AXWebArea" { return (.webContent, !missedRole) }
+      if role == "AXSheet" { return (.nativePanel, !missedRole) }
       if role == "AXWindow" {
         let subrole: String? = el.getAttribute(property: kAXSubroleAttribute)
-        if subrole == "AXDialog" || subrole == "AXSystemDialog" { return .nativePanel }
-        return .windowField
+        if subrole == "AXDialog" || subrole == "AXSystemDialog" { return (.nativePanel, !missedRole) }
+        // Subrole đọc hụt (AX timeout) thì không biết đây có phải dialog không: vẫn trả
+        // `.windowField` như HEAD cho phím này, nhưng không cho vào đệm — một lần hụt
+        // không được dán sang các phím sau (điều (a) ở `fieldKind`).
+        return (.windowField, !missedRole && subrole != nil)
       }
-      if role == "AXApplication" { return .windowField }
+      if role == "AXApplication" { return (.windowField, !missedRole) }
       current = el.getAttribute(property: kAXParentAttribute)
       depth += 1
     }
-    return .unknown
+    return (.unknown, false)
+  }
+
+  /// GĐ3 (12/2026): đệm kết quả leo cây theo DANH TÍNH phần tử focus.
+  ///
+  /// Đo trên máy (Tools/probe/README.md, mục "GĐ3"): chụp focus đồng bộ mỗi keyDown
+  /// tốn ~8 message AX và chẹn tap hàng mili giây, vì app đích trả lời AX trên chính
+  /// main thread đang bận vẽ phím trước. Phần tử focus giữa hai phím của một từ gần
+  /// như luôn là MỘT phần tử, và tổ tiên của nó (web area / sheet / cửa sổ) không đổi
+  /// khi phần tử còn nguyên — nên leo lại cây mỗi phím là đo lại cùng một thứ.
+  ///
+  /// Đây KHÔNG phải chốt trục theo từ (mục (b), (e) đã lùi): không có trạng thái theo
+  /// từ, mỗi phím vẫn hỏi AX phần tử đang focus. Khác phần tử (CFEqual so pid + id
+  /// phần tử của app đích) là leo lại ngay, nên chuyển ô / mở hộp thoại Lưu vẫn hội tụ
+  /// đúng như HEAD. Chỉ lần leo TRỌN VẸN mới vào đệm (mục (a): hiccup giữa chừng không
+  /// được dán lên các phím sau). Đệm sống `fieldKindCacheTTL`, và bị xoá mỗi khi
+  /// `FocusContextTracker.refreshAsync` chạy (click, Tab/Return/Esc/mũi tên, phím ⌘).
+  struct ElementTTLCache<Element, Value> {
+    struct Entry {
+      let element: Element
+      let value: Value
+      let storedAt: UInt64
+    }
+    private(set) var entry: Entry?
+    let ttlNanoseconds: UInt64
+
+    init(ttlNanoseconds: UInt64) { self.ttlNanoseconds = ttlNanoseconds }
+
+    func lookup(_ element: Element, now: UInt64, same: (Element, Element) -> Bool) -> Value? {
+      guard let entry, now &- entry.storedAt < ttlNanoseconds, same(entry.element, element) else {
+        return nil
+      }
+      return entry.value
+    }
+
+    mutating func store(_ element: Element, _ value: Value, now: UInt64) {
+      entry = Entry(element: element, value: value, storedAt: now)
+    }
+
+    mutating func clear() { entry = nil }
+  }
+
+  static let fieldKindCacheTTL: UInt64 = 2_000_000_000
+
+  /// Tap thread (snapshot mỗi phím) và `focusRefresh` queue cùng đọc/ghi.
+  private static let fieldKindCache = OSAllocatedUnfairLock(
+    uncheckedState: ElementTTLCache<AXUIElement, FocusSnapshot>(ttlNanoseconds: fieldKindCacheTTL))
+
+  public static func invalidateFieldKindCache() {
+    fieldKindCache.withLock { $0.clear() }
   }
 
   /// v3.7: ảnh chụp trạng thái focused element trong MỘT lần fetch system-wide.
@@ -241,10 +310,20 @@ public struct Focused {
     guard let element = focusedElement(timeout: timeout) else {
       return FocusSnapshot(bundleId: nil, fieldKind: .unknown)
     }
+    let now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+    if let cached = fieldKindCache.withLock({
+      $0.lookup(element, now: now, same: { CFEqual($0, $1) })
+    }) {
+      return cached
+    }
     AXUIElementSetMessagingTimeout(element, timeout)
     let bundleId = element.bundleIdentifier()
-    let kind = Focused.fieldKind(from: element, timeout: timeout)
-    return FocusSnapshot(bundleId: bundleId, fieldKind: kind)
+    let walk = Focused.fieldKindWalk(from: element, timeout: timeout)
+    let snap = FocusSnapshot(bundleId: bundleId, fieldKind: walk.kind)
+    if walk.complete, bundleId != nil {
+      fieldKindCache.withLock { $0.store(element, snap, now: now) }
+    }
+    return snap
   }
 
   /// Whether the currently focused UI element (in the frontmost app) is a
