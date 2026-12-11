@@ -245,6 +245,39 @@ final class ExtendedTypoEditTests: SpellResetTestCase {
     XCTAssertEqual(action("mmawts", after: ["trowr"]), .replace("mắt"))
   }
 
+  /// Nửa đầu từ láy ("thoai thoải") là âm tiết có thật dù hiếm: "dốc" + `thoai` không thành
+  /// "dốc thoải" theo cụm với từ trước. Chữ không có thật vẫn được sửa như cũ.
+  func testReduplicationFirstHalfIsNotCompletedByPhrase() {
+    XCTAssertFalse(isReplace(action("thoai", after: ["doocs"])), "dốc thoai thoải")
+    XCTAssertEqual(action("hop", after: ["cuoocj"]), .replace("họp"))
+  }
+
+  /// Sửa chính tả phụ âm đầu (`k`→`c`) không có bằng chứng ngữ cảnh nhường cho chữ thiếu `h` mà
+  /// cặp âm tiết với từ trước cho thấy quen thuộc hơn ("tôi không", không phải "tôi công").
+  func testPairTableOverrulesInitialSpellingFix() {
+    XCTAssertEqual(action("koong", after: ["tooi"]), .replace("không"))
+    XCTAssertEqual(action("koong", after: ["mej", "coo"]), .replace("không"))
+    XCTAssertEqual(action("kac1", after: ["d9u7o7ng2", "cho", "ke3"], .VNI), .replace("khác"))
+    // Không ngữ cảnh: vẫn sửa chính tả như cũ.
+    XCTAssertEqual(action("kais"), .replace("cái"))
+  }
+
+  /// Lỗi kép (lặp phím + quên dấu): bỏ phím lặp ra chữ hiếm không bằng chứng ("noi") trong khi
+  /// bản thêm dấu phổ biến hơn hẳn ("nói"): bỏ dở, không sửa một nửa. Lặp phím thuần ra chữ phổ
+  /// biến vẫn sửa.
+  func testRepeatedKeyHalfFixIsAbandonedWithoutContext() {
+    XCTAssertNotEqual(action("noii", after: ["cungx"]), .replace("noi"))
+    XCTAssertNotEqual(action("nuui", after: ["been", "kia"]), .replace("nui"))
+    XCTAssertEqual(action("khoongg", after: ["cungx"]), .replace("không"))
+    XCTAssertEqual(action("anhh", after: ["cuar"]), .replace("anh"))
+  }
+
+  /// Bỏ nửa cặp dấu mũ ra chữ hiếm ("thá") trong khi chèn chữ bị sót ra chữ phổ biến hơn hẳn
+  /// ("thấy"): bỏ dở.
+  func testDoubledMarkHalfFixIsAbandonedWhenAMissingLetterIsLikelier() {
+    XCTAssertNotEqual(action("thaas", after: ["thoong", "howi", "khi"]), .replace("thá"))
+  }
+
   func testSwapAndMissingFinalApplyWhenPhraseMatches() {
     XCTAssertEqual(action("hteer", after: ["cos"]), .replace("thể"), "đảo hai phím đầu: có thể")
     XCTAssertEqual(action("laaj", after: ["ddoocj"]), .replace("lập"), "thiếu p: độc lập, không phải \"lạ\"")

@@ -40,13 +40,10 @@ extension InputProcessor {
 
   func snapshotPendingCommit() -> PendingCommit {
     let evaluation = pendingCommitAction()
+    // Trả phím thô tiếng Anh thì không sửa ngược. `.keepRaw` (phím huỷ dấu thừa `ddder`, phím
+    // dấu đúp mà tự sửa bỏ dở) vẫn được: `CommitPolicy.retroCorrection` tự loại từ tiếng Anh.
     var englishDecision = false
-    if let decision = evaluation?.decision {
-      switch decision {
-      case .restoreRawEnglish, .keepRaw: englishDecision = true
-      default: break
-      }
-    }
+    if case .restoreRawEnglish = evaluation?.decision { englishDecision = true }
     return PendingCommit(
       evaluation: evaluation,
       rawKeys: String(wordBuffer.keys),

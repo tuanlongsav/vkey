@@ -310,8 +310,18 @@ public enum TypoCorrector {
 
   /// Kết hợp quen trên Wikipedia: cặp đếm được ít nhất `collocationMinCount` lần và chiếm ít
   /// nhất `collocationMinShare` số lần xuất hiện của từ trước (P(ứng viên | từ trước)).
-  public static let collocationMinCount = 300
-  public static let collocationMinShare = 0.01
+  public static let collocationMinCount = 100
+  public static let collocationMinShare = 0.003
+
+  /// Sửa rẻ không có bằng chứng ngữ cảnh (chính tả phụ âm đầu `koong` → "công", bỏ đúp dấu mũ
+  /// `naanj` → "nạn") nhường cho ứng viên có bằng chứng ngữ cảnh ("mình không", "dám nhận") khi
+  /// cặp âm tiết với từ trước của ứng viên đó hơn ít nhất chừng này bit.
+  public static let cheapFixOverruleGapBits = 1.0
+  /// Sửa lặp phím không dấu / ít dấu, không có bằng chứng ngữ cảnh ("cũng" + `noii` → "noi"),
+  /// mà bản thêm dấu ("nói") phổ biến hơn ít nhất chừng này (Zipf): bỏ dở thay vì sửa một nửa.
+  /// Đo trên câu thật: 2,0 / 1,5 / 1,0 cho sai chung 7,0 / 6,2 / 5,5% và mất 1 / 3 / 10 ca gõ lặp
+  /// phím thuần (xuôi); thêm tiêu chí cặp âm tiết (chênh ≥ 2 bit) mất thêm 61 ca lặp phím thuần.
+  public static let halfFixAbstainZipfGap = 1.5
 
   /// Phần điểm cộng từ độ gắn cặp (chỉ bằng chứng dương: cặp vắng không trừ điểm).
   static func pairBonus(_ pairScore: Double) -> Double {
@@ -579,12 +589,17 @@ public enum TypoCorrector {
   static func isDominatedBase(_ base: Candidate, by top: Candidate) -> Bool {
     guard top.context >= .bigram || (top.corpusCollocation && !base.corpusCollocation),
           base.context == .none, !base.opensPhrase,
-          base.edit.isRepeatedKey || base.edit == .dropDoubledMark,
-          base.word != top.word,
-          base.word.vietnameseFolded == top.word.vietnameseFolded
+          base.edit.isRepeatedKey || base.edit == .dropDoubledMark
     else { return false }
-    let baseMarks = markSignature(base.word)
-    var topMarks = markSignature(top.word)
+    return addsOnlyMarks(top.word, to: base.word)
+  }
+
+  /// `top` là đúng chữ `base` THÊM dấu: cùng chữ khi bỏ dấu, giữ mọi dấu của `base`, nhiều dấu
+  /// hơn ("noi" → "nói", "sư" → "sử"; không phải "mắt" → "mặt").
+  static func addsOnlyMarks(_ top: String, to base: String) -> Bool {
+    guard base != top, base.vietnameseFolded == top.vietnameseFolded else { return false }
+    let baseMarks = markSignature(base)
+    var topMarks = markSignature(top)
     guard topMarks.count > baseMarks.count else { return false }
     for mark in baseMarks {
       guard let i = topMarks.firstIndex(of: mark) else { return false }
@@ -594,15 +609,28 @@ public enum TypoCorrector {
   }
 
   /// `r` với `candidate` đưa lên đầu, độ chắc chắn tính lại theo thứ tự mới.
-  static func promoting(_ candidate: Candidate, in r: Result) -> Result {
+  /// `overruled`: ứng viên đã bị bằng chứng ngữ cảnh gạt đi, không còn là đối thủ khi tính độ
+  /// chắc chắn (xem `CommitPolicy.typoRanking`).
+  static func promoting(
+    _ candidate: Candidate, in r: Result, overruled: (Candidate) -> Bool = { _ in false }
+  ) -> Result {
     var candidates = r.candidates.filter { $0 != candidate }
     candidates.insert(candidate, at: 0)
-    var out = Result(candidates: candidates, isConfident: isConfident(candidates))
+    var out = Result(candidates: candidates, isConfident: isConfident(candidates, overruled: overruled))
     out.originalIsWord = r.originalIsWord
     return out
   }
 
-  private static func isConfident(_ ranked: [Candidate]) -> Bool {
+  /// `r` mà không tự áp gì (bỏ dở): giữ thứ tự ứng viên để gợi ý.
+  static func abstaining(_ r: Result) -> Result {
+    var out = Result(candidates: r.candidates, isConfident: false)
+    out.originalIsWord = r.originalIsWord
+    return out
+  }
+
+  private static func isConfident(
+    _ ranked: [Candidate], overruled: (Candidate) -> Bool = { _ in false }
+  ) -> Bool {
     guard let top = ranked.first else { return false }
     // Sửa phỏng đoán (chèn phím dấu, phím kề) chỉ chắc khi khớp cụm với ngữ cảnh.
     if top.edit.requiresContext, !top.hasContextEvidence { return false }
@@ -623,7 +651,8 @@ public enum TypoCorrector {
         return score + c.phraseFrequencyBonus + (c.context >= .bigram ? 0 : pairBonus(c.pairScore))
       }
       return ranked.dropFirst().allSatisfy { other in
-        isDominatedBase(other, by: top)
+        overruled(other)
+          || isDominatedBase(other, by: top)
           || base(top, against: other) - base(other, against: top) >= confidenceMargin
       }
     }

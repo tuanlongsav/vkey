@@ -172,6 +172,16 @@ final class PhraseRetroCorrectionTests: SpellResetTestCase {
     XCTAssertEqual(typed.text, "may bay ")
   }
 
+  /// Phím huỷ dấu thừa mà tự sửa bỏ dở (`hieeen`: "hiên" hay "hiền" chưa rõ) giữ chữ thô, rồi từ
+  /// sau làm rõ cụm ("hiền thục"): vẫn được sửa ngược như từ gõ hỏng khác.
+  func testRetroCompletesAbandonedCancelResidue() {
+    let line = Line()
+    line.type("vowj oong hieeen")
+    XCTAssertEqual(line.text, "vợ ông hieen ", "chưa rõ: không sửa một nửa")
+    line.type("thucj")
+    XCTAssertEqual(line.text, "vợ ông hiền thục ")
+  }
+
   func testBackspaceAfterRetroOfAutocorrectedWordUndoesOneStep() {
     let line = Line()
     line.type("daa toocj")

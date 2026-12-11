@@ -11,8 +11,35 @@
 - Smart Switch dùng lại câu trả lời vừa có, không hỏi lần hai.
 - Đo bằng robot gõ trên MacBook (bản dev): thanh địa chỉ Chrome còn 2,4 câu hỏi mỗi phím thay vì 20,9. Thời gian giữ phím trung vị giảm từ 7,5 ms xuống 0,9 ms, chậm nhất từ 112 ms xuống 12 ms. TextEdit còn 1,3 câu hỏi thay vì 8,1, trung vị 2,2 → 0,8 ms. Tắt gõ và tắt Smart Switch: trung vị 1,1 → 0,3 ms, p95 6,2 → 0,6 ms. Chữ gõ ra không đổi.
 
+### ✨ Tự sửa đúng hơn trên câu thật
+
+- Thiếu chữ `h` sau `k`/`c` nay sửa đúng khi ngữ cảnh rõ: `tôi` + `koong` → "không" (trước: "công"), `đường cho kẻ` + `kac1` → "khác" (trước: "các"). Bản sửa chính tả `k`→`c` không có bằng chứng ngữ cảnh sẽ nhường cho chữ mà bảng cặp âm tiết Wikipedia cho thấy hay đi sau từ trước. Ngữ cảnh không đủ rõ thì vkey để nguyên chữ (`cis` sau `còn` không còn thành "kí").
+- Lỗi kép (gõ lặp phím và quên dấu) không còn bị sửa một nửa. Trước đây `cũng` + `noii` thành "noi", `bên kia` + `nuui` thành "nui". Nay khi chữ bỏ phím lặp là chữ hiếm mà bản có dấu phổ biến hơn hẳn ("nói", "núi"), vkey để nguyên chữ thay vì đoán. Từ gõ sau có thể làm rõ chữ đó (sửa ngược). Cũng vậy với gõ thiếu chữ: `thaas` không còn thành "thá" khi "thấy" có khả năng hơn nhiều.
+- Sửa ngược nay hoàn tất cả chữ gõ thừa phím huỷ dấu: `hieeen` + `thucj` → "hiền thục", `xuaaat` + `banr` → "xuất bản", `dddieuf` + `tra` → "điều tra". Trước đây các chữ này không được xét lại.
+- "Kết hợp quen" trên Wikipedia nới từ "chiếm ≥ 1% số lần xuất hiện của từ trước và ≥ 300 lần" xuống "≥ 0,3% và ≥ 100 lần". Thêm nhiều cặp hư từ làm bằng chứng ngữ cảnh (`hùng thì` + `vaax` → "vẫn", trước: "vã").
+- Gõ nửa đầu một từ láy không còn bị sửa: `dốc` + `thoai` giữ "thoai" (để gõ tiếp "thoai thoải"), trước đây thành "dốc thoải".
+
 ### 🔬 Đo lường
 
+- Tự sửa trên câu thật (`TypoRealTextMeasurementTests`, 18.234 ca hợp lệ): **đúng 54,4% → 58,6%, bỏ sót 36,6% → 36,0%, sai 9,0% → 5,4%**. So từng ca: 1.345 ca tốt lên, 27 ca kém đi. Câu gõ đúng bị đổi 11 → 10 / 40.572 âm tiết (bỏ được `thoai`; 10 ca còn lại do Telex đổi chữ khi gõ: `boong`, `êkip`, `nilông`…).
+
+  | Loại lỗi (câu thật) | đúng trước → sau | sai trước → sau |
+  |---|---|---|
+  | Gõ thiếu chữ | 28,6% → 33,1% | 6,6% → 4,0% |
+  | Quên phím dấu | 45,4% → 51,1% | 0,0% → 0,4% |
+  | Đảo hai phím | 33,5% → 39,3% | 1,8% → 1,7% |
+  | Phím kề | 34,8% → 41,8% | 4,9% → 3,6% |
+  | Thừa phím | 43,1% → 53,0% | 0,6% → 0,6% |
+  | Lặp phím | 97,8% → 97,3% | 0,2% → 0,2% |
+  | Lỗi kép (xuôi) | 31,4% → 34,9% | 41,0% → 21,3% |
+  | Lỗi kép (ngược) | 43,3% → 45,9% | 33,5% → 20,5% |
+  | Tổng xuôi / ngược | 48,1% → 53,0% / 60,7% → 64,1% | 9,7% → 5,5% / 8,2% → 5,4% |
+
+- Nới "kết hợp quen", đo từng nấc trên câu thật (đúng / bỏ sót / sai; câu gõ đúng bị đổi giữ 10 ở mọi nấc). Các nấc đo trên nền trung gian, trước quy tắc bỏ dở khi chèn chữ cho ra chữ phổ biến hơn hẳn, nên số nấc chọn khác số cuối ở trên: 1% × 300 lần 54,6 / 39,2 / 6,2% · 0,7% × 300 55,6 / 38,4 / 6,0% · 0,5% × 300 56,5 / 37,6 / 5,9% · 0,3% × 300 57,7 / 36,7 / 5,7% · 0,3% × 200 58,0 / 36,3 / 5,6% · **0,3% × 100 58,6 / 35,9 / 5,6%** (chọn). Nấc thử thêm 0,2% × 100 cho 60,1 / 34,5 / 5,4%, nhưng tỉ lệ ca tốt lên / kém đi tụt còn 317 / 14 và bộ tổng hợp bắt đầu có ca lặp phím thuần bị sửa sai, nên không dùng.
+- Ngưỡng "bỏ dở thay vì sửa một nửa" (chênh Zipf giữa bản có dấu và bản bỏ phím lặp) đo ở 2,0 / 1,5 / 1,0, trước khi nới "kết hợp quen": sai chung 7,0 / 6,2 / 5,5%, mất 1 / 3 / 10 ca lặp phím thuần. Chọn 1,5. Dùng cặp âm tiết thay cho tần suất mất thêm 61 ca lặp phím thuần nên bỏ.
+- Ngưỡng để sửa chính tả `k`/`c` nhường cho ứng viên có bằng chứng ngữ cảnh: chỉ áp cho sửa chính tả và bỏ đúp dấu mũ. Áp cả cho sửa lặp phím thì mất 15 ca lặp phím thuần, nên không áp. Đo chênh cặp âm tiết ở 3 / 2 / 1 bit: 21 / 23 / 25 ca tốt lên so với nền, không ca nào kém đi. Nấc 0 bit chỉ thêm 2 ca, nên chọn 1 bit.
+- Bộ đo tổng hợp: đúng 92,0% → 92,2%, bỏ sót 6,5% → 6,4%, sai 1,5% → 1,4%. Lỗi kép xuôi sửa sai 6,2% → 5,7% (khép mục cổng còn lệch của đợt cặp âm tiết). Lỗi kép ngược đúng 76,3% → 81,0%, sai giữ 11,7%. `dup-lạc-cụm`: sai giữ 12 / 902, đúng 867 → 862 (5 ca thành bỏ sót, là chữ hiếm gõ lặp phím thuần). Cụm gõ đúng 0 / 1.000, tiếng Anh 262 / 10.948, viết tắt 128 / 141 giữ nguyên. Bộ 179 ca: đúng 118, sai 0, sửa nhầm 0, như trước.
+- Xếp hạng tự sửa không chậm thêm: hai đợt đo xen kẽ với bản trước (6 và 8 vòng), trung vị mọi mục của `typoRanking` lệch trong ±2%. Một đợt khác chạy lúc máy quá tải lệch tới +18% ở mục nhanh nhất (0,4 ms), nhưng đợt đó nhiễu, không đo được gì.
 - Bộ đo đường nóng mới, tắt mặc định (`defaults write dev.longht.vkey.dev debug-hot-path-meter -bool true`). Bộ đo ghi thời gian xử lý mỗi phím, số câu hỏi Trợ năng mỗi phím, số lần macOS tắt event tap, số lần trục NFC/NFD đổi giữa một từ. Bộ đo không ghi phím hay chữ. Cách đo và số đầy đủ ở `Tools/probe/README.md` (mục "GĐ3"), script `Tools/probe/hotpath_measure.sh`.
 - Các công tắc mà event tap đọc mỗi phím (Smart Switch, phím tắt chỉ-modifier, chạm phím giữ từ, viết hoa đầu câu, chính tả, thống kê, sửa ngược, macro) nay đọc qua bộ đệm, không đọc thẳng UserDefaults mỗi lần.
 

@@ -233,63 +233,131 @@ public enum CommitPolicy {
       let typer = KeySpaceCorrector.PrefixTyper(Array(rawInput), method: method, env: replayEnv)
       let (basicVariants, original) = KeySpaceCorrector.typedVariantsWithOriginal(
         keys: rawInput, method: method, env: replayEnv, typer: typer)
-      var basic = TypoCorrector.rank(
-        typedVariants: basicVariants, leftContext: leftContext, lookup: table)
-      basic.originalIsWord = table.frequency(original.nfcLowercased) > TypoCorrector.floorFrequency
-      guard !basic.originalIsWord, !leftContext.isEmpty else { return basic }
-      // Sửa tất định đã chắc VÀ khớp cụm (`học` + `sinhh`): không gì thay được.
-      if basic.isConfident, let best = basic.best, best.context >= .bigram, best.edit.isDeterministic {
-        return basic
-      }
-      let (extendedVariants, _) = KeySpaceCorrector.typedVariantsWithOriginal(
-        keys: rawInput, method: method, env: replayEnv, extended: true,
-        includeAdjacentKey: table.adjacentKeyCorrection, reusingBasic: basicVariants,
-        knownOriginal: original, typer: typer)
-      var extended = TypoCorrector.rank(
-        typedVariants: extendedVariants, leftContext: leftContext, lookup: table)
-      extended.originalIsWord = false
-      // Lựa chọn của hai tầng đầu. Tầng cơ bản chắc nhưng không có bằng chứng cụm (vd phụ âm đầu
-      // `gef` → "ghè"): chỉ đổi khi tầng mở rộng chắc chắn với một từ khác khớp cụm (`bạn` +
-      // `gef` → "bè").
-      let staged: TypoCorrector.Result
-      if basic.isConfident {
-        if extended.isConfident, let e = extended.best, e.context >= .bigram, e.word != basic.best?.word {
-          staged = extended
-        } else {
-          staged = basic
-        }
-      } else {
-        staged = extended.isConfident ? extended : basic
-      }
-      let deep = includeDeepTier
-        ? fullRanking(
-          rawInput: rawInput, method: method, env: replayEnv, leftContext: leftContext,
-          lookup: table, original: original, previous: extendedVariants, typer: typer)
-        : nil
-      let full = deep ?? extended
-      if full.isConfident, let top = full.best, top.hasContextEvidence { return full }
-      // Có cụm (từ điển, hay kết hợp quen trên Wikipedia — `Candidate.hasContextEvidence`)
-      // cạnh tranh mà gộp không chắc: không đoán theo một sửa phỏng đoán, cũng không
-      // theo một sửa lặp phím mà chính cụm cho thấy còn thiếu dấu (`lịch` + `ssuw`: "sử" /
-      // "sự" đều thành cụm, "sư" thì không).
-      if let s = staged.best, staged.isConfident {
-        // Kết hợp quen trên Wikipedia trỏ đúng chữ tầng cơ bản đã chắc chắn thì là đồng thuận,
-        // không phải cạnh tranh (`bố` + `cuaar`: "của").
-        if let top = full.best, top.hasContextEvidence, !s.edit.isDeterministic,
-           top.context >= .bigram || top.word != s.word {
-          return full
-        }
-        // Ứng viên có bằng chứng ngữ cảnh đầu tiên (không nhất thiết đứng đầu: `trị` + `ccua`,
-        // "cua" nhiều điểm hơn "của") mà sửa lặp phím chỉ là nửa đầu của nó: đưa nó lên đầu,
-        // chắc chắn hay không tính lại so với các ứng viên còn lại.
-        if let t = full.candidates.first(where: \.hasContextEvidence),
-           TypoCorrector.isDominatedBase(s, by: t),
-           t == full.best || (t.corpusCollocation && t.pairScore > s.pairScore) {
-          return TypoCorrector.promoting(t, in: full)
-        }
-      }
-      return staged
+      let ranked = tieredRanking(
+        rawInput: rawInput, method: method, replayEnv: replayEnv, leftContext: leftContext,
+        table: table, typer: typer, basicVariants: basicVariants, original: original,
+        includeDeepTier: includeDeepTier)
+      return abstainingOnReduplicationHalf(ranked, original: original, env: env, lookup: table)
     }
+  }
+
+  /// Chữ gõ ra là âm tiết có thật (dù chỉ ở mức sàn tần suất) mà cùng ứng viên tạo thành một cụm
+  /// từ điển — nửa đầu của từ láy đang gõ dở ("dốc" + `thoai` → "thoai thoải", không phải
+  /// "thoải"): không áp sửa phỏng đoán theo cụm với từ trước.
+  static func abstainingOnReduplicationHalf(
+    _ r: TypoCorrector.Result,
+    original: String,
+    env: TypingEnvironment,
+    lookup table: TypoCorrector.Lookup
+  ) -> TypoCorrector.Result {
+    guard r.isConfident, let best = r.best, best.edit.requiresContext else { return r }
+    let typed = original.nfcLowercased
+    guard !typed.isEmpty, typed != best.word, env.isRealSyllable(original.nfcDictionaryToken),
+          table.containsPhrase([typed, best.word])
+    else { return r }
+    return TypoCorrector.abstaining(r)
+  }
+
+  /// Ba tầng xếp hạng của `typoRanking` (biến thể cơ bản đã gõ sẵn).
+  private static func tieredRanking(
+    rawInput: String,
+    method: TypingMethods,
+    replayEnv: TypingEnvironment,
+    leftContext: [String],
+    table: TypoCorrector.Lookup,
+    typer: KeySpaceCorrector.PrefixTyper,
+    basicVariants: [(word: String, edit: KeySpaceCorrector.Edit)],
+    original: String,
+    includeDeepTier: Bool
+  ) -> TypoCorrector.Result {
+    var basic = TypoCorrector.rank(
+      typedVariants: basicVariants, leftContext: leftContext, lookup: table)
+    basic.originalIsWord = table.frequency(original.nfcLowercased) > TypoCorrector.floorFrequency
+    guard !basic.originalIsWord, !leftContext.isEmpty else { return basic }
+    // Sửa tất định đã chắc VÀ khớp cụm (`học` + `sinhh`): không gì thay được.
+    if basic.isConfident, let best = basic.best, best.context >= .bigram, best.edit.isDeterministic {
+      return basic
+    }
+    let (extendedVariants, _) = KeySpaceCorrector.typedVariantsWithOriginal(
+      keys: rawInput, method: method, env: replayEnv, extended: true,
+      includeAdjacentKey: table.adjacentKeyCorrection, reusingBasic: basicVariants,
+      knownOriginal: original, typer: typer)
+    var extended = TypoCorrector.rank(
+      typedVariants: extendedVariants, leftContext: leftContext, lookup: table)
+    extended.originalIsWord = false
+    // Lựa chọn của hai tầng đầu. Tầng cơ bản chắc nhưng không có bằng chứng cụm (vd phụ âm đầu
+    // `gef` → "ghè"): chỉ đổi khi tầng mở rộng chắc chắn với một từ khác khớp cụm (`bạn` +
+    // `gef` → "bè").
+    let staged: TypoCorrector.Result
+    if basic.isConfident {
+      if extended.isConfident, let e = extended.best, e.context >= .bigram, e.word != basic.best?.word {
+        staged = extended
+      } else {
+        staged = basic
+      }
+    } else {
+      staged = extended.isConfident ? extended : basic
+    }
+    let deep = includeDeepTier
+      ? fullRanking(
+        rawInput: rawInput, method: method, env: replayEnv, leftContext: leftContext,
+        lookup: table, original: original, previous: extendedVariants, typer: typer)
+      : nil
+    let full = deep ?? extended
+    if full.isConfident, let top = full.best, top.hasContextEvidence { return full }
+    // Có cụm (từ điển, hay kết hợp quen trên Wikipedia — `Candidate.hasContextEvidence`)
+    // cạnh tranh mà gộp không chắc: không đoán theo một sửa phỏng đoán, cũng không
+    // theo một sửa lặp phím mà chính cụm cho thấy còn thiếu dấu (`lịch` + `ssuw`: "sử" /
+    // "sự" đều thành cụm, "sư" thì không).
+    if let s = staged.best, staged.isConfident {
+      // Kết hợp quen trên Wikipedia trỏ đúng chữ tầng cơ bản đã chắc chắn thì là đồng thuận,
+      // không phải cạnh tranh (`bố` + `cuaar`: "của").
+      if let top = full.best, top.hasContextEvidence, !s.edit.isDeterministic,
+         top.context >= .bigram || top.word != s.word {
+        return full
+      }
+      // Ứng viên có bằng chứng ngữ cảnh đầu tiên (không nhất thiết đứng đầu: `trị` + `ccua`,
+      // "cua" nhiều điểm hơn "của") mà sửa lặp phím chỉ là nửa đầu của nó: đưa nó lên đầu,
+      // chắc chắn hay không tính lại so với các ứng viên còn lại.
+      if let t = full.candidates.first(where: \.hasContextEvidence),
+         TypoCorrector.isDominatedBase(s, by: t),
+         t == full.best
+           || t.corpusCollocation
+             && (t.pairScore > s.pairScore || t.zipf - s.zipf >= TypoCorrector.halfFixAbstainZipfGap) {
+        return TypoCorrector.promoting(t, in: full)
+      }
+      // Sửa rẻ không bằng chứng (chính tả `k`/`c`: `koong` → "công"; bỏ đúp dấu mũ: `naanj` →
+      // "nạn") đối đầu một sửa sâu hơn có bằng chứng ngữ cảnh ("tôi không", "dám nhận"): bảng
+      // cặp âm tiết phân xử. Ứng viên kia gắn với từ trước hơn rõ thì sửa rẻ bị gạt, cùng mọi
+      // ứng viên không bằng chứng mà cặp với từ trước hiếm hơn ngẫu nhiên ("tôi ông"); còn chắc
+      // hay không tính lại so với các ứng viên còn lại (không chắc thì bỏ dở).
+      if !s.hasContextEvidence, s.edit == .initialSpelling || s.edit == .dropDoubledMark,
+         let t = full.candidates.first(where: { $0.hasContextEvidence && $0.word != s.word }),
+         t.pairScore - s.pairScore >= TypoCorrector.cheapFixOverruleGapBits {
+        return TypoCorrector.promoting(t, in: full) { other in
+          other == s
+            || !other.hasContextEvidence && other.pairScore <= TypoCorrector.weakPhrasePairBits
+              && t.pairScore - other.pairScore >= TypoCorrector.cheapFixOverruleGapBits
+        }
+      }
+      // Lỗi kép (lặp phím + quên dấu, `noii`): bỏ phím lặp ra một chữ hiếm không bằng chứng ngữ
+      // cảnh ("noi"), mà bản thêm dấu phổ biến hơn hẳn ("nói") dù cũng chưa đủ bằng chứng: bỏ dở,
+      // đừng sửa một nửa. Chữ thô còn lại vẫn được sửa ngược theo từ sau.
+      if s.edit.isRepeatedKey, !s.hasContextEvidence, !s.opensPhrase,
+         let t = full.candidates.first(where: { TypoCorrector.addsOnlyMarks($0.word, to: s.word) }),
+         t.zipf - s.zipf >= TypoCorrector.halfFixAbstainZipfGap {
+        return TypoCorrector.abstaining(full)
+      }
+      // Bỏ nửa cặp dấu mũ ra một chữ hiếm không bằng chứng ngữ cảnh (`thaas` → "thá"), mà chèn
+      // một chữ bị sót ra chữ phổ biến hơn hẳn ("thấy"): bỏ dở.
+      if s.edit == .dropDoubledMark || s.edit.isRepeatedKey, !s.hasContextEvidence, !s.opensPhrase,
+         full.candidates.contains(where: {
+           $0.edit == .insertKey && $0.zipf - s.zipf >= TypoCorrector.halfFixAbstainZipfGap
+         }) {
+        return TypoCorrector.abstaining(full)
+      }
+    }
+    return staged
   }
 
   /// Xếp hạng gộp [biến thể đã gõ của hai tầng trước + biến thể tầng sâu] (`nil` khi tầng sâu
