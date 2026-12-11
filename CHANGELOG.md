@@ -2,6 +2,37 @@
 
 > **Lưu ý về Bản quyền và Đóng góp (Credits & Attribution)**: Kể từ phiên bản v1.3.9 đến v1.5.0, vkey đã học tập, cải tiến và tích hợp các ý tưởng thiết kế, giải pháp kỹ thuật xuất sắc từ các dự án mã nguồn mở **[Caffee](https://github.com/khanhicetea/Caffee)** của tác giả KhanhIceTea, **[XKey](https://github.com/xmannv/xkey)** của tác giả Xuan Manh Nguyen (@xmannv), **[GoNhanh.org](https://github.com/khaphanspace/gonhanh.org)** của tác giả Khaphan, và tích hợp bộ cơ sở dữ liệu từ điển 7.184 âm tiết tiếng Việt chuẩn từ dự án mã nguồn mở **[common-vietnamese-syllables](https://github.com/vietnameselanguage/syllable)** của tác giả Luông Hiếu Thi (@hieuthi). Từ **v1.5.0** ("Bilingual Reborn") còn tích hợp thêm nguồn dữ liệu Anh ↔ Việt từ **[English Wiktionary](https://en.wiktionary.org/)** qua [Wiktextract / Kaikki.org](https://kaikki.org) (CC BY-SA 4.0) và **[wordfreq](https://github.com/rspeer/wordfreq)** của Robyn Speer. Từ **v1.6.1** bổ sung **[undertheseanlp/dictionary](https://github.com/undertheseanlp/dictionary)** của tác giả Vũ Anh (GPL-3.0) — tổng hợp từ Hồ Ngọc Đức + tudientv + Wiktionary VN. Xem [`LICENSE-DATA.md`](LICENSE-DATA.md) để biết chi tiết license dữ liệu.
 
+## [Chưa phát hành]
+
+### ✨ Tự sửa bớt sửa sai lỗi kép, phím kề, gõ thiếu chữ (GĐ9)
+
+- Gõ lặp phím mà quên luôn phím dấu (lỗi kép, `mmay` định gõ "máy") trước đây hay bị sửa một nửa: vkey bỏ phím lặp ra "may" và dừng. Nay khi bản có dấu hợp ngữ cảnh ít nhất gấp đôi bản sửa một nửa (tần suất cộng độ gắn với từ trước), vkey để nguyên phím thô thay vì đoán; từ sau vẫn sửa ngược được (`mayy` + `bay` → "máy bay"). Trước đây ngưỡng là gấp 4 lần.
+- Hai phím giống nhau liền nhau cũng có thể là gõ trượt sang phím kề: `thoại của thu` + `lajj` (định gõ `laij` "lại") không còn ra "lạ" mà để nguyên; `chúng em thường` + `gojj` → "gọi" (trước: "gọ"), `cô` + `niis` → "nói" (trước: "ní"). Cách đọc phím kề hợp ngữ cảnh hơn hẳn (gấp 4 lần) thì vkey để nguyên, hơn rất xa và gắn với từ trước (gấp 16 lần) thì sửa luôn thành chữ đó.
+- Tương tự với gõ sót một chữ sau sửa chính tả phụ âm đầu hay bỏ đúp dấu mũ: `tình trạng săn` + `cim` (định gõ "chim") không còn thành "kim", `không dám` + `naanj` (định gõ "nhận") không còn thành "nạn"; cả hai để nguyên.
+- Bản có dấu đã thắng bản sửa một nửa nhờ kết hợp quen với từ trước mà vẫn bị một cách sửa khác kém hẳn chặn lại: nay sửa luôn (`sự hùng cũng` + `noii` → "nói", trước: để nguyên vì còn "nơi"). Phím thô 3 phím (`cco`: "có", "cho" hay "cô") vẫn để nguyên.
+- Đổi trải nghiệm: vài chữ gõ lặp phím thuần ở đầu câu hay sau từ không thành cụm nay để nguyên phím thô khi bản có dấu phổ biến hơn hẳn (`mayy` đầu câu: "may" hay "máy"; `daa`: "da" hay "dân"), chờ từ sau sửa ngược hoặc người gõ tự sửa.
+
+### 🔬 Đo lường
+
+- **GĐ9, câu thật** (`TypoRealTextMeasurementTests`, 18.273 ca hợp lệ, nền `main` = 6.8): **đúng 68,4% → 69,4%, sai 3,6% → 2,9%** (664 → 524 ca). So từng ca: 184 bỏ sót thành đúng, 12 sai thành đúng, 141 sai thành bỏ sót; đổi xấu: 20 đúng thành bỏ sót (lặp phím thuần, `thurr` → "thủ" nay để nguyên vì "thử"), 13 bỏ sót thành sai (`thhuo7ng` → "thường", định gõ "thương"). Câu gõ đúng bị đổi giữ 10 / 40.572 âm tiết.
+
+  | Loại lỗi (câu thật) | đúng trước → sau | sai trước → sau |
+  |---|---|---|
+  | Lỗi kép (xuôi) | 38,8% → 45,1% | 11,3% → 8,6% |
+  | Lỗi kép (ngược) | 48,2% → 52,4% | 11,5% → 9,7% |
+  | Gõ thiếu chữ | 45,5% → 45,5% | 4,0% → 2,8% |
+  | Gõ thiếu chữ (ngược) | 57,6% → 57,7% | 2,8% → 1,8% |
+  | Phím kề | 56,1% → 56,7% | 3,8% → 1,7% |
+  | Phím kề (ngược) | 70,0% → 70,1% | 3,6% → 2,7% |
+  | Lặp phím | 96,5% → 95,7% | 0,3% → 0,5% |
+  | Lặp phím (ngược) | 96,6% → 96,3% | 0,8% → 0,9% |
+  | Tổng xuôi / ngược | 64,0% → 65,1% / 72,8% → 73,6% | 3,6% → 2,7% / 3,6% → 3,1% |
+
+- Phân loại 197 ca sai lỗi kép xuôi trước khi sửa: ~140 ca là sửa một nửa (bỏ phím lặp, không bằng chứng ngữ cảnh) mà bản có dấu chỉ hơn dưới 2 bit nên luật GĐ7 không chặn; ~40 ca chữ đúng cần hai bước không sinh được (`gann` → "gian"). Song song, 180 ca bỏ sót có chữ đúng đứng đầu với bằng chứng ngữ cảnh mà bị đối thủ không bằng chứng chặn độ chắc chắn. Phím kề: 34 / 60 ca sai là cặp phím giống nhau bị đọc thành gõ lặp.
+- Các nấc đã đo (câu thật đúng / sai ca; nền 12.499 / 664). Luật đối thủ mạnh (bit): 2 → 12.735 / 692 (chưa có các luật khác) · chặn phím thô 3 phím: 52 ca đúng, 15 ca sai bớt · 3 → 12.665 / 522 (cùng các luật khác). Ngưỡng bỏ dở lỗi kép (bit, cùng các luật khác): 2 → 12.687 / 595 (lỗi kép xuôi sai 11,0%) · **1 → 12.675 / 524 (8,6%)** · 0,5 → 12.667 / 487 (7,2%) · 0, chưa có luật phím kề → 12.698 / 532 (7,0%). Đối thủ phím kề / sót chữ: 1 → 12.665 / 517 · **2 → 12.675 / 524** · 3 → 12.680 / 538; sửa luôn khi hơn 4 bit: +11 ca đúng, không thêm ca sai; thêm đối thủ sót chữ: sai 549 → 524, đúng +1.
+- Bộ tổng hợp (GĐ9): đúng 9.912 → 9.920, sai 128 → 107 ca. Cụm gõ đúng 0 / 1.000, tiếng Anh 253 / 10.948, viết tắt 13 / 141 giữ nguyên. Giá phải trả: `dup-lạc-cụm` (lặp phím thuần, không thành cụm) đúng 839 → 803 / 902, sai 10 → 11 — các ca này nay để nguyên phím thô (ngưỡng bỏ dở 2 bit chỉ mất 8 ca, nhưng lỗi kép xuôi còn sai 11,0%). VNI `huan1` + `luye6n5` vẫn ra "hán luyện".
+- Xếp hạng tự sửa không chậm thêm (GĐ9): 8 vòng xen kẽ với `main`, trung vị các mục `typoRanking` lệch −2,0% … −0,3% (cơ bản 0,300 → 0,299 ms, mở rộng 0,969 → 0,960 ms, ba tầng 2,543 → 2,501 ms).
+
 ## [6.8] - 2026-12-11 — "Tự sửa nhiều chữ gõ nhầm hơn, báo khi phím bị chặn"
 
 ### ✨ Tự sửa được nhiều chữ gõ nhầm hơn, tỉ lệ sửa sai giữ nguyên

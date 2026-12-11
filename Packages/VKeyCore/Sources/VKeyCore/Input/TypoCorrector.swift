@@ -224,8 +224,9 @@ public enum TypoCorrector {
     /// (`isCorpusCollocation`: "tôi không", "trị của"): đủ làm bằng chứng ngữ cảnh cho sửa phỏng
     /// đoán, nhưng không phải "khớp cụm" ở các nhánh tiếng Anh và sửa ngược.
     public var corpusCollocation = false
-    /// Bản thêm dấu của một sửa lỗi kép một nửa, được nâng lên vì hợp ngữ cảnh hơn hẳn
-    /// (`CommitPolicy.typoRanking`, `TypoCorrector.halfFixPromoteBits`).
+    /// Cách đọc khác của một sửa rẻ không bằng chứng (bản thêm dấu của sửa lỗi kép một nửa, cách
+    /// đọc phím kề / gõ sót chữ), được nâng lên vì hợp ngữ cảnh hơn hẳn
+    /// (`CommitPolicy.resolvingHalfFix`, `TypoCorrector.halfFixPromoteBits`).
     public var markedByContext = false
     /// Sửa phỏng đoán không có bằng chứng ngữ cảnh mà không có đối thủ: xếp hạng gộp cả ba tầng
     /// cho nó hơn mọi ứng viên khác ít nhất `uncontestedGuessGap` / `uncontestedInsertGap`
@@ -339,11 +340,27 @@ public enum TypoCorrector {
 
   /// Sửa một nửa lỗi kép (bỏ phím lặp / nửa cặp dấu mũ, không bằng chứng ngữ cảnh) mà bản
   /// thêm dấu của đúng chữ đó hợp ngữ cảnh hơn ít nhất chừng này bit (`contextualBits`, tức
-  /// khả năng gấp 4 lần): bỏ dở (`CommitPolicy.resolvingHalfFix`). Lỗi kép hiếm hơn lặp phím
-  /// thuần, nên chênh ít hơn thế thì bản sửa một nửa vẫn đáng tin hơn. Đo trên câu thật (GĐ7,
-  /// chưa nới cách biệt; nấc 0 / 0,5 / 1 / 2 bit): sai 3,08 / 3,26 / 3,48 / 3,86%; bộ tổng hợp
-  /// `dup-lạc-cụm` (lặp phím thuần) mất 57 ca đúng ở 1 bit, 29 ca ở 2 bit.
-  public static let halfFixAbstainBits = 2.0
+  /// khả năng gấp đôi): bỏ dở (`CommitPolicy.resolvingHalfFix`). Lỗi kép hiếm hơn lặp phím
+  /// thuần, nên chênh ít hơn thế thì bản sửa một nửa vẫn đáng tin hơn. GĐ7 chọn 2 bit (đo khi
+  /// chưa nới cách biệt; nấc 0 / 0,5 / 1 / 2: sai 3,08 / 3,26 / 3,48 / 3,86%). GĐ9 đo lại trên
+  /// nền 6.8 cùng các luật đối thủ dưới đây (câu thật đúng / sai ca, lỗi kép xuôi sai %, bộ tổng
+  /// hợp `dup-lạc-cụm` đúng / 839): 2 bit → 12.687 / 595, 11,0%, 831 · **1 bit → 12.675 / 524,
+  /// 8,6%, 803** · 0,5 bit → 12.667 / 487, 7,2%, 788 · 0 bit (không luật đối thủ) → 12.698 / 532,
+  /// 7,0%, 778.
+  public static let halfFixAbstainBits = 1.0
+  /// Bản thêm dấu có bằng chứng ngữ cảnh đã thắng sửa một nửa (`TypoCorrector.isDominatedBase`)
+  /// mà còn đối thủ KHÔNG bằng chứng ngữ cảnh: đối thủ kém hợp ngữ cảnh hơn ít nhất chừng này bit
+  /// không chặn độ chắc chắn nữa (`sự hùng cũng` + `noii`: "nói", không phải "nơi"). Chỉ khi phím
+  /// thô có ít nhất `relaxedRepeatPlusMinKeys` phím (`cco` để nguyên). Đo GĐ9 (câu thật đúng /
+  /// sai ca): 2 bit → 12.675 / 524 · 3 bit → 12.665 / 522; chưa chặn phím thô 3 phím thì thêm 52
+  /// ca đúng mà 15 ca sai.
+  public static let dominantMarkedRivalBits = 2.0
+  /// Sửa rẻ không bằng chứng ngữ cảnh (bỏ phím lặp / nửa cặp dấu mũ, chính tả phụ âm đầu) mà một
+  /// cách đọc khác của cùng phím thô hợp ngữ cảnh hơn ít nhất chừng này bit: bỏ dở
+  /// (`CommitPolicy.resolvingHalfFix`). Cách đọc khác: gõ trượt phím kề (`lajj` → "lại", không
+  /// phải "lạ"), gõ sót một chữ (`cim` → "chim", `naanj` → "nhận"). Đo GĐ9 (câu thật đúng / sai
+  /// ca): 1 bit → 12.665 / 517 · **2 bit → 12.675 / 524** · 3 bit → 12.680 / 538.
+  public static let halfFixRivalAbstainBits = 2.0
   /// …hơn ít nhất chừng này bit (gấp 16 lần) VÀ gắn với từ trước ít nhất
   /// `halfFixPromoteMinPairBits` (PMI): sửa luôn thành bản thêm dấu (`Candidate.markedByContext`).
   public static let halfFixPromoteBits = 4.0

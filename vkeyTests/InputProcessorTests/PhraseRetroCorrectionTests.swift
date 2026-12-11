@@ -146,26 +146,36 @@ final class PhraseRetroCorrectionTests: SpellResetTestCase {
     XCTAssertEqual(nfc.text, "thành phố ")
   }
 
-  /// Từ trước vkey đã tự sửa vội ("daa" → "da", bỏ một a) được xét lại khi từ sau làm rõ cụm:
-  /// "dân tộc" (thiếu chữ n) thắng "da tộc".
+  /// Từ trước vkey đã tự sửa vội ("taa" → "ta", bỏ một a) được xét lại khi từ sau làm rõ cụm:
+  /// "tâm thần" (thiếu chữ m) thắng "ta thần". (Trước GĐ9 ví dụ là `daa` + `toocj`; nay `daa`
+  /// đầu câu để nguyên vì "dân" phổ biến hơn hẳn "da", `CommitPolicy.resolvingHalfFix`.)
   func testRetroRevisesPrematurelyAutocorrectedPreviousWord() {
     let line = Line()
-    line.type("daa")
-    XCTAssertEqual(line.text, "da ", "chưa có ngữ cảnh: bỏ nửa cặp dấu mũ")
+    line.type("taa")
+    XCTAssertEqual(line.text, "ta ", "chưa có ngữ cảnh: bỏ nửa cặp dấu mũ")
     XCTAssertEqual(line.p.leftContext.previous?.autoCorrected, true)
-    line.type("toocj")
-    XCTAssertEqual(line.text, "dân tộc ")
-    XCTAssertEqual(line.p.leftContext.words, ["dân", "tộc"])
+    line.type("thaanf")
+    XCTAssertEqual(line.text, "tâm thần ")
+    XCTAssertEqual(line.p.leftContext.words, ["tâm", "thần"])
+    // Bỏ dở lúc xuống từ (`daa`: "da" hay "dân") thì từ sau vẫn sửa ngược được.
+    let abstained = Line()
+    abstained.type("daa")
+    XCTAssertEqual(abstained.text, "daa ")
+    abstained.type("toocj")
+    XCTAssertEqual(abstained.text, "dân tộc ")
   }
 
-  /// Chữ vkey tự sửa ra trùng từ tiếng Anh ("mayy" → "may") vẫn được xét lại: người gõ không
-  /// gõ chữ tiếng Anh.
+  /// Chữ vkey tự sửa ra trùng từ tiếng Anh ("mann" → "man") vẫn được xét lại: người gõ không
+  /// gõ chữ tiếng Anh. (`mayy` đầu câu nay để nguyên vì "máy" phổ biến hơn "may", GĐ9.)
   func testRetroRevisesAutocorrectionThatHappensToBeEnglish() {
     let line = Line()
-    line.type("mayy")
-    XCTAssertEqual(line.text, "may ")
-    line.type("bay")
-    XCTAssertEqual(line.text, "máy bay ")
+    line.type("mann")
+    XCTAssertEqual(line.text, "man ")
+    line.type("hinhf")
+    XCTAssertEqual(line.text, "màn hình ")
+    let abstained = Line()
+    abstained.type("mayy bay")
+    XCTAssertEqual(abstained.text, "máy bay ")
     // Chữ tiếng Anh người dùng tự gõ thì không sửa ngược.
     let typed = Line()
     typed.type("may bay")
@@ -176,28 +186,35 @@ final class PhraseRetroCorrectionTests: SpellResetTestCase {
   /// sau làm rõ cụm ("hiền thục"): vẫn được sửa ngược như từ gõ hỏng khác.
   func testRetroCompletesAbandonedCancelResidue() {
     let line = Line()
-    line.type("vowj oong hieeen")
-    XCTAssertEqual(line.text, "vợ ông hieen ", "chưa rõ: không sửa một nửa")
+    line.type("coo hieeen")
+    XCTAssertEqual(line.text, "cô hieen ", "chưa rõ: không sửa một nửa")
     line.type("thucj")
-    XCTAssertEqual(line.text, "vợ ông hiền thục ")
+    XCTAssertEqual(line.text, "cô hiền thục ")
+    // Sau "ông", "hiện" là kết hợp quen trên Wikipedia ("ông hiện là…") và hợp ngữ cảnh hơn hẳn
+    // mọi cách đọc khác (GĐ9): sửa luôn lúc xuống từ; từ sau vẫn làm rõ "hiền thục".
+    let collocation = Line()
+    collocation.type("vowj oong hieeen")
+    XCTAssertEqual(collocation.text, "vợ ông hiện ")
+    collocation.type("thucj")
+    XCTAssertEqual(collocation.text, "vợ ông hiền thục ")
   }
 
   func testBackspaceAfterRetroOfAutocorrectedWordUndoesOneStep() {
     let line = Line()
-    line.type("daa toocj")
-    XCTAssertEqual(line.text, "dân tộc ")
+    line.type("taa thaanf")
+    XCTAssertEqual(line.text, "tâm thần ")
     line.backspace()
-    XCTAssertEqual(line.text, "da tộc", "lùi đúng một bước: về màn hình trước lần sửa ngược")
-    // Chỉ từ chối bước sửa ngược: "daa" (vkey đã sửa thành "da") không vào danh sách hoàn tác,
+    XCTAssertEqual(line.text, "ta thần", "lùi đúng một bước: về màn hình trước lần sửa ngược")
+    // Chỉ từ chối bước sửa ngược: "taa" (vkey đã sửa thành "ta") không vào danh sách hoàn tác,
     // hoàn tác lần hai cũng không làm mất lần sửa đầu.
     XCTAssertEqual(Defaults[.typoUndoOnce], [])
     let again = Line()
-    again.type("daa toocj")
+    again.type("taa thaanf")
     again.backspace()
     XCTAssertEqual(Defaults[.typoCorrectionExceptions], [])
     let alone = Line()
-    alone.type("daa")
-    XCTAssertEqual(alone.text, "da ")
+    alone.type("taa")
+    XCTAssertEqual(alone.text, "ta ")
   }
 
   func testRetroKeepsEarlierContext() {

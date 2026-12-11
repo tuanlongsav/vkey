@@ -348,7 +348,15 @@ public enum CommitPolicy {
          t == full.best
            || t.corpusCollocation
              && (t.pairScore > s.pairScore || t.zipf - s.zipf >= TypoCorrector.halfFixAbstainZipfGap) {
-        return TypoCorrector.promoting(t, in: full)
+        // Đối thủ không bằng chứng mà kém hợp ngữ cảnh hơn hẳn (`dominantMarkedRivalBits`) không
+        // còn chặn độ chắc chắn (`sự hùng cũng` + `noii`: "nói", không phải "nơi"); phím thô 3
+        // phím (`cco`: "có" / "cho" / "cô") quá mơ hồ nên vẫn so như cũ.
+        let tBits = TypoCorrector.contextualBits(t)
+        let overrulesWeakRivals = rawInput.count >= TypoCorrector.relaxedRepeatPlusMinKeys
+        return TypoCorrector.promoting(t, in: full) { other in
+          overrulesWeakRivals && !other.hasContextEvidence
+            && tBits - TypoCorrector.contextualBits(other) >= TypoCorrector.dominantMarkedRivalBits
+        }
       }
       // Sửa rẻ không bằng chứng (chính tả `k`/`c`: `koong` → "công"; bỏ đúp dấu mũ: `naanj` →
       // "nạn") đối đầu một sửa sâu hơn có bằng chứng ngữ cảnh ("tôi không", "dám nhận"): bảng
@@ -422,28 +430,50 @@ public enum CommitPolicy {
     return u
   }
 
-  /// Lỗi kép (lặp phím + quên dấu) mà sửa `s` chỉ là một nửa: `s` bỏ phím lặp / nửa cặp dấu mũ,
-  /// không có bằng chứng ngữ cảnh; `t` là bản thêm dấu của đúng chữ đó trong `full` hợp ngữ
-  /// cảnh nhất (`TypoCorrector.contextualBits`: tần suất + độ gắn với từ trước). `t` hơn hẳn và
-  /// gắn với từ trước (`halfFixPromoteBits`, `halfFixPromoteMinPairBits`): sửa thành `t`
-  /// (`kẻ` + `qquaay` → "quấy", không phải "quây"); `t` hơn ít nhất `halfFixAbstainBits`: bỏ
-  /// dở (`gặp` + `bba`: "ba" hay "bà"), từ sau còn sửa ngược được; còn lại `nil` (giữ `s`).
+  /// Sửa rẻ `s` (bỏ phím lặp / nửa cặp dấu mũ, chính tả phụ âm đầu), không có bằng chứng ngữ
+  /// cảnh, mà cùng phím thô còn cách đọc khác `t` trong `full` hợp ngữ cảnh hơn
+  /// (`TypoCorrector.contextualBits`: tần suất + độ gắn với từ trước). Cách đọc khác, xét theo thứ
+  /// tự: (1) lỗi kép — bỏ phím lặp và quên dấu, `t` là đúng chữ `s` THÊM dấu (`noii`: "noi" /
+  /// "nói"); (2) hai phím giống nhau là gõ trượt sang phím kề (`lajj`: "lạ" / "lại"); (3) gõ sót
+  /// một chữ, cho bỏ đúp dấu mũ và chính tả phụ âm đầu (`naanj`: "nạn" / "nhận", `cim`: "kim" /
+  /// "chim"). `t` hơn hẳn và gắn với từ trước (`halfFixPromoteBits`, `halfFixPromoteMinPairBits`):
+  /// sửa thành `t` (`kẻ` + `qquaay` → "quấy", không phải "quây"); hơn ít nhất `halfFixAbstainBits`
+  /// (1) hay `halfFixRivalAbstainBits` (2, 3): bỏ dở (`gặp` + `bba`: "ba" hay "bà"), từ sau còn
+  /// sửa ngược được; còn lại `nil` (giữ `s`).
   static func resolvingHalfFix(_ s: TypoCorrector.Candidate, in full: TypoCorrector.Result) -> TypoCorrector.Result? {
-    guard s.edit.isRepeatedKey || s.edit == .dropDoubledMark, !s.hasContextEvidence, !s.opensPhrase,
-          let t = full.candidates.filter({ TypoCorrector.addsOnlyMarks($0.word, to: s.word) })
-            .max(by: { TypoCorrector.contextualBits($0) < TypoCorrector.contextualBits($1) })
-    else { return nil }
-    let tBits = TypoCorrector.contextualBits(t)
-    let gap = tBits - TypoCorrector.contextualBits(s)
-    if gap >= TypoCorrector.halfFixPromoteBits, t.pairScore >= TypoCorrector.halfFixPromoteMinPairBits {
-      var marked = t
-      marked.markedByContext = true
-      return TypoCorrector.promoting(marked, in: full) { other in
-        tBits - TypoCorrector.contextualBits(other) >= TypoCorrector.halfFixPromoteBits
-      }
+    guard !s.hasContextEvidence, !s.opensPhrase else { return nil }
+    let repeated = s.edit.isRepeatedKey || s.edit == .dropDoubledMark
+    guard repeated || s.edit == .initialSpelling else { return nil }
+    let sBits = TypoCorrector.contextualBits(s)
+    func best(_ isRival: (TypoCorrector.Candidate) -> Bool) -> TypoCorrector.Candidate? {
+      full.candidates.filter(isRival)
+        .max(by: { TypoCorrector.contextualBits($0) < TypoCorrector.contextualBits($1) })
     }
-    if gap >= TypoCorrector.halfFixAbstainBits { return TypoCorrector.abstaining(full) }
-    return nil
+    func weigh(_ t: TypoCorrector.Candidate?, abstainBits: Double) -> TypoCorrector.Result? {
+      guard let t else { return nil }
+      let tBits = TypoCorrector.contextualBits(t)
+      let gap = tBits - sBits
+      if gap >= TypoCorrector.halfFixPromoteBits, t.pairScore >= TypoCorrector.halfFixPromoteMinPairBits {
+        var marked = t
+        marked.markedByContext = true
+        return TypoCorrector.promoting(marked, in: full) { other in
+          tBits - TypoCorrector.contextualBits(other) >= TypoCorrector.halfFixPromoteBits
+        }
+      }
+      return gap >= abstainBits ? TypoCorrector.abstaining(full) : nil
+    }
+    if repeated,
+       let r = weigh(best { TypoCorrector.addsOnlyMarks($0.word, to: s.word) }, abstainBits: TypoCorrector.halfFixAbstainBits) {
+      return r
+    }
+    // Hai phím giống nhau liền nhau cũng là dấu vết của gõ trượt sang phím kề (`và hùng` +
+    // `lajj`: định gõ `laij` "lại"); cặp dấu mũ hay phụ âm đầu sai luật cũng là dấu vết của gõ
+    // sót một chữ (`dám` + `naanj`: `nhaanj` "nhận"; `săn` + `cim`: `chim`).
+    var rivalEdits: Set<KeySpaceCorrector.Edit> = []
+    if repeated { rivalEdits.insert(.adjacentKey) }
+    if s.edit == .dropDoubledMark || s.edit == .initialSpelling { rivalEdits.insert(.insertKey) }
+    return weigh(
+      best { rivalEdits.contains($0.edit) && $0.word != s.word }, abstainBits: TypoCorrector.halfFixRivalAbstainBits)
   }
 
   /// Xếp hạng gộp [biến thể đã gõ của hai tầng trước + biến thể tầng sâu] (`nil` khi tầng sâu
