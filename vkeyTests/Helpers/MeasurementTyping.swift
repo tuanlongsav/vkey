@@ -19,34 +19,50 @@ enum MeasurementTyping {
   }
 
   /// Mặc định của sản phẩm; tín hiệu cá nhân (thống kê thật của máy) và macro người dùng tắt để
-  /// số đo tất định. Trả ảnh chụp để `restore()` ở `tearDown`.
-  static func applyMeasurementDefaults() -> DefaultsSnapshot {
-    let snapshot = DefaultsSnapshot(
-      .autoTypoCorrection, .newStyleTonePlacement, .freeMarkModeEnabled, .allowedZWJF,
-      .spellCheckEnabled, .englishAutoRestoreEnabled, .restorePolicy, .useEnVnReference,
-      .suggestionEnabled, .autoApplyHighConfidenceSuggestion, .personalDictionaryEnabled,
-      .userAllowWords, .userDenyWords, .userKeepWords, .unknownSyllablePolicy,
-      .statisticsEnabled, .typoCorrectionExceptions, .macroEnabled)
-    Defaults[.autoTypoCorrection] = true
-    Defaults[.newStyleTonePlacement] = true
-    Defaults[.freeMarkModeEnabled] = false
-    Defaults[.allowedZWJF] = true
-    Defaults[.spellCheckEnabled] = true
-    Defaults[.englishAutoRestoreEnabled] = true
-    Defaults[.restorePolicy] = .vietnameseFirst
-    Defaults[.useEnVnReference] = true
-    Defaults[.suggestionEnabled] = Defaults.Keys.suggestionEnabled.defaultValue
-    Defaults[.autoApplyHighConfidenceSuggestion] = Defaults.Keys.autoApplyHighConfidenceSuggestion.defaultValue
-    Defaults[.personalDictionaryEnabled] = Defaults.Keys.personalDictionaryEnabled.defaultValue
-    Defaults[.userAllowWords] = []
-    Defaults[.userDenyWords] = []
-    Defaults[.userKeepWords] = []
-    Defaults[.unknownSyllablePolicy] = Defaults.Keys.unknownSyllablePolicy.defaultValue
-    Defaults[.statisticsEnabled] = false
-    Defaults[.typoCorrectionExceptions] = []
-    Defaults[.macroEnabled] = false
+  /// số đo tất định. Ghim (`PinnedDefaults`, miền tạm của tiến trình) MỌI khoá đường gõ đọc —
+  /// không chỉ khoá bộ đo đổi — vì miền `dev.longht.vkey.dev` dùng chung với mọi lượt test
+  /// khác trên máy: test chạy song song ở worktree khác bật/tắt `allowed-zwjf` từng làm vài ca
+  /// đổi kết quả giữa chừng, và khoá bỏ ngỏ thì đọc giá trị ai đó để lại. Không ghi miền bền.
+  /// Trả bộ ghim để `restore()` ở `tearDown`.
+  static func applyMeasurementDefaults() -> PinnedDefaults {
+    let pins = PinnedDefaults()
+    // Bộ đo đặt khác mặc định (hoặc chốt cho rõ).
+    pins.pin(.autoTypoCorrection, true)
+    pins.pin(.newStyleTonePlacement, true)
+    pins.pin(.freeMarkModeEnabled, false)
+    pins.pin(.allowedZWJF, true)
+    pins.pin(.spellCheckEnabled, true)
+    pins.pin(.englishAutoRestoreEnabled, true)
+    pins.pin(.restorePolicy, .vietnameseFirst)
+    pins.pin(.useEnVnReference, true)
+    pins.pin(.userAllowWords, [])
+    pins.pin(.userDenyWords, [])
+    pins.pin(.userKeepWords, [])
+    pins.pin(.statisticsEnabled, false)
+    pins.pin(.typoCorrectionExceptions, [])
+    pins.pin(.typoUndoOnce, [])
+    pins.pin(.macroEnabled, false)
+    pins.pin(.macros, [])
+    // Còn lại: mặc định khai báo của sản phẩm (đọc ở `EngineOptions`, `HotPathFlags`,
+    // `SpellDecisionConfig`, `TypoCorrector.Lookup`, `LexiconManager`, `ReplacementSender`).
+    pins.pinDefault(.suggestionEnabled)
+    pins.pinDefault(.autoApplyHighConfidenceSuggestion)
+    pins.pinDefault(.personalDictionaryEnabled)
+    pins.pinDefault(.unknownSyllablePolicy)
+    pins.pinDefault(.quickInitialDoubles)
+    pins.pinDefault(.quickConsonants)
+    pins.pinDefault(.phraseRetroCorrection)
+    pins.pinDefault(.adjacentKeyCorrection)
+    pins.pinDefault(.realWordHabitCorrection)
+    pins.pinDefault(.autoCapitalizeEnabled)
+    pins.pinDefault(.keepWordModifier)
+    pins.pinDefault(.modifierOnlyToggleHotkey)
+    pins.pinDefault(.smartSwitchEnabled)
+    pins.pinDefault(.typingMethod)
+    pins.pinDefault(.appSendingModes)
+    pins.apply()
     AutocorrectDictionary.shared.warmUp()
-    return snapshot
+    return pins
   }
 
   struct Outcome {

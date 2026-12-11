@@ -37,6 +37,7 @@
 
 ### 🔬 Đo lường
 
+- Ba bộ đo tự sửa (`TypoPhraseMeasurementTests`, `TypoSyntheticMeasurementTests`, `TypoRealTextMeasurementTests`) nay cho tệp ca trùng từng byte giữa các lần chạy, kể cả khi có lượt test khác chạy cùng lúc. Trước đây vài ca đổi kết quả mà chạy riêng không tái hiện. Nguyên nhân không nằm ở bảng cặp âm tiết nạp lười như đoán: mọi bản build test (mọi worktree, cả bản Debug đang mở) dùng chung miền cài đặt `dev.longht.vkey.dev`, nên một lượt test khác bật/tắt `allowed-zwjf` thì bộ đo đang chạy đọc ngay giá trị đó. Bộ đo nay ghim mọi cài đặt đường gõ đọc vào miền tạm của riêng tiến trình (`PinnedDefaults`), không ghi vào miền dùng chung. Các khoá trước đây bỏ ngỏ (sửa phím kề, sửa ngược, gõ tắt Telex…) nay cũng ghim theo mặc định. Thử bằng cách cho một tiến trình khác bật/tắt `allowed-zwjf` giữa lượt đo: trước khi sửa, 83 ca đổi; sau khi sửa, tệp ca trùng từng byte. Số đo không đổi. App thật không bị ảnh hưởng: app dùng miền `dev.longht.vkey`, và từ điển tự sửa nạp trọn một lần, gồm cả bảng cặp âm tiết.
 - **Đợt lỗi kép (GĐ7), câu thật** (`TypoRealTextMeasurementTests`, 18.234 ca hợp lệ, nền là bản đã gồm các mục đo bên dưới): **đúng 58,6% → 59,8%, bỏ sót 36,0% → 36,6%, sai 5,4% → 3,6%** (988 → 665 ca). So từng ca: 567 ca tốt lên, 45 ca kém đi. Câu gõ đúng bị đổi giữ 10 / 40.572 âm tiết.
 
   | Loại lỗi (câu thật) | đúng trước → sau | sai trước → sau |

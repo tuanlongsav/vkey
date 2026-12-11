@@ -54,6 +54,12 @@ TEST_RUNNER_VKEY_MEASURE=1 xcodebuild -project vkey.xcodeproj -scheme vkey \
   -only-testing:vkeyTests/TypoRealTextMeasurementTests test
 ```
 
+Every test build (every worktree, plus a running Debug vkey) shares the `dev.longht.vkey.dev`
+UserDefaults domain, so a test run elsewhere can flip settings under you. The measurement suites
+therefore pin every typing-path setting in the process-local argument domain
+(`MeasurementTyping.applyMeasurementDefaults` → `PinnedDefaults`, `vkeyTests/Helpers/`) and write
+nothing to the shared domain; a new `Defaults` key read on the typing path must be pinned there too.
+
 Formatting is manual; there is no formatting build phase in this personal fork.
 
 Releasing is scripted end-to-end — do NOT hand-run the archive/notarize steps:

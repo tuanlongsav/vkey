@@ -45,40 +45,15 @@ final class TypoPhraseMeasurementTests: XCTestCase {
   private static let keepCategories: Set<String> = ["keep", "retrokeep"]
   private static func isRetro(_ category: String) -> Bool { category.hasPrefix("retro") }
 
-  private var snapshot: DefaultsSnapshot?
+  private var snapshot: PinnedDefaults?
 
   override func setUpWithError() throws {
     try super.setUpWithError()
-    guard ProcessInfo.processInfo.environment["VKEY_MEASURE"] == "1" else {
-      throw XCTSkip("Bộ đo chỉ chạy khi TEST_RUNNER_VKEY_MEASURE=1")
-    }
+    try MeasurementTyping.requireMeasureEnabled()
     // Mặc định của sản phẩm (cùng cấu hình TypingGoldenTests / SyllableMeasurementTests); tín
-    // hiệu cá nhân (thống kê thật của máy), macro người dùng tắt để số đo tất định.
-    snapshot = DefaultsSnapshot(
-      .autoTypoCorrection, .newStyleTonePlacement, .freeMarkModeEnabled, .allowedZWJF,
-      .spellCheckEnabled, .englishAutoRestoreEnabled, .restorePolicy, .useEnVnReference,
-      .suggestionEnabled, .autoApplyHighConfidenceSuggestion, .personalDictionaryEnabled,
-      .userAllowWords, .userDenyWords, .userKeepWords, .unknownSyllablePolicy,
-      .statisticsEnabled, .typoCorrectionExceptions, .macroEnabled)
-    Defaults[.autoTypoCorrection] = true
-    Defaults[.newStyleTonePlacement] = true
-    Defaults[.freeMarkModeEnabled] = false
-    Defaults[.allowedZWJF] = true
-    Defaults[.spellCheckEnabled] = true
-    Defaults[.englishAutoRestoreEnabled] = true
-    Defaults[.restorePolicy] = .vietnameseFirst
-    Defaults[.useEnVnReference] = true
-    Defaults[.suggestionEnabled] = Defaults.Keys.suggestionEnabled.defaultValue
-    Defaults[.autoApplyHighConfidenceSuggestion] = Defaults.Keys.autoApplyHighConfidenceSuggestion.defaultValue
-    Defaults[.personalDictionaryEnabled] = Defaults.Keys.personalDictionaryEnabled.defaultValue
-    Defaults[.userAllowWords] = []
-    Defaults[.userDenyWords] = []
-    Defaults[.userKeepWords] = []
-    Defaults[.unknownSyllablePolicy] = Defaults.Keys.unknownSyllablePolicy.defaultValue
-    Defaults[.statisticsEnabled] = false
-    Defaults[.typoCorrectionExceptions] = []
-    Defaults[.macroEnabled] = false
-    AutocorrectDictionary.shared.warmUp()
+    // hiệu cá nhân (thống kê thật của máy), macro người dùng tắt để số đo tất định. Ghim ở miền
+    // tạm của tiến trình, dùng chung với hai bộ đo kia (xem `applyMeasurementDefaults`).
+    snapshot = MeasurementTyping.applyMeasurementDefaults()
   }
 
   override func tearDown() {

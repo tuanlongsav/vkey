@@ -44,7 +44,7 @@ final class TypoSyntheticMeasurementTests: XCTestCase {
     "cais", "mootj", "tooi", "lamf", "cuar", "cuoocj", "ngayf", "nuwowcs",
   ]
 
-  private var snapshot: DefaultsSnapshot?
+  private var snapshot: PinnedDefaults?
 
   override func setUpWithError() throws {
     try super.setUpWithError()

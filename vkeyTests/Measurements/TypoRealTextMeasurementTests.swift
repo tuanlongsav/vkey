@@ -34,7 +34,7 @@ final class TypoRealTextMeasurementTests: XCTestCase {
   private static let maxKeepExamples = 30
   private static let keepKind = "keep-câu"
 
-  private var snapshot: DefaultsSnapshot?
+  private var snapshot: PinnedDefaults?
 
   override func setUpWithError() throws {
     try super.setUpWithError()

@@ -1,4 +1,5 @@
 import Defaults
+import Foundation
 @testable import vkey
 
 /// Chụp giá trị hiện tại của một số khoá `Defaults` để trả lại đúng giá trị cũ.
@@ -28,6 +29,62 @@ final class DefaultsSnapshot {
 
   func restore() {
     for restorer in restorers.reversed() { restorer() }
+  }
+}
+
+/// Ghim giá trị một số khoá `Defaults` cho RIÊNG tiến trình này, không ghi gì vào miền bền.
+///
+/// Mọi bản build test (mọi worktree, mọi lượt `xcodebuild test` chạy song song, cả bản Debug
+/// đang mở) dùng chung miền `dev.longht.vkey.dev`; một tiến trình ghi khoá ở đó thì tiến trình
+/// kia thấy ngay (cfprefsd + KVO làm mới `DefaultsDerivedCache`). Bộ ghim đặt giá trị vào
+/// `NSArgumentDomain` (miền tạm, chỉ trong bộ nhớ tiến trình, ưu tiên cao nhất khi đọc) nên mọi
+/// lần ghi vào miền bền — của tiến trình khác hay của chính mình — đều bị che. Đặt / gỡ miền
+/// tạm có phát KVO, nên các bộ đệm dẫn xuất đọc lại đúng giá trị ghim.
+///
+///     let pins = PinnedDefaults()
+///     pins.pin(.allowedZWJF, true)
+///     pins.apply()
+///     defer { pins.restore() }
+final class PinnedDefaults {
+  /// `UserDefaults` chỉ trong bộ nhớ: lấy dạng lưu (đã tuần tự hoá) của giá trị qua chính thư
+  /// viện `Defaults` mà không tạo tệp `.plist` nào (một suite có tên thì có).
+  private final class MemoryDefaults: UserDefaults {
+    private var store: [String: Any] = [:]
+    override func object(forKey defaultName: String) -> Any? { store[defaultName] }
+    override func set(_ value: Any?, forKey defaultName: String) { store[defaultName] = value }
+    override func removeObject(forKey defaultName: String) { store[defaultName] = nil }
+  }
+
+  private var values: [String: Any] = [:]
+  private var previousArguments: [String: Any]?
+  private let serializer = MemoryDefaults(suiteName: nil)!
+
+  init() {}
+
+  /// Tên các khoá đã ghim (giá trị tuần tự hoá được).
+  var pinnedKeyNames: Set<String> { Set(values.keys) }
+
+  func pin<Value: Defaults.Serializable>(_ key: Defaults.Key<Value>, _ value: Value) {
+    serializer[key] = value
+    values[key.name] = serializer.object(forKey: key.name)
+  }
+
+  /// Ghim chính giá trị mặc định khai báo của khoá (bỏ qua mọi giá trị đang lưu ở miền chung).
+  func pinDefault<Value: Defaults.Serializable>(_ key: Defaults.Key<Value>) {
+    pin(key, key.defaultValue)
+  }
+
+  func apply() {
+    let ud = UserDefaults.standard
+    let current = ud.volatileDomain(forName: UserDefaults.argumentDomain)
+    if previousArguments == nil { previousArguments = current }
+    ud.setVolatileDomain(current.merging(values) { _, pinned in pinned }, forName: UserDefaults.argumentDomain)
+  }
+
+  func restore() {
+    guard let previousArguments else { return }
+    UserDefaults.standard.setVolatileDomain(previousArguments, forName: UserDefaults.argumentDomain)
+    self.previousArguments = nil
   }
 }
 
