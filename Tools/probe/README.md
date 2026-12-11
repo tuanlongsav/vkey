@@ -743,7 +743,8 @@ bước kiểm đếm số ô khác 0, phải đúng bằng số mục; `testRej
 
 ## Còn phải đo
 
-- **Screen Sharing với bộ gõ ở cả hai đầu.** Từ bản sau 4.34, vkey ở máy ĐIỀU
+- **Screen Sharing với bộ gõ ở cả hai đầu** — *hoãn: từ 2026-12-05 chỉ còn một
+  máy (Mac Studio đã thôi dùng), đo lại khi có máy thứ hai.* Từ bản sau 4.34, vkey ở máy ĐIỀU
   KHIỂN tự đứng ngoài trong cửa sổ Screen Sharing
   (`EventHook.remoteDesktopViewerBundles`), nên ca này chỉ còn xảy ra khi người
   dùng đặt Screen Sharing là "Tiếng Việt" trong Smart Switch, hoặc máy điều
