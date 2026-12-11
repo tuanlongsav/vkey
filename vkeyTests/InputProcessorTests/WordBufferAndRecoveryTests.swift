@@ -603,3 +603,113 @@ final class NonAdjacentMarkToggleTests: SpellResetTestCase {
     XCTAssertEqual(p.transformed, "ootoo")
   }
 }
+
+/// Phím huỷ dấu gõ đúp trên chữ đang hiện phím thô vì là từ tiếng Anh (`toto`, `see`,
+/// `data`). Vòng phát lại đọc các phím thành tiếng Việt (`toto` → "tôt") nên phím kế
+/// (`o`) là huỷ dấu liền kề, nhưng màn hình chưa từng hiện dấu đó: trước đây phím huỷ bị
+/// nuốt cùng một chữ (`totoo` → "tot", `seee` → "se", `dataa` → "dat"), và mọi phím sau
+/// đó cũng bị đọc trên chữ đã mất phím (`dataab` → "datb").
+final class EnglishLockedCancelKeyTests: SpellResetTestCase {
+
+  func testCancelKeyOnEnglishLockedWordAppendsRaw() {
+    XCTAssertEqual(telex("totoo"), "totoo")
+    XCTAssertEqual(telex("seee"), "seee")
+    XCTAssertEqual(telex("dataa"), "dataa")
+  }
+
+  func testKeysAfterCancelOnEnglishLockedWordStayRaw() {
+    XCTAssertEqual(telex("seeee"), "seeee")
+    XCTAssertEqual(telex("seeen"), "seeen")
+    XCTAssertEqual(telex("dataaa"), "dataaa")
+    XCTAssertEqual(telex("dataab"), "dataab")
+  }
+
+  /// Đối chứng: khoá English rồi phím dấu đọc lại thành tiếng Việt vẫn như cũ (`long` +
+  /// `f` → "lòng"); cặp phím thanh gõ đúp vốn đã nối thô (`off`, `offf`); chữ không khoá
+  /// English giữ luật huỷ dấu liền kề (`teee` → "tee", `tooo` → "too").
+  func testEnglishReplayAndAdjacentCancelUnchanged() {
+    XCTAssertEqual(telex("toto"), "toto")
+    XCTAssertEqual(telex("see"), "see")
+    XCTAssertEqual(telex("data"), "data")
+    XCTAssertEqual(telex("longf"), "lòng")
+    XCTAssertEqual(telex("dataj"), "dật")
+    XCTAssertEqual(telex("sees"), "sế")
+    XCTAssertEqual(telex("ofs"), "ó")
+    XCTAssertEqual(telex("keeps"), "kếp")
+    XCTAssertEqual(telex("off"), "off")
+    XCTAssertEqual(telex("offf"), "offf")
+    XCTAssertEqual(telex("teee"), "tee")
+    XCTAssertEqual(telex("tooo"), "too")
+    XCTAssertEqual(telex("ooo"), "oo")
+    XCTAssertEqual(telex("tass"), "tas")
+    XCTAssertEqual(telex("uww"), "uw")
+    XCTAssertEqual(telex("benhe"), "bênh")
+    XCTAssertEqual(telex("tasf"), "tà")
+    XCTAssertEqual(telex("dduwowcj"), "được")
+    XCTAssertEqual(vni("o66"), "o6")
+    XCTAssertEqual(vni("a11"), "a1")
+  }
+
+  /// Đổi dấu rồi huỷ dấu mới bằng phím liền kề: phím dấu bị thay là phím dấu đã dùng
+  /// (như `tasf` → "tà"), phím huỷ thành chữ. Không mất phím, giữ nguyên.
+  func testMarkReplacedThenCancelledUnchanged() {
+    XCTAssertEqual(telex("aaww"), "aw")
+    XCTAssertEqual(telex("aawwa"), "awa")
+    XCTAssertEqual(telex("tasff"), "taf")
+    XCTAssertEqual(vni("a688"), "a8")
+    XCTAssertEqual(vni("a6888"), "a88")
+    XCTAssertEqual(vni("ta122"), "ta2")
+  }
+
+  /// ⌫ sau phím huỷ nối thô về lại đúng chữ tiếng Anh trước đó.
+  func testBackspaceAfterCancelOnEnglishLockedWord() {
+    let p = InputProcessor(method: .Telex)
+    p.newWord()
+    for c in "totoo" { p.push(char: c) }
+    XCTAssertEqual(p.transformed, "totoo")
+    _ = p.pop(usesNFC: true)
+    XCTAssertEqual(p.transformed, "toto")
+    p.push(char: "o")
+    XCTAssertEqual(p.transformed, "totoo")
+  }
+
+  /// Bất biến: gõ thêm một hoặc hai phím sau mọi từ tiếng Anh khoá thô, chữ trên màn hình
+  /// không bao giờ ít chữ cái hơn khi gõ lại đúng các phím đó thành tiếng Việt từ đầu
+  /// (không khoá English), nơi phím dấu đã đặt dấu mới không thành chữ.
+  func testEnglishLockedWordPlusKeysNeverShorterThanVietnameseReading() {
+    var vietnameseOnly = TypingEnvironment.current
+    vietnameseOnly.isInstantRestoreEnglish = { _ in false }
+    let engine = TypingMethods.Telex.makeEngine()
+    func vietnameseReading(_ keys: String) -> String {
+      var buffer = WordBuffer()
+      for c in keys { buffer.push(char: c, engine: engine, env: vietnameseOnly) }
+      return buffer.transformed
+    }
+    let letters = "abcdefghijklmnopqrstuvwxyz"
+    let words = EmbeddedLexiconData.englishWords.sorted()
+      .filter { $0.allSatisfy { ("a"..."z").contains($0) } && telex($0) == $0 }
+    XCTAssertGreaterThan(words.count, 100)
+    var failures: [String] = []
+    for word in words {
+      var tails = letters.map { String($0) }
+      tails += letters.map { "\($0)\($0)" }
+      for tail in tails {
+        let keys = word + tail
+        let shown = telex(keys).precomposedStringWithCanonicalMapping
+        let reading = vietnameseReading(keys).precomposedStringWithCanonicalMapping
+        if shown.count < reading.count { failures.append("\(keys) → \(shown) (đọc: \(reading))") }
+      }
+    }
+    XCTAssertEqual(failures, [], "\(failures.count) chuỗi mất phím")
+  }
+
+  /// Xuống từ bằng Space thật: chữ gõ ra giữ đủ phím.
+  func testSpaceAfterCancelOnEnglishLockedWordKeepsEveryKey() {
+    let snapshot = MeasurementTyping.applyMeasurementDefaults()
+    defer { snapshot.restore() }
+    for raw in ["totoo", "seee", "dataa"] {
+      let outcome = MeasurementTyping.runSingle(method: .Telex, context: [], raw: raw)
+      XCTAssertEqual(outcome.rawTyped, raw, raw)
+    }
+  }
+}

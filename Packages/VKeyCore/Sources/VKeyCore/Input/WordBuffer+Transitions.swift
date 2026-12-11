@@ -56,13 +56,16 @@ extension WordBuffer {
     appliedMark: Bool,
     keys: ArraySlice<Character>
   ) -> Bool {
-    guard appliedMark, keys.count >= 2 else { return false }
-    let removedMark = (old.dauMu != .khongMu && new.dauMu == .khongMu)
-      || (old.dauThanh != .bang && new.dauThanh == .bang)
-    guard removedMark else { return false }
+    guard appliedMark, keys.count >= 2, removesMark(from: old, to: new) else { return false }
     let last = keys[keys.endIndex - 1].lowercased()
     let previous = keys[keys.endIndex - 2].lowercased()
     return last != previous
+  }
+
+  /// Phím vừa gỡ hẳn dấu mũ/móc/trăng hoặc dấu thanh (không phải đổi sang dấu khác).
+  static func removesMark(from old: TiengVietState, to new: TiengVietState) -> Bool {
+    (old.dauMu != .khongMu && new.dauMu == .khongMu)
+      || (old.dauThanh != .bang && new.dauThanh == .bang)
   }
 
   /// Gõ đúp huỷ dấu (`engine.shouldStopProcessing`): dừng xử lý, và nối phím thô
@@ -223,6 +226,7 @@ extension WordBuffer {
       stoppedByEnglishWord = false
       wordState = .empty
       var replayValid = true
+      var lastKeyRemovedMark = false
       for i in keys.indices {
         let before = wordState
         let result = engine.push(char: keys[i], state: wordState, options: options)
@@ -234,6 +238,19 @@ extension WordBuffer {
           replayValid = false
           break
         }
+        lastKeyRemovedMark = result.appliedMark
+          && (Self.removesMark(from: before, to: wordState) || (before.gachD && !wordState.gachD))
+      }
+      if replayValid, lastKeyRemovedMark {
+        // Phím huỷ dấu gõ đúp (`toto` + `o`, `see` + `e`, `data` + `a`): vòng phát lại đọc
+        // phím trước là phím dấu ("tôt"), nhưng màn hình đang hiện phím thô, chưa từng có
+        // dấu đó để huỷ. `stopOnEngineCancel` so chữ đã huỷ ("tot") với chữ thô đang hiện
+        // ("toto"), khác độ dài nên không nối phím huỷ: mất phím (`totoo` → "tot"). Nối
+        // phím thô như cặp phím thanh gõ đúp (`off`, `tests` + `s`) vẫn làm; các phím sau
+        // nối thô (không phát lại nữa), ⌫ về lại chữ tiếng Anh.
+        lockToRaw(rawKeys, englishWord: false, pushing: nil, rollback: nil, options: options)
+        wordState = Self.rawState(for: keys, options: options)
+        return
       }
       if replayValid && !wordState.needsRecovery(options: options) {
         transformed = wordState.transformed(options: options)
