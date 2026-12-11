@@ -25,7 +25,7 @@ final class SyllableMeasurementTests: XCTestCase {
   private static let maxExamplesPerClass = 5
   private static let maxReplayExamples = 20
 
-  private var snapshot: DefaultsSnapshot?
+  private var pins: PinnedDefaults?
 
   override func setUpWithError() throws {
     try super.setUpWithError()
@@ -33,31 +33,31 @@ final class SyllableMeasurementTests: XCTestCase {
       throw XCTSkip("Bộ đo chỉ chạy khi TEST_RUNNER_VKEY_MEASURE=1")
     }
     // Cùng cấu hình với TypingGoldenTests (mặc định của sản phẩm, không dữ liệu cá nhân).
-    snapshot = DefaultsSnapshot(
-      .autoTypoCorrection, .newStyleTonePlacement, .freeMarkModeEnabled, .allowedZWJF,
-      .spellCheckEnabled, .englishAutoRestoreEnabled, .restorePolicy, .useEnVnReference,
-      .suggestionEnabled, .autoApplyHighConfidenceSuggestion, .personalDictionaryEnabled,
-      .userAllowWords, .userDenyWords, .userKeepWords, .unknownSyllablePolicy)
-    Defaults[.autoTypoCorrection] = true
-    Defaults[.newStyleTonePlacement] = true
-    Defaults[.freeMarkModeEnabled] = false
-    Defaults[.allowedZWJF] = true
-    Defaults[.spellCheckEnabled] = true
-    Defaults[.englishAutoRestoreEnabled] = true
-    Defaults[.restorePolicy] = .vietnameseFirst
-    Defaults[.useEnVnReference] = true
-    Defaults[.suggestionEnabled] = Defaults.Keys.suggestionEnabled.defaultValue
-    Defaults[.autoApplyHighConfidenceSuggestion] = Defaults.Keys.autoApplyHighConfidenceSuggestion.defaultValue
-    Defaults[.personalDictionaryEnabled] = Defaults.Keys.personalDictionaryEnabled.defaultValue
-    Defaults[.userAllowWords] = []
-    Defaults[.userDenyWords] = []
-    Defaults[.userKeepWords] = []
-    Defaults[.unknownSyllablePolicy] = .restoreRaw
+    // Ghim vào miền tạm của tiến trình (`PinnedDefaults`), không ghi miền dùng chung
+    // `dev.longht.vkey.dev`: tiến trình test khác chạy cùng lúc không đổi được số đo và ngược lại.
+    let pins = PinnedDefaults()
+    pins.pin(.autoTypoCorrection, true)
+    pins.pin(.newStyleTonePlacement, true)
+    pins.pin(.freeMarkModeEnabled, false)
+    pins.pin(.allowedZWJF, true)
+    pins.pin(.spellCheckEnabled, true)
+    pins.pin(.englishAutoRestoreEnabled, true)
+    pins.pin(.restorePolicy, .vietnameseFirst)
+    pins.pin(.useEnVnReference, true)
+    pins.pinDefault(.suggestionEnabled)
+    pins.pinDefault(.autoApplyHighConfidenceSuggestion)
+    pins.pinDefault(.personalDictionaryEnabled)
+    pins.pin(.userAllowWords, [])
+    pins.pin(.userDenyWords, [])
+    pins.pin(.userKeepWords, [])
+    pins.pin(.unknownSyllablePolicy, .restoreRaw)
+    pins.apply()
+    self.pins = pins
   }
 
   override func tearDown() {
-    snapshot?.restore()
-    snapshot = nil
+    pins?.restore()
+    pins = nil
     super.tearDown()
   }
 

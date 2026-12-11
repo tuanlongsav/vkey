@@ -59,6 +59,10 @@ UserDefaults domain, so a test run elsewhere can flip settings under you. The me
 therefore pin every typing-path setting in the process-local argument domain
 (`MeasurementTyping.applyMeasurementDefaults` → `PinnedDefaults`, `vkeyTests/Helpers/`) and write
 nothing to the shared domain; a new `Defaults` key read on the typing path must be pinned there too.
+`SyllableMeasurementTests` pins its own golden-config keys the same way. Ordinary tests that must
+change a setting use `DefaultsSnapshot`, which removes a key on restore if it was not stored before,
+and tests that need a scratch `UserDefaults` use `InMemoryUserDefaults` (a named suite leaves an
+empty `.plist` in `~/Library/Preferences` on every run).
 
 Formatting is manual; there is no formatting build phase in this personal fork.
 

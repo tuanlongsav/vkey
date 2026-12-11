@@ -132,9 +132,8 @@ final class SlimDownTests: XCTestCase {
   // MARK: Dọn dữ liệu của tính năng đã gỡ
 
   func testObsoleteStoredValuesAreRemovedAndLiveOnesKept() throws {
-    let suite = "dev.longht.vkey.tests.obsolete-\(UUID().uuidString)"
-    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
+    // Bộ nhớ, không phải suite có tên: suite để lại tệp `.plist` rỗng sau mỗi lượt chạy.
+    let defaults = InMemoryUserDefaults()
     let support = FileManager.default.temporaryDirectory
       .appendingPathComponent("vkey-obsolete-\(UUID().uuidString)", isDirectory: true)
     let ngram = support.appendingPathComponent("vkey/ngram", isDirectory: true)

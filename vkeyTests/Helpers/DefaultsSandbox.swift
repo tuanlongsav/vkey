@@ -24,12 +24,38 @@ final class DefaultsSnapshot {
 
   private func save<Value: Defaults.Serializable>(_ key: Defaults.Key<Value>) {
     let old = Defaults[key]
-    restorers.append { Defaults[key] = old }
+    // Khoá chưa từng lưu ở miền bền thì trả về "chưa lưu" (xoá khoá), không ghi tường minh giá
+    // trị mặc định: mỗi lượt test không để lại khoá mới trong miền dùng chung `dev.longht.vkey.dev`.
+    let wasStored = Self.persistentDomain()[key.name] != nil
+    restorers.append {
+      if wasStored { Defaults[key] = old } else { Defaults.reset(key) }
+    }
+  }
+
+  private static func persistentDomain() -> [String: Any] {
+    guard let id = Bundle.main.bundleIdentifier else { return [:] }
+    return UserDefaults.standard.persistentDomain(forName: id) ?? [:]
   }
 
   func restore() {
     for restorer in restorers.reversed() { restorer() }
   }
+}
+
+/// `UserDefaults` chỉ trong bộ nhớ: không tạo tệp `.plist` nào, không đụng cfprefsd. Một suite có
+/// tên (`UserDefaults(suiteName: "x")`) thì có — `removePersistentDomain` xoá khoá nhưng vẫn để lại
+/// tệp rỗng `~/Library/Preferences/x.plist` sau mỗi lượt test.
+final class InMemoryUserDefaults: UserDefaults {
+  private var store: [String: Any] = [:]
+
+  init() { super.init(suiteName: nil)! }
+
+  override func object(forKey defaultName: String) -> Any? { store[defaultName] }
+  override func set(_ value: Any?, forKey defaultName: String) { store[defaultName] = value }
+  override func set(_ value: Bool, forKey defaultName: String) { store[defaultName] = value }
+  override func set(_ value: Int, forKey defaultName: String) { store[defaultName] = value }
+  override func set(_ value: Double, forKey defaultName: String) { store[defaultName] = value }
+  override func removeObject(forKey defaultName: String) { store[defaultName] = nil }
 }
 
 /// Ghim giá trị một số khoá `Defaults` cho RIÊNG tiến trình này, không ghi gì vào miền bền.
@@ -46,18 +72,10 @@ final class DefaultsSnapshot {
 ///     pins.apply()
 ///     defer { pins.restore() }
 final class PinnedDefaults {
-  /// `UserDefaults` chỉ trong bộ nhớ: lấy dạng lưu (đã tuần tự hoá) của giá trị qua chính thư
-  /// viện `Defaults` mà không tạo tệp `.plist` nào (một suite có tên thì có).
-  private final class MemoryDefaults: UserDefaults {
-    private var store: [String: Any] = [:]
-    override func object(forKey defaultName: String) -> Any? { store[defaultName] }
-    override func set(_ value: Any?, forKey defaultName: String) { store[defaultName] = value }
-    override func removeObject(forKey defaultName: String) { store[defaultName] = nil }
-  }
-
   private var values: [String: Any] = [:]
   private var previousArguments: [String: Any]?
-  private let serializer = MemoryDefaults(suiteName: nil)!
+  /// Lấy dạng lưu (đã tuần tự hoá) của giá trị qua chính thư viện `Defaults`, không ghi đĩa.
+  private let serializer = InMemoryUserDefaults()
 
   init() {}
 
