@@ -5,8 +5,8 @@
 //  Sổ lỗi gõ cá nhân qua nhiều tuần (`stats/models/typo-book.json`): mỗi cặp phím thô → chữ
 //  đếm số lần vkey tự sửa (`applied`), số lần người gõ tự xoá gõ lại thành chữ đó mà vkey bỏ
 //  sót (`missed`) và số lần ⌫ hoàn tác lần sửa đó (`undone`). Suy giảm ×0.8 mỗi tuần như
-//  `MeaningfulUsageModel`. Cặp có `applied + missed ≥ 3` và không còn lần hoàn tác nào được
-//  tin ngay khi tự sửa (`TrustedTypoPairs`). Chỉ lưu cục bộ.
+//  `MeaningfulUsageModel`. Cặp có `applied + missed ≥ 3`, có ít nhất một lần bỏ sót và không
+//  còn lần hoàn tác nào được tin ngay khi tự sửa (`TrustedTypoPairs`). Chỉ lưu cục bộ.
 //
 
 import Foundation
@@ -28,7 +28,11 @@ struct TypoBookModel: Codable, Equatable {
 
     /// Bằng chứng người gõ muốn đúng chữ này.
     var evidence: Double { applied + missed }
-    var isTrusted: Bool { evidence >= TypoBookModel.trustThreshold && undone == 0 }
+    /// Phải có ít nhất một lần bỏ sót (người gõ tự gõ lại thành chữ này): lần tự sửa không bị ⌫
+    /// ngay chưa chắc là đúng — người gõ có thể sửa tay muộn —, nên tự sửa suông không đủ tin.
+    var isTrusted: Bool {
+      evidence >= TypoBookModel.trustThreshold && missed > 0 && undone == 0
+    }
   }
 
   var version = Self.currentVersion
@@ -97,7 +101,7 @@ struct TypoBookModel: Codable, Equatable {
 
   /// Lần đầu (chưa có tệp sổ): nạp nhật ký tự sửa tuần hiện tại làm `applied`, mỗi cặp tối đa
   /// dưới ngưỡng tin — số đếm cũ đã trừ lần hoàn tác (mất `undone`), nên phải có thêm một lần
-  /// xác nhận thật mới được tin.
+  /// bỏ sót thật mới được tin.
   mutating func seed(fromWeeklyLog log: [String: Int]) {
     for (key, count) in log where count > 0 {
       guard let (raw, word) = Self.split(key) else { continue }

@@ -21,7 +21,7 @@
 
 - **vkey nhớ lỗi gõ của bạn qua nhiều tuần**, không chỉ tuần này: mỗi cặp phím thô → chữ đếm số lần vkey tự sửa, số lần vkey bỏ sót mà bạn tự xoá gõ lại, và số lần bạn ⌫ hoàn tác. Số phai dần mỗi tuần (×0,8). Tab Thống kê: mục "Sổ lỗi gõ" thay "Đã tự sửa tuần này". Chỉ lưu trên máy, theo công tắc thống kê; sao lưu kèm thống kê thì có sổ.
 - **Ghi ca bỏ sót:** chữ hỏng vkey để nguyên, bạn ⌫ (sửa một phần hoặc xoá cả chữ) rồi gõ lại thành chữ có thật cách 1–2 phím. **Ghi ca sửa sai:** ⌫ hoàn tác rồi gõ thành chữ khác chữ vkey đã sửa (chỉ giữ chữ thô thì vẫn là "từ chối" như trên).
-- **Cặp đã xác nhận ≥ 3 lần** (vkey sửa hoặc bạn tự sửa) mà chưa bị hoàn tác thì được sửa ngay khi chữ đang gõ không có thật, kể cả khi không có ngữ cảnh. Một lần hoàn tác là thôi tin tới khi phai hết (khoảng 8 tuần).
+- **Cặp đã xác nhận ≥ 3 lần** (vkey sửa hoặc bạn tự sửa, trong đó ít nhất một lần bạn tự gõ lại — vkey tự sửa suông thì chưa đủ, vì lần sửa sai có thể bị bạn sửa tay muộn thay vì ⌫) mà chưa bị hoàn tác thì được sửa ngay khi chữ đang gõ không có thật, kể cả khi không có ngữ cảnh. Một lần hoàn tác là thôi tin tới khi phai hết (khoảng 8 tuần).
 
 ### 🛠 Robot đo không làm bẩn thống kê
 

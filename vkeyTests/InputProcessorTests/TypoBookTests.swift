@@ -106,6 +106,14 @@ final class TypoBookModelTests: XCTestCase {
     XCTAssertTrue(book.trustedPairs().isEmpty, "đã bị hoàn tác thì thôi tin")
   }
 
+  func testAppliedAloneIsNotTrusted() {
+    var book = TypoBookModel()
+    for _ in 0..<5 { book.recordApplied(raw: "bnaj", word: "bạn") }
+    XCTAssertTrue(book.trustedPairs().isEmpty, "chỉ vkey tự sửa, chưa lần nào người gõ tự gõ lại")
+    book.recordMissed(raw: "bnaj", word: "bạn")
+    XCTAssertEqual(book.trustedPairs().word(forRawKeys: "bnaj"), "bạn")
+  }
+
   func testDecayFadesOldEntries() {
     var book = TypoBookModel(decayedWeekId: "2026-W40")
     for _ in 0..<3 { book.recordApplied(raw: "bnaj", word: "bạn") }
@@ -138,6 +146,8 @@ final class TypoBookModelTests: XCTestCase {
     XCTAssertEqual(seeded.entries.count, 1)
     XCTAssertTrue(seeded.trustedPairs().isEmpty, "nạp từ nhật ký cũ: dừng dưới ngưỡng tin")
     seeded.recordApplied(raw: "khoongg", word: "không")
+    XCTAssertTrue(seeded.trustedPairs().isEmpty, "đủ 3 lần tự sửa nhưng chưa bỏ sót lần nào")
+    seeded.recordMissed(raw: "khoongg", word: "không")
     XCTAssertEqual(seeded.trustedPairs().word(forRawKeys: "khoongg"), "không")
 
     let data = try JSONEncoder.statsIndented.encode(seeded)

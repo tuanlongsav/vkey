@@ -219,7 +219,7 @@ extension VKStatsTab {
               Text(entry.word).font(VK.Font.sans(13, .medium)).foregroundStyle(VK.Color.fg1)
               if entry.trusted {
                 Image(systemName: "checkmark.seal.fill").font(.vk(.micro)).foregroundStyle(VK.Color.fg2)
-                  .help("Đã xác nhận ≥ 3 lần, chưa bị hoàn tác: vkey sửa ngay.")
+                  .help("Đã xác nhận ≥ 3 lần (có ít nhất một lần bạn tự gõ lại), chưa bị hoàn tác: vkey sửa ngay.")
               }
               Spacer(minLength: 8)
               Text(typoBookCounts(entry))
