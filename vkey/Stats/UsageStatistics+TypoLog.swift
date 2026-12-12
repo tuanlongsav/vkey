@@ -31,6 +31,8 @@ extension UsageStatistics {
       self.rotateIfNeeded()
       self.counters.typoCorrectionsApplied += 1
       self.counters.typoCorrectionLog[Self.typoLogKey(raw: raw, corrected: corrected), default: 0] += 1
+      self.typoBook.recordApplied(raw: raw, word: corrected)
+      self.refreshTrustedTypos()
       self.scheduleFlush()
     }
   }
@@ -53,6 +55,8 @@ extension UsageStatistics {
         self.counters.typoCorrectionLog[key] = n > 1 ? n - 1 : nil
       }
       self.counters.typoCorrectionsApplied = max(0, self.counters.typoCorrectionsApplied - 1)
+      self.typoBook.recordUndone(raw: raw, word: corrected)
+      self.refreshTrustedTypos()
       if rejectedPhrase != nil || intendedPhrase != nil {
         self.commitPendingMeaningfulClause()
         self.meaningful.recordCorrectionRejected(
@@ -83,6 +87,8 @@ extension UsageStatistics {
     queue.async { [weak self] in
       guard let self else { return }
       self.counters.typoCorrectionLog.removeValue(forKey: Self.typoLogKey(raw: raw, corrected: corrected))
+      self.typoBook.remove(raw: raw, word: corrected)
+      self.refreshTrustedTypos()
       self.scheduleFlush()
     }
   }

@@ -171,6 +171,9 @@ public enum TypoCorrector {
     /// Bảng cặp âm tiết liền nhau trên văn bản thật (`BigramTable`), đọc lười một lần mỗi lần
     /// xếp hạng; mặc định rỗng (mọi cặp "không biết").
     public var bigrams: () -> BigramTable
+    /// Cặp phím thô → chữ người gõ đã xác nhận ≥ 3 lần, không bị hoàn tác (sổ lỗi gõ cá
+    /// nhân); `CommitPolicy.evaluate` dùng trước khi xếp hạng. Mặc định rỗng.
+    public var trustedTypos: TrustedTypoPairs = .empty
 
     public init(
       frequency: @escaping (String) -> Int,
@@ -180,9 +183,11 @@ public enum TypoCorrector {
       isPhrasePrefix: @escaping ([String]) -> Bool = { _ in false },
       adjacentKeyCorrection: Bool = true,
       realWordHabitCorrection: Bool = true,
-      bigrams: @escaping () -> BigramTable = { .empty }
+      bigrams: @escaping () -> BigramTable = { .empty },
+      trustedTypos: TrustedTypoPairs = .empty
     ) {
       self.bigrams = bigrams
+      self.trustedTypos = trustedTypos
       self.adjacentKeyCorrection = adjacentKeyCorrection
       self.realWordHabitCorrection = realWordHabitCorrection
       self.frequency = frequency

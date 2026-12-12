@@ -68,7 +68,8 @@ extension TypoCorrector.Lookup {
     )
   }
 
-  /// Từ điển tự sửa nhúng + tần suất từ / cụm có nghĩa người dùng hay gõ (thống kê cục bộ).
+  /// Từ điển tự sửa nhúng + tần suất từ / cụm có nghĩa người dùng hay gõ + cặp tin cậy của sổ
+  /// lỗi gõ (thống kê cục bộ).
   static var current: TypoCorrector.Lookup {
     let dictionary = AutocorrectDictionary.shared
     let flags = flagsCache.value
@@ -80,7 +81,8 @@ extension TypoCorrector.Lookup {
       isPhrasePrefix: { dictionary.isPhrasePrefix($0) },
       adjacentKeyCorrection: flags.adjacentKeyCorrection,
       realWordHabitCorrection: flags.realWordHabitCorrection,
-      bigrams: { dictionary.bigramTable }
+      bigrams: { dictionary.bigramTable },
+      trustedTypos: UsageStatistics.shared.trustedTypoPairs()
     )
   }
 }

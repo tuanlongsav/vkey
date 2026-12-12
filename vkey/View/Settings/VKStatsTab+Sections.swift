@@ -208,7 +208,7 @@ extension VKStatsTab {
   @ViewBuilder
   private var typoLogSection: some View {
     if !typoLog.isEmpty {
-      VKSection("Đã tự sửa tuần này") {
+      VKSection("Sổ lỗi gõ") {
         VKRowGroup {
           ForEach(typoLog.prefix(15)) { entry in
             HStack(spacing: VK.Space.s3) {
@@ -216,13 +216,17 @@ extension VKStatsTab {
                 .font(.system(size: 12.5, design: .monospaced))
                 .foregroundStyle(VK.Color.fgMuted)
               Image(systemName: "arrow.right").font(.vk(.micro)).foregroundStyle(VK.Color.fg3)
-              Text(entry.corrected).font(VK.Font.sans(13, .medium)).foregroundStyle(VK.Color.fg1)
+              Text(entry.word).font(VK.Font.sans(13, .medium)).foregroundStyle(VK.Color.fg1)
+              if entry.trusted {
+                Image(systemName: "checkmark.seal.fill").font(.vk(.micro)).foregroundStyle(VK.Color.fg2)
+                  .help("Đã xác nhận ≥ 3 lần, chưa bị hoàn tác: vkey sửa ngay.")
+              }
               Spacer(minLength: 8)
-              Text("×\(entry.count)")
+              Text(typoBookCounts(entry))
                 .font(VK.Font.sans(12)).foregroundStyle(VK.Color.fg2).monospacedDigit()
               VKButton(title: "Không sửa nữa", variant: .secondary, size: .sm) {
                 TypoCorrectionExceptions.remember(entry.raw)
-                UsageStatistics.shared.removeTypoLogEntry(raw: entry.raw, corrected: entry.corrected)
+                UsageStatistics.shared.removeTypoBookEntry(raw: entry.raw, word: entry.word)
                 typoLog.removeAll { $0.id == entry.id }
               }
               .help("Thêm “\(entry.raw)” vào danh sách chữ không tự sửa (tab Chính tả).")
@@ -230,9 +234,18 @@ extension VKStatsTab {
             .padding(.horizontal, 14).padding(.vertical, 7)
           }
         }
-        VKGroupHint("Sửa sai? Nhấn ⌫ ngay sau khi vkey tự sửa để trả lại chữ cũ, hoặc bấm “Không sửa nữa”.")
+        VKGroupHint("Qua nhiều tuần, phai dần. Sửa sai? Nhấn ⌫ ngay sau khi vkey tự sửa để trả lại chữ cũ, hoặc bấm “Không sửa nữa”.")
       }
     }
+  }
+
+  /// "đã sửa ×3 · bỏ sót 1 · hoàn tác 1" (bỏ phần bằng 0).
+  private func typoBookCounts(_ entry: UsageStatistics.TypoBookEntry) -> String {
+    var parts: [String] = []
+    if entry.applied > 0 { parts.append("đã sửa ×\(entry.applied)") }
+    if entry.missed > 0 { parts.append("bỏ sót \(entry.missed)") }
+    if entry.undone > 0 { parts.append("hoàn tác \(entry.undone)") }
+    return parts.joined(separator: " · ")
   }
 
   @ViewBuilder

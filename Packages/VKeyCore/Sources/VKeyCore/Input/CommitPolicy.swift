@@ -72,6 +72,17 @@ public enum CommitPolicy {
         autoApplySuggestion: autoApplySuggestion, isEnglishWord: isEnglishWord)
     }
 
+    // Cặp phím thô → chữ người gõ đã xác nhận nhiều lần (sổ lỗi gõ cá nhân): tin ngay, khỏi
+    // xếp hạng — chỉ khi chữ đang gõ không có thật (kiểm rẻ trước khi dựng bảng tra).
+    if typoAllowed, !env.isRealSyllable(current.nfcDictionaryToken),
+       let trusted = trustedCorrection(
+         rawInput: rawInput, lookup: table.value(), config: config(), isEnglishWord: isEnglishWord)
+    {
+      let fixed = SpellDecision.correctTypo(trusted)
+      let needsRecovery = word.wordState.needsRecovery(options: env.options) || word.stopProcessing
+      return (fixed, mapped(fixed), needsRecovery)
+    }
+
     if current == rawInput {
       // Màn hình đã là phím thô; xét sửa "an toàn": gõ lặp phím (`thhanhf` → "thành"), phụ âm
       // đầu sai luật (`kais`), hoặc — khi có ngữ cảnh tiếng Việt bên trái — quên phím dấu /
@@ -132,6 +143,22 @@ public enum CommitPolicy {
       return (fixed, mapped(fixed), needsRecovery)
     }
     return (decision, commitAction, needsRecovery)
+  }
+
+  /// Chữ sửa theo cặp tin cậy của sổ lỗi gõ (giữ hoa / thường của phím thô), hoặc `nil`. Cổng:
+  /// bật tự sửa và tự áp, phím thô không phải từ tiếng Anh; bên gọi đã kiểm tự sửa được phép
+  /// (`allowsTypoCorrection`) và chữ đang gõ không có thật.
+  static func trustedCorrection(
+    rawInput: String,
+    lookup: TypoCorrector.Lookup,
+    config: SpellDecisionConfig,
+    isEnglishWord: (String) -> Bool
+  ) -> String? {
+    guard !lookup.trustedTypos.isEmpty, config.autoTypoCorrection, config.autoApplyTypoCorrection,
+          let word = lookup.trustedTypos.word(forRawKeys: rawInput),
+          !isEnglishWord(rawInput.lowercased())
+    else { return nil }
+    return MacroExpander.matchCase(of: rawInput, to: word)
   }
 
   /// Chữ có thật nhưng lạc cụm, còn cụm người dùng hay gõ chỉ khác một phím (`tương` +

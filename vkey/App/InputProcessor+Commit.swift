@@ -74,6 +74,8 @@ extension InputProcessor {
     // Không đụng màn hình: chữ trên màn hình chính là chữ xuống từ.
     newWord(storePrevious: true, keepContext: true)
     pushLeftContext(CommitOutcome(word: pending.shown, shown: pending.shown), from: pending)
+    // ⌫ ngay sau Space sẽ dựng lại chữ này vào bộ đệm.
+    armTypoMissIfBroken(pending, shown: pending.shown, restorable: true)
     return false
   }
 
@@ -95,10 +97,16 @@ extension InputProcessor {
       if pending.evaluation == nil {
         recordUnmarkedCommit(pending, keepsPhraseContext: keepsContext)
       }
+      resolveTypoMiss(rawKeys: pending.rawKeys, final: pending.shown)
       return false
     }
+    resolveTypoMiss(rawKeys: pending.rawKeys, final: outcome.shown)
     newWord(storePrevious: false, keepContext: keepsContext)
     if keepsContext { pushLeftContext(outcome, from: pending) }
+    // Màn hình đã được thay bằng phím thô (bộ đệm không giữ chữ): ⌫ chỉ xoá từng ký tự.
+    if endingChar == " ", outcome.word == nil {
+      armTypoMissIfBroken(pending, shown: outcome.shown, restorable: false)
+    }
     return true
   }
 
@@ -309,6 +317,7 @@ extension InputProcessor {
       recordUnmarkedCommit(pending, keepsPhraseContext: true)
     }
     UsageStatistics.shared.recordRetroCorrection(raw: previous.rawKeys, corrected: corrected.lowercased())
+    resolveTypoMiss(rawKeys: pending.rawKeys, final: currentFinal)
     let shownBefore = previous.shown + " " + pending.shown
     let target = corrected + " " + currentFinal + " "
     sendTypedReplacement(plan.replacement(from: shownBefore, to: target))

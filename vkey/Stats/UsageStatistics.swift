@@ -37,9 +37,14 @@ final class UsageStatistics {
   /// khi kết mệnh đề / dấu câu / đổi app / quá 12 âm tiết / lưu xuống đĩa.
   var meaningfulClause: [String] = []
   static let meaningfulModelName = "meaningful-usage"
+  /// Sổ lỗi gõ qua nhiều tuần (xem `TypoBookModel`).
+  var typoBook = TypoBookModel()
+  static let typoBookModelName = "typo-book"
+  /// Ảnh chụp cặp được tin của `typoBook`, đọc trên luồng event tap.
+  let trustedTyposState = OSAllocatedUnfairLock(initialState: TrustedTypoPairs.empty)
   let store: StatsStore
   let queue = DispatchQueue(label: "dev.longht.vkey.stats", qos: .utility)
-  private let isSecureInput: () -> Bool
+  let isSecureInput: () -> Bool
   private var pendingFlushItem: DispatchWorkItem?
   private let promotionThreshold = 5
   /// Cờ nhanh tránh đẩy tác vụ rỗng lên `queue` khi `breakPhraseContext()` gọi lặp.
@@ -54,13 +59,22 @@ final class UsageStatistics {
     self.store = StatsStore(storageDir: storageDir, maxWeeksRetained: 4)
     self.isSecureInput = isSecureInput
     let loadedModel = store.loadModel(MeaningfulUsageModel.self, name: Self.meaningfulModelName)
+    let loadedBook = store.loadModel(TypoBookModel.self, name: Self.typoBookModelName)
     queue.sync {
       if let loadedModel { meaningful = loadedModel }
       if let loaded = store.loadCurrentWeek() {
         counters = loaded
       }
+      if let loadedBook {
+        typoBook = loadedBook
+      } else {
+        // Lần đầu có sổ: nạp nhật ký tự sửa tuần này (tuần đã đóng chỉ còn tổng số).
+        typoBook.seed(fromWeeklyLog: counters.typoCorrectionLog)
+      }
       rotateIfNeeded()
       meaningful.decay(toWeek: counters.weekId)
+      typoBook.decay(toWeek: counters.weekId)
+      refreshTrustedTypos()
     }
   }
 
@@ -348,6 +362,8 @@ final class UsageStatistics {
       phraseTracker.resetAll()
       meaningful = MeaningfulUsageModel(decayedWeekId: counters.weekId)
       meaningfulClause.removeAll()
+      typoBook = TypoBookModel(decayedWeekId: counters.weekId)
+      refreshTrustedTypos()
     }
     personalUsageState.withLock { state in
       state.snapshot = .empty
@@ -365,6 +381,8 @@ final class UsageStatistics {
     store.closeWeek(counters, nextWeekId: current)
     counters = WeekBucket()
     meaningful.decay(toWeek: current)
+    typoBook.decay(toWeek: current)
+    refreshTrustedTypos()
   }
 
   /// Tần suất tối thiểu (Zipf × 100) để một âm tiết không dấu giao thoa Việt–Anh (vd `ban`,
@@ -529,6 +547,8 @@ final class UsageStatistics {
       counters.typoCorrectionsApplied += 1
       if let correctedTo, !rawInput.isEmpty {
         counters.typoCorrectionLog[Self.typoLogKey(raw: rawInput, corrected: correctedTo), default: 0] += 1
+        typoBook.recordApplied(raw: rawInput, word: correctedTo)
+        refreshTrustedTypos()
       }
     }
     if let app = appBundleId, !app.isEmpty {
@@ -584,6 +604,7 @@ final class UsageStatistics {
     }
     store.saveCurrentWeek(counters)
     store.saveModel(meaningfulSnapshotWithPendingClause(), name: Self.meaningfulModelName)
+    store.saveModel(typoBook, name: Self.typoBookModelName)
   }
 
   private func appendToPendingSuggestions(_ new: [PendingDictSuggestion]) {

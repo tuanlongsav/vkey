@@ -71,6 +71,8 @@ enum UserDataMigration {
       adjacentKeyCorrection: Defaults[.adjacentKeyCorrection],
       realWordHabitCorrection: Defaults[.realWordHabitCorrection],
       typoUndoOnce: Defaults[.typoUndoOnce],
+      typoBook: (includeStatistics && Defaults[.statisticsEnabled])
+        ? UsageStatistics.shared.typoBookForExport() : nil,
       statistics: (includeStatistics && Defaults[.statisticsEnabled])
         ? UsageStatistics.shared.allWeekBucketsForExport() : nil
     )
@@ -297,6 +299,10 @@ enum UserDataMigration {
     if let model = export.meaningfulUsage, !(model.words.isEmpty && model.phrases.isEmpty) {
       UsageStatistics.shared.restoreMeaningfulUsage(model)
       changes.append("Cụm từ hay dùng: \(model.phrases.count) cụm, \(model.words.count) âm tiết")
+    }
+    if let book = export.typoBook, !book.entries.isEmpty {
+      UsageStatistics.shared.restoreTypoBook(book)
+      changes.append("Sổ lỗi gõ: \(book.entries.count) cặp")
     }
 
     os_log("UserDataMigration: applied import with %d changes",

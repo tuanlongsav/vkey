@@ -50,6 +50,10 @@ class InputProcessor {
   /// chờ chốt (chỉ ghi nhận "từ chối" khi chữ thô khôi phục xuống nguyên vẹn).
   private(set) var typoUndo = TypoUndoTracker()
 
+  /// Người gõ tự sửa chữ vkey bỏ sót / sửa sai (⌫ rồi gõ lại) — cho sổ lỗi gõ
+  /// (`InputProcessor+TypoBook`). Chỉ chạy khi bật thống kê.
+  var typoMiss = TypoMissTracker()
+
   // MARK: - Từ lạ: HUD gợi ý (chế độ `notifyOnly`)
 
   /// Gọi trên LUỒNG EVENT TAP khi giữ một từ lạ ở chế độ "Chỉ báo": `(chữ, gợi ý ≤ 3)`.
@@ -107,6 +111,7 @@ class InputProcessor {
     if !keepContext {
       leftContext.removeAll()
       typoUndo.cancel()
+      typoMiss.cancel()
       UsageStatistics.shared.breakPhraseContext()
     }
     // Từ mới bắt đầu mà chưa chốt chữ thô vừa hoàn tác (click, phím tắt, đổi field…): bỏ,
@@ -260,6 +265,7 @@ class InputProcessor {
         if taskKey == .Enter {
           recordWordBeforeEnterIfEligible()
         }
+        resolveTypoMiss(rawKeys: String(wordBuffer.keys), final: wordBuffer.transformed)
         newWord()
       }
     } else if taskKey == .Escape {
@@ -280,9 +286,14 @@ class InputProcessor {
       }
       let plan = emitPlan()
       if ReplacementSender.sendsViaAXDirect(plan, activeApp: activeApp), Focused.focusedTextHasSelection() {
+        typoMiss.cancel()
         return passThrough(event)
       }
+      let keysBefore = wordBuffer.keys.count
       let replacement = pop(plan: plan)
+      if typoMiss.isArmed {
+        typoMiss.backspace(keysBefore: keysBefore, keysAfter: wordBuffer.keys.count)
+      }
       if !replacement.isEmpty {
         sendTypedReplacement(replacement)
         return nil
@@ -315,6 +326,7 @@ class InputProcessor {
     if wordBuffer.keys.isEmpty {
       wordBuffer.firstLetterAutoCapitalized = didAutoCapitalize
     }
+    if typoMiss.isArmed { typoMiss.letter(keysBefore: wordBuffer.keys.count) }
 
     push(char: newChar)
 
@@ -363,6 +375,10 @@ class InputProcessor {
     for c in undo.rawKeys { push(char: c) }
     typoUndo.suppressed = true
     typoUndo.holdRejection(undo, restoredKeys: String(wordBuffer.keys))
+    // Sửa tiếp rồi xuống thành chữ khác chữ đã sửa → ghi lần sửa sai (sổ lỗi gõ).
+    if undo.currentCorrected, HotPathFlags.current.statisticsEnabled {
+      typoMiss.armUndone(rawKeys: undo.rawKeys, corrected: undo.corrected)
+    }
   }
 
   /// Người gõ giữ chữ thô vừa hoàn tác (chốt nguyên vẹn): ghi chuỗi phím của từ đã bị sửa

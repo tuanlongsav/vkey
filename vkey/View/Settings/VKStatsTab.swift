@@ -14,7 +14,7 @@ struct VKStatsTab: View {
   @State var summary: UsageSummary?
   @State var historical: [UsageSummary] = []
   @State var meaningfulPhrases: [WordCount] = []
-  @State var typoLog: [UsageStatistics.TypoLogEntry] = []
+  @State var typoLog: [UsageStatistics.TypoBookEntry] = []
   @State var topENPhrases: [WordCount] = []
   @State var backupStatus = ""
   @State var diagnosticStatus = ""
@@ -77,7 +77,7 @@ struct VKStatsTab: View {
     summary = UsageStatistics.shared.currentWeekSummary()
     historical = UsageStatistics.shared.historicalSummaries()
     meaningfulPhrases = UsageStatistics.shared.meaningfulTopPhrases(minScore: 2, limit: 100)
-    typoLog = UsageStatistics.shared.typoCorrectionLogThisWeek()
+    typoLog = UsageStatistics.shared.typoBookEntries(limit: 15)
     topENPhrases = UsageStatistics.shared.aggregatedTopEnglishPhrases(
       minWords: 2, maxWords: 3, threshold: 3)
   }
