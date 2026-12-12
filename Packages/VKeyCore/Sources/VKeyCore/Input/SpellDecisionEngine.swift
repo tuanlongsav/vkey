@@ -460,6 +460,9 @@ public final class SpellDecisionEngine {
     typo: TypoContext?,
     firstLetterUserCapitalized: Bool = false
   ) -> SpellDecision? {
+    // Viết tắt VIẾT HOA (`OCR`, `ARM`): `decide` giữ phím thô trước mọi luật khác, nhánh phím
+    // thô này cũng vậy — trước GĐ10 nó chạy trước `decide` nên `OCR` sau chữ Việt thành "CỎ".
+    if cfg.englishAutoRestoreEnabled, Self.isLikelyEnglishAcronym(rawInput) { return nil }
     guard cfg.spellCheckEnabled, !rawInput.isEmpty,
           let best = typoCandidate(
             rawInput: rawInput, transformed: rawInput, config: cfg, context: typo,

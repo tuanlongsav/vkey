@@ -599,6 +599,8 @@ func usage() {
       --wait N    giây đếm ngược trước khi bắt đầu (mặc định 5)
       --reps N    số lần lặp cho `order` (mặc định 50)
       --max N     trần backspace cho `count` (mặc định 6)
+      --keep-stats  không tắt thống kê gõ của vkey trong lúc đo (mặc định: tắt
+                  `statistics-enabled` ở dev.longht.vkey và .dev, trả lại khi thoát)
 
     ĐIỀU KIỆN
       - Cần quyền Accessibility cho terminal đang chạy công cụ này.
@@ -610,6 +612,55 @@ func usage() {
       tức đi qua được bộ lọc self-event của vkey. vkey xử lý phím từ đây y hệt
       phím người gõ. `.privateState` và `.combinedSessionState` đều bị bỏ qua.
     """)
+}
+
+// MARK: - Không làm bẩn thống kê gõ
+
+/// Phím robot đi qua vkey như phím người gõ, nên vkey ghi chúng vào thống kê
+/// (`~/Library/Application Support/vkey/stats`, chung cho bản cài và bản dev) và vào mô hình
+/// thói quen dùng để xếp hạng tự sửa. Đợt đo tháng 12/2026 đã bơm hàng nghìn lần
+/// "làm việc đi", "máy bay xa"… vào thói quen thật. Lệnh có gõ phím tắt `statistics-enabled`
+/// ở cả hai miền trong lúc chạy rồi trả lại giá trị cũ khi thoát (kể cả Ctrl-C).
+/// `--keep-stats` để giữ nguyên.
+enum StatsPause {
+  static let domains = ["dev.longht.vkey", "dev.longht.vkey.dev"]
+  static let key = "statistics-enabled" as CFString
+  /// Giá trị cũ của từng miền; `nil` = chưa đặt (mặc định bật).
+  nonisolated(unsafe) static var saved: [String: CFPropertyList?] = [:]
+
+  static func begin() {
+    for d in domains {
+      saved[d] = CFPreferencesCopyAppValue(key, d as CFString)
+      CFPreferencesSetAppValue(key, kCFBooleanFalse, d as CFString)
+      CFPreferencesAppSynchronize(d as CFString)
+    }
+    atexit { StatsPause.restore() }
+    for sig in [SIGINT, SIGTERM, SIGHUP] {
+      signal(sig) { s in
+        StatsPause.restore()
+        signal(s, SIG_DFL)
+        raise(s)
+      }
+    }
+    print("Thống kê gõ của vkey tạm tắt trong lúc đo (trả lại khi thoát).")
+    // `kill -9` không chạy được atexit / bộ xử lý tín hiệu: in sẵn lệnh trả lại bằng tay.
+    let undo = domains.map { d in
+      if let v = saved[d] ?? nil, CFGetTypeID(v) == CFBooleanGetTypeID() {
+        return "defaults write \(d) statistics-enabled -bool \(CFBooleanGetValue((v as! CFBoolean)) ? "true" : "false")"
+      }
+      return "defaults delete \(d) statistics-enabled"
+    }.joined(separator: "; ")
+    print("Nếu keyprobe bị giết cứng (kill -9), trả lại bằng: \(undo)")
+  }
+
+  static func restore() {
+    guard !saved.isEmpty else { return }
+    for (d, v) in saved {
+      CFPreferencesSetAppValue(key, v ?? nil, d as CFString)
+      CFPreferencesAppSynchronize(d as CFString)
+    }
+    saved.removeAll()
+  }
 }
 
 // MARK: - Vào lệnh
@@ -636,6 +687,10 @@ if !AXIsProcessTrusted() {
     Cấp trong System Settings → Privacy & Security → Accessibility cho terminal của bạn,
     rồi chạy lại. (Không có quyền thì đọc ngược AXValue luôn trả nil.)
     """)
+}
+
+if ["t4", "count", "order", "type"].contains(cmd), !args.contains("--keep-stats") {
+  StatsPause.begin()
 }
 
 let delay = UInt32(intArg("--delay", 50))

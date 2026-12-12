@@ -81,7 +81,7 @@ CURATED_TECH_ENGLISH: set[str] = {
     "linkedin", "linter", "linux", "llm", "llms", "login", "logout", "ltd",
     "macbook", "macos", "markdown", "megabyte", "mov", "mrs", "mysql", "nasa",
     "nato", "nba", "net", "netflix", "netlify", "nextjs", "nfl", "nginx",
-    "nintendo", "nodejs", "nosql", "notion", "npu", "nyc", "oauth", "offline",
+    "nintendo", "nodejs", "nosql", "notion", "npu", "nyc", "oauth", "ocr", "offline",
     "online", "openai", "org", "outlook", "param", "params", "pdf", "phd",
     "photocopy", "photon", "playstation", "png", "podcast", "postgres",
     "postgresql", "pptx", "python", "quark", "quart", "quota", "ram", "react",

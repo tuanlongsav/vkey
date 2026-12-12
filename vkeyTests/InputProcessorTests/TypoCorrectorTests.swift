@@ -104,6 +104,22 @@ final class TypoCorrectorTests: SpellResetTestCase {
     XCTAssertEqual(action("ccon"), .replace("con"))
   }
 
+  /// Phím dấu thanh gõ đúp ở cuối là cách thoát dấu để giữ chữ cái: bỏ phím đúp ra một chữ hiếm,
+  /// không bằng chứng ngữ cảnh thì giữ chữ đã thoát dấu (`poss` → "pos", không phải "pó";
+  /// `passs` không thành "pá"); chữ phổ biến vẫn được sửa (`lamff` → "làm"). GĐ10, dữ liệu thật.
+  func testRareToneEscapeIsKept() {
+    XCTAssertEqual(action("poss"), .none)
+    XCTAssertEqual(action("passs"), .none)
+    XCTAssertEqual(action("yess"), .none)
+    XCTAssertEqual(action("lamff"), .replace("làm"))
+    XCTAssertEqual(action("vieetjj"), .replace("việt"))
+    let p = InputProcessor(method: .Telex)
+    p.newWord()
+    commitWords(["mays"], p)
+    XCTAssertEqual(typed("poss", into: p).pendingCommitAction()?.action ?? .none, .none)
+    XCTAssertEqual(typed("lamff", into: p).pendingCommitAction()?.action ?? .none, .replace("làm"))
+  }
+
   func testRepeatedKeysVNI() {
     XCTAssertEqual(action("kho6ngg", .VNI), .replace("không"))
     XCTAssertEqual(action("khong6g", .VNI), .replace("không"))
@@ -278,6 +294,42 @@ final class TypoCorrectorTests: SpellResetTestCase {
     XCTAssertFalse(near.isConfident)
   }
 
+  /// Cụm người dùng hay gõ (≥ `personalEvidenceMinCount` lần) là bằng chứng ngữ cảnh cho sửa
+  /// phỏng đoán (`Candidate.personalCollocation`) dù từ điển cụm không có: chèn phím dấu / phím kề
+  /// (`requiresContext`) được chắc chắn. Dưới ngưỡng, hay không có thói quen, như cũ.
+  func testPersonalPhraseAtThresholdIsContextEvidenceForGuessEdits() {
+    let variants: [(word: String, edit: KeySpaceCorrector.Edit)] = [("y", .insertMark), ("z", .adjacentKey)]
+    let freq = ["y": 300, "z": 300]
+    let n = TypoCorrector.personalEvidenceMinCount
+    func ranked(_ count: Int) -> TypoCorrector.Result {
+      TypoCorrector.rank(
+        typedVariants: variants, leftContext: ["p"],
+        lookup: lookup(freq: freq, personal: PersonalUsage(phrases: count > 0 ? ["p y": count] : [:])))
+    }
+    let none = ranked(0)
+    XCTAssertFalse(none.best?.hasContextEvidence ?? true)
+    XCTAssertFalse(none.isConfident, "sửa phỏng đoán không bằng chứng: không chắc")
+
+    let below = ranked(n - 1)
+    XCTAssertEqual(below.best?.word, "y")
+    XCTAssertFalse(below.best?.personalCollocation ?? true, "dưới ngưỡng: chỉ đổi thứ tự / cộng điểm")
+    XCTAssertFalse(below.isConfident)
+
+    let habitual = ranked(n)
+    XCTAssertEqual(habitual.best?.word, "y")
+    XCTAssertEqual(habitual.best?.context, .personalPhrase, "không phải khớp cụm từ điển")
+    XCTAssertTrue(habitual.best?.personalCollocation ?? false)
+    XCTAssertTrue(habitual.best?.hasContextEvidence ?? false)
+    XCTAssertTrue(habitual.best?.isAutoApplicable ?? false)
+    XCTAssertTrue(habitual.isConfident, "cụm quen + cách biệt đủ → chắc")
+
+    // Sửa ngược (có từ sau): thói quen không dựng bằng chứng.
+    let retro = TypoCorrector.rank(
+      typedVariants: variants, leftContext: ["p"], rightContext: "q",
+      lookup: lookup(freq: freq, personal: PersonalUsage(phrases: ["p y": 100, "y q": 100])))
+    XCTAssertFalse(retro.candidates.contains(where: \.personalCollocation))
+  }
+
   func testUnknownWordsAreDropped() {
     let r = TypoCorrector.rank(
       typedVariants: [("zz", .dropDuplicate)], leftContext: [], lookup: lookup(freq: [:]))
@@ -300,6 +352,45 @@ final class TypoCorrectorTests: SpellResetTestCase {
     XCTAssertEqual(edits("sooongs")["soongs"], .dropDuplicate)
     XCTAssertEqual(edits("sooongs")["songs"], .collapseRun)
     XCTAssertEqual(edits("tfhi")["thfi"], .swapAdjacent)
+  }
+
+  /// Bỏ phím kề QWERTY của phím dấu ngay trước nó là gõ trượt ngón (`dropAdjacentExtra`); phím kề
+  /// của một chữ cái, hay phím dấu chưa có nguyên âm trước (phụ âm đầu `s`, `r`, `x`), vẫn là `dropKey`.
+  func testSlipAfterMarkKeyClassification() {
+    func edits(_ keys: String, _ method: TypingMethods = .Telex) -> [String: KeySpaceCorrector.Edit] {
+      Dictionary(
+        KeySpaceCorrector.variants(
+          of: Array(keys), markKeys: KeySpaceCorrector.markKeys(for: method),
+          doubledMarks: KeySpaceCorrector.doubledMarkLetters(for: method)
+        ).map { (String($0.keys), $0.edit) },
+        uniquingKeysWith: { min($0, $1) })
+    }
+    XCTAssertEqual(edits("donjk")["donj"], .dropAdjacentExtra)
+    XCTAssertEqual(edits("thowifg")["thowif"], .dropAdjacentExtra)
+    XCTAssertEqual(edits("luownjhg")["luownjg"], .dropAdjacentExtra, "dấu thanh trước phụ âm cuối")
+    XCTAssertEqual(edits("ddienejk")["ddienej"], .dropAdjacentExtra)
+    XCTAssertEqual(edits("vafop")["vafo"], .dropKey, "p kề chữ o, không phải phím dấu")
+    XCTAssertEqual(edits("sdau")["dau"], .dropKey, "s là phụ âm đầu")
+    XCTAssertEqual(edits("donjj")["donj"], .dropDuplicate, "lặp phím vẫn là lặp")
+    let slip = KeySpaceCorrector.Edit.dropAdjacentExtra
+    XCTAssertTrue(slip.isGuessEdit)
+    XCTAssertFalse(slip.requiresContext)
+    XCTAssertFalse(slip.isSafeWithoutContext)
+    XCTAssertTrue(slip < .dropKey)
+  }
+
+  /// Sửa không đối thủ: gõ trượt sau phím dấu cần cách biệt `uncontestedInsertGap`, bỏ phím bất kỳ
+  /// cần `uncontestedGuessGap`.
+  func testSlipAfterMarkKeyUsesTheInsertGap() {
+    let lookup = TypoCorrector.Lookup(
+      frequency: { ["dọn": 400, "dọ": 200][$0] ?? 0 }, containsPhrase: { _ in false })
+    func ranked(_ edit: KeySpaceCorrector.Edit) -> TypoCorrector.Result {
+      TypoCorrector.rank(
+        typedVariants: [("dọn", edit), ("dọ", .dropKey)], leftContext: ["thu"], lookup: lookup)
+    }
+    // Cách biệt 0,6 × (4 − 2) = 1,2: đủ 1,0, chưa đủ 1,5.
+    XCTAssertEqual(TypoCorrector.markingUncontested(ranked(.dropAdjacentExtra))?.best?.word, "dọn")
+    XCTAssertNil(TypoCorrector.markingUncontested(ranked(.dropKey)))
   }
 
   /// Bỏ một nửa cặp phím dấu mũ Telex (`aa ee oo dd`) đổi nghĩa chữ ("laaj" → "lạ" chứ không phải

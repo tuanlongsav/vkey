@@ -183,3 +183,107 @@ telex	Hnahj	phucs	Hnahj phúc	retrokeep
 telex	hello	world	hello world	retrokeep
 telex	api	sinh	api sinh	retrokeep
 vni	Lma2	vie65c	Lma2 việc	retrokeep
+# (realkeep: expected = chữ engine Telex hiện KHI KHÔNG tự sửa: poss → pos, passs → passs; người gõ định gõ pos / pass.)
+# Ca THẬT (category real / realkeep): chỉ phím thô từng chữ, context rỗng, telex; nguồn: nhật ký tự sửa và ⌫ hoàn tác thật của hai máy, 2026-12.
+# real = chữ người gõ định gõ, 6.9 phải sửa đúng; realkeep = chữ gõ thô phải được giữ (6.9 từng sửa sai). Báo cáo tách riêng hai nhóm này khỏi các ca dựng sẵn.
+telex		lieeuuj	liệu	real
+telex		duuuwj	dự	real
+telex		cuuar	của	real
+telex		khuung	khung	real
+telex		ddaaayf	đầy	real
+telex		chieeuus	chiếu	real
+telex		neeuus	nếu	real
+telex		guuiwr	gửi	real
+telex		suuwar	sửa	real
+telex		treeen	trên	real
+telex		chieeuuf	chiều	real
+telex		phuuuowng	phương	real
+telex		tuuucj	tục	real
+telex		nguuowif	người	real
+telex		caaau	câu	real
+telex		nhieeuuuf	nhiều	real
+telex		bieeuuur	biểu	real
+telex		nuuwax	nữa	real
+telex		luuownjg	lượng	real
+telex		suuuwar	sửa	real
+telex		ruwwcj	rực	real
+telex		toooi	tôi	real
+telex		oonng	ông	real
+telex		luownjhg	lượng	real
+telex		bawngff	bằng	real
+telex		cawnn	căn	real
+telex		cosn	có	real
+telex		ddienejk	điện	real
+telex		ddinjhd	định	real
+telex		donjk	dọn	real
+telex		duinjg	dụng	real
+telex		duwwj	dự	real
+telex		kkhi	khi	real
+telex		pjhast	phát	real
+telex		sacxj	sạc	real
+telex		sopw	sơ	real
+telex		suwre	sử	real
+telex		thaop	thao	real
+telex		thowifg	thời	real
+telex		thuaajkt	thuật	real
+telex		ttieengs	tiếng	real
+telex		ccuwowng	cương	real
+telex		dddi	đi	real
+telex		nawwm	năm	real
+telex		ttuwf	từ	real
+telex		tuoir	tuổi	real
+telex		hok	hok	realkeep
+telex		thik	thik	realkeep
+telex		poss	pos	realkeep
+telex		passs	passs	realkeep
+# Cùng các ca thật trên nhưng gõ SAU một chữ Việt trung tính (tooi = tôi): đường sửa 'có ngữ cảnh trái' (uncontestedGuess, tầng mở rộng) chỉ chạy khi có ngữ cảnh.
+telex	tooi	lieeuuj	liệu	realctx
+telex	tooi	duuuwj	dự	realctx
+telex	tooi	cuuar	của	realctx
+telex	tooi	khuung	khung	realctx
+telex	tooi	ddaaayf	đầy	realctx
+telex	tooi	chieeuus	chiếu	realctx
+telex	tooi	neeuus	nếu	realctx
+telex	tooi	guuiwr	gửi	realctx
+telex	tooi	suuwar	sửa	realctx
+telex	tooi	treeen	trên	realctx
+telex	tooi	chieeuuf	chiều	realctx
+telex	tooi	phuuuowng	phương	realctx
+telex	tooi	tuuucj	tục	realctx
+telex	tooi	nguuowif	người	realctx
+telex	tooi	caaau	câu	realctx
+telex	tooi	nhieeuuuf	nhiều	realctx
+telex	tooi	bieeuuur	biểu	realctx
+telex	tooi	nuuwax	nữa	realctx
+telex	tooi	luuownjg	lượng	realctx
+telex	tooi	suuuwar	sửa	realctx
+telex	tooi	ruwwcj	rực	realctx
+telex	tooi	toooi	tôi	realctx
+telex	tooi	oonng	ông	realctx
+telex	tooi	luownjhg	lượng	realctx
+telex	tooi	bawngff	bằng	realctx
+telex	tooi	cawnn	căn	realctx
+telex	tooi	cosn	có	realctx
+telex	tooi	ddienejk	điện	realctx
+telex	tooi	ddinjhd	định	realctx
+telex	tooi	donjk	dọn	realctx
+telex	tooi	duinjg	dụng	realctx
+telex	tooi	duwwj	dự	realctx
+telex	tooi	kkhi	khi	realctx
+telex	tooi	pjhast	phát	realctx
+telex	tooi	sacxj	sạc	realctx
+telex	tooi	sopw	sơ	realctx
+telex	tooi	suwre	sử	realctx
+telex	tooi	thaop	thao	realctx
+telex	tooi	thowifg	thời	realctx
+telex	tooi	thuaajkt	thuật	realctx
+telex	tooi	ttieengs	tiếng	realctx
+telex	tooi	ccuwowng	cương	realctx
+telex	tooi	dddi	đi	realctx
+telex	tooi	nawwm	năm	realctx
+telex	tooi	ttuwf	từ	realctx
+telex	tooi	tuoir	tuổi	realctx
+telex	tooi	hok	hok	realkeepctx
+telex	tooi	thik	thik	realkeepctx
+telex	tooi	poss	pos	realkeepctx
+telex	tooi	passs	passs	realkeepctx

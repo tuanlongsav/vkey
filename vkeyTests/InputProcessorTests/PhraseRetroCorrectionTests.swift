@@ -207,10 +207,12 @@ final class PhraseRetroCorrectionTests: SpellResetTestCase {
     XCTAssertEqual(line.text, "ta thần", "lùi đúng một bước: về màn hình trước lần sửa ngược")
     // Chỉ từ chối bước sửa ngược: "taa" (vkey đã sửa thành "ta") không vào danh sách hoàn tác,
     // hoàn tác lần hai cũng không làm mất lần sửa đầu.
+    line.space()
     XCTAssertEqual(Defaults[.typoUndoOnce], [])
     let again = Line()
     again.type("taa thaanf")
     again.backspace()
+    again.space()
     XCTAssertEqual(Defaults[.typoCorrectionExceptions], [])
     let alone = Line()
     alone.type("taa")
@@ -242,11 +244,24 @@ final class PhraseRetroCorrectionTests: SpellResetTestCase {
     XCTAssertEqual(line.text, "lmaf việc", "trả lại cả hai từ như đã gõ, bỏ dấu cách")
     XCTAssertEqual(String(line.p.keys), "vieecj", "từ sau thành từ đang sửa")
     XCTAssertTrue(line.p.typoUndo.suppressed)
-    XCTAssertEqual(Defaults[.typoUndoOnce], ["lmaf"], "chỉ ghi từ đã bị sửa")
-    XCTAssertEqual(Defaults[.typoCorrectionExceptions], [], "một lần ⌫ chưa cấm sửa")
+    XCTAssertEqual(Defaults[.typoUndoOnce], [], "chưa chốt hai từ vừa trả lại: chưa ghi gì")
     XCTAssertNil(line.p.leftContext.previous, "ngữ cảnh đã cắt: Space không sửa ngược lại")
     line.space()
     XCTAssertEqual(line.text, "lmaf việc ")
+    XCTAssertEqual(Defaults[.typoUndoOnce], ["lmaf"], "chỉ ghi từ đã bị sửa")
+    XCTAssertEqual(Defaults[.typoCorrectionExceptions], [], "một lần ⌫ chưa cấm sửa")
+  }
+
+  func testBackspaceAfterRetroThenDeletingRecordsNothing() {
+    // Sửa ngược 2 từ cùng nguyên tắc: ⌫ hoàn tác rồi ⌫ tiếp xoá vào chữ → không ghi gì.
+    let line = Line()
+    line.type("thnahf phooos")
+    line.backspace()
+    line.backspace()
+    XCTAssertNil(line.p.typoUndo.pendingRejection)
+    line.space()
+    XCTAssertEqual(Defaults[.typoUndoOnce], [])
+    XCTAssertEqual(Defaults[.typoCorrectionExceptions], [])
   }
 
   func testBackspaceAfterRetroWithCorrectedCurrentRemembersBoth() {
@@ -254,12 +269,14 @@ final class PhraseRetroCorrectionTests: SpellResetTestCase {
     line.type("thnahf phooos")
     line.backspace()
     XCTAssertEqual(line.text, "thnahf " + telex("phooos").precomposedStringWithCanonicalMapping)
+    line.space()
     XCTAssertEqual(Set(Defaults[.typoUndoOnce]), ["thnahf", "phooos"])
     XCTAssertEqual(Defaults[.typoCorrectionExceptions], [])
     // Hoàn tác cùng cặp lần thứ hai mới vào "Chữ không tự sửa".
     let second = Line()
     second.type("thnahf phooos")
     second.backspace()
+    second.space()
     XCTAssertEqual(Set(Defaults[.typoCorrectionExceptions]), ["thnahf", "phooos"])
     // Gõ lại đúng cặp đó: không sửa ngược nữa.
     let again = Line()
@@ -360,6 +377,61 @@ final class PhraseRetroCorrectionTests: SpellResetTestCase {
     XCTAssertEqual(line.text, "molwis ", "đầu câu: chưa đoán")
     line.type("veef")
     XCTAssertEqual(line.text, "mới về ")
+  }
+
+
+  // MARK: - Viết tắt kỹ thuật
+
+  /// `ocr` sau chữ Việt từng thành "cỏ" (đảo phím `cor`, nhật ký gõ thật 6.9); `OCR` viết hoa
+  /// cũng thế vì nhánh phím thô tự sửa trước luật giữ viết tắt VIẾT HOA của `decide`.
+  func testTechAbbreviationOcrIsKept() {
+    for (words, expected) in [
+      ("dungf ocr", "dùng ocr "), ("chayj ocr", "chạy ocr "), ("tooi ocr", "tôi ocr "),
+      ("dungf OCR", "dùng OCR "), ("bawngf OCR", "bằng OCR "), ("ocr ddi", "ocr đi "),
+    ] {
+      let line = Line()
+      line.type(words)
+      XCTAssertEqual(line.text, expected, words)
+    }
+    // Chữ Việt VIẾT HOA gõ thiếu phím vẫn được sửa khi không phải dạng viết tắt.
+    let caps = Line()
+    caps.type("tooi THHANHF")
+    XCTAssertEqual(caps.text, "tôi THÀNH ")
+  }
+
+  // MARK: - Tiếng lóng chat đuôi k
+
+  /// Teen-code đuôi `k` (`hok` không, `thik` thích, `bik` biết, `mik` mình) không bị sửa phỏng
+  /// đoán, cả lúc xuống từ lẫn sửa ngược theo từ sau (`CommitPolicy.allowsTeenCodeKFix`). Dữ liệu
+  /// thật (6.9): `em` + `hok` → "họ" (phím kề `k`→`j`), `hok` → "ho", `thik` → "thi".
+  func testTeenCodeKIsNotGuessCorrected() {
+    for (words, expected) in [
+      ("em hok", "em hok "), ("hok bieets", "hok biết "), ("em hok bieets", "em hok biết "),
+      ("anh thik", "anh thik "), ("thik ddi", "thik đi "), ("tooi bik", "tôi bik "),
+      ("bik roofi", "bik rồi "), ("cuar mik", "của mik "), ("mik ddi", "mik đi "),
+    ] {
+      let line = Line()
+      line.type(words)
+      XCTAssertEqual(line.text, expected, words)
+    }
+    let vni = Line(.VNI)
+    vni.type("em hok bie61t")
+    XCTAssertEqual(vni.text, "em hok biết ")
+  }
+
+  func testTeenCodeKShape() {
+    for raw in ["hok", "thik", "bik", "mik", "nhik", "Hok", "HOK", "khok", "ngok", "quik"] {
+      XCTAssertTrue(KeySpaceCorrector.looksLikeTeenCodeK(raw, method: .Telex), raw)
+    }
+    XCTAssertTrue(KeySpaceCorrector.looksLikeTeenCodeK("hok", method: .VNI))
+    // Có phím dấu, cặp dấu mũ, hai nguyên âm (`chok` gõ thừa `k` sau "cho" thì vẫn bị coi là
+    // dạng này; `theok`, `coik` thì không), quá dài, quá ngắn, không đuôi `k`, không nguyên âm,
+    // hai phụ âm đầu không thành phụ âm đầu: không phải dạng này.
+    for raw in ["hojk", "thiks", "howk", "hook", "theok", "coik", "nguoik", "ik", "hk", "hom", "mng",
+                "tlik", "ho1k"] {
+      XCTAssertFalse(KeySpaceCorrector.looksLikeTeenCodeK(raw, method: .Telex), raw)
+    }
+    XCTAssertFalse(KeySpaceCorrector.looksLikeTeenCodeK("ho5k", method: .VNI))
   }
 
   // MARK: - Công tắc phím kề

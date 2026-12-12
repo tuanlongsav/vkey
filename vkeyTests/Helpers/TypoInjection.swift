@@ -31,8 +31,14 @@ enum TypoInjection {
     return Keyed(keys: keys, isMark: marks)
   }
 
+  /// Thứ tự là thứ tự ca trong tệp ca: loại mới chỉ thêm ở CUỐI để các ca cũ giữ nguyên.
   enum Kind: String, CaseIterable {
     case dup, omit, omitMark, swap, adjacent, extra, dupPlus
+    /// Gõ thừa phím kề QWERTY ngay SAU một phím dấu (ngón trỏ phải trượt khỏi `j` sang `h` / `k`,
+    /// khỏi `f` sang `g`…): `donj` → `donjk`, `thowif` → `thowifg` — mẫu lỗi thật trong nhật ký
+    /// tự sửa mà `extra` (chỉ chèn sau chữ cái) không sinh ra. Chỉ Telex: phím số VNI không có
+    /// phím kề chữ cái trong `QwertyNeighbors`.
+    case extraMark
   }
 
   /// Tiêm một lỗi loại `kind`; vị trí chọn tất định theo `seed`. `nil` khi không áp dụng được.
@@ -71,6 +77,13 @@ enum TypoInjection {
       out[i] = near[(seed + i) % near.count]
     case .extra:
       let cand = k.letterIndices.filter { !QwertyNeighbors.neighbors(of: keys[$0]).isEmpty }
+      guard !cand.isEmpty else { return nil }
+      let i = cand[seed % cand.count]
+      let near = QwertyNeighbors.neighbors(of: keys[i])
+      out = keys
+      out.insert(near[(seed + i) % near.count], at: i + 1)
+    case .extraMark:
+      let cand = k.markIndices.filter { !QwertyNeighbors.neighbors(of: keys[$0]).isEmpty }
       guard !cand.isEmpty else { return nil }
       let i = cand[seed % cand.count]
       let near = QwertyNeighbors.neighbors(of: keys[i])

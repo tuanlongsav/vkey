@@ -113,7 +113,7 @@ public enum CommitPolicy {
       config: config(),
       unknownSyllable: unknownSyllableContext(
         env: env, firstLetterAutoCapitalized: word.firstLetterAutoCapitalized,
-        ranking: ranking, allowAutoCorrect: typoAllowed),
+        ranking: ranking, allowAutoCorrect: typoAllowed, rawInput: rawInput, method: method),
       typo: typo
     )
     var commitAction = mapped(decision)
@@ -237,8 +237,55 @@ public enum CommitPolicy {
         rawInput: rawInput, method: method, replayEnv: replayEnv, leftContext: leftContext,
         table: table, typer: typer, basicVariants: basicVariants, original: original,
         includeDeepTier: includeDeepTier)
-      return abstainingOnReduplicationHalf(ranked, original: original, env: env, lookup: table)
+      let kept = abstainingOnReduplicationHalf(ranked, original: original, env: env, lookup: table)
+      let escaped = abstainingOnRareToneEscape(kept, rawInput: rawInput, method: method, typer: typer)
+      return abstainingOnTeenCodeK(escaped, rawInput: rawInput, method: method)
     }
+  }
+
+  /// Phím dấu thanh Telex gõ đúp ở cuối (`poss`, `passs`) là cách THOÁT dấu để giữ chữ cái, không
+  /// chỉ là gõ lặp phím: bỏ phím đúp đó (`dropDuplicate` / `collapseRun`) ra một chữ hiếm, không
+  /// bằng chứng ngữ cảnh ("pó", "pá") thì bỏ dở — giữ chữ người gõ đã thoát dấu (máy "pos"). Chữ
+  /// đủ phổ biến (Zipf ≥ `TypoCorrector.toneEscapeMinZipf`) vẫn được sửa như cũ (`lamff` → "làm",
+  /// `vieetjj` → "việt"). Chỉ xét ứng viên ra đúng từ việc rút ngắn chuỗi phím dấu đúp cuối.
+  static func abstainingOnRareToneEscape(
+    _ r: TypoCorrector.Result,
+    rawInput: String,
+    method: TypingMethods,
+    typer: KeySpaceCorrector.PrefixTyper
+  ) -> TypoCorrector.Result {
+    guard method == .Telex, r.isConfident, let best = r.best, best.edit.isRepeatedKey,
+          !best.hasContextEvidence, best.zipf < TypoCorrector.toneEscapeMinZipf
+    else { return r }
+    let keys = Array(rawInput)
+    let lowered = rawInput.lowercased()
+    guard let last = lowered.last, "sfrxj".contains(last) else { return r }
+    let run = lowered.reversed().prefix(while: { $0 == last }).count
+    guard run >= 2 else { return r }
+    let escaped = (1..<run).contains { typer.typed(Array(keys.dropLast($0))).nfcLowercased == best.word }
+    return escaped ? TypoCorrector.abstaining(r) : r
+  }
+
+  /// Tiếng lóng chat đuôi `k` (`KeySpaceCorrector.looksLikeTeenCodeK`: `hok`, `thik`, `bik`,
+  /// `mik`) chỉ được sửa tất định (phím lặp, chính tả phụ âm đầu); `false` với mọi sửa phỏng đoán
+  /// (bỏ / đảo / chèn phím, phím dấu, phím kề, lỗi kép), kể cả có bằng chứng cụm hay không có
+  /// đối thủ: `em` + `hok` không thành "họ" ("em họ" là cụm từ điển), `anh` + `thik` không thành
+  /// "thi". Riêng sửa ngược (`retroCorrection`) còn nhận cách sửa cùng cụm với từ sau.
+  static func allowsTeenCodeKFix(
+    _ candidate: TypoCorrector.Candidate, rawInput: String, method: TypingMethods
+  ) -> Bool {
+    candidate.edit.isDeterministic || !KeySpaceCorrector.looksLikeTeenCodeK(rawInput, method: method)
+  }
+
+  /// `r` bỏ dở khi ứng viên đầu là sửa phỏng đoán cho phím thô dạng tiếng lóng đuôi `k`
+  /// (`allowsTeenCodeKFix`).
+  static func abstainingOnTeenCodeK(
+    _ r: TypoCorrector.Result, rawInput: String, method: TypingMethods
+  ) -> TypoCorrector.Result {
+    guard r.isConfident, let best = r.best,
+          !allowsTeenCodeKFix(best, rawInput: rawInput, method: method)
+    else { return r }
+    return TypoCorrector.abstaining(r)
   }
 
   /// Chữ gõ ra là âm tiết có thật (dù chỉ ở mức sàn tần suất) mà cùng ứng viên tạo thành một cụm
@@ -372,7 +419,10 @@ public enum CommitPolicy {
               && t.pairScore - other.pairScore >= TypoCorrector.cheapFixOverruleGapBits
         }
       }
-      if let r = resolvingHalfFix(s, in: full) { return r }
+      if let r = resolvingHalfFix(
+        s, in: full, doubledInitial: KeySpaceCorrector.hasDoubledInitialConsonant(rawInput, method: method)) {
+        return r
+      }
       // Lỗi kép (lặp phím + quên dấu, `noii`): bỏ phím lặp ra một chữ hiếm không bằng chứng ngữ
       // cảnh ("noi"), mà bản thêm dấu phổ biến hơn hẳn ("nói") dù cũng chưa đủ bằng chứng: bỏ dở,
       // đừng sửa một nửa. Chữ thô còn lại vẫn được sửa ngược theo từ sau.
@@ -394,7 +444,8 @@ public enum CommitPolicy {
     // (`nooikj` → "nội", `labgf` → "làng"): tự áp.
     if includeDeepTier,
        let u = uncontestedGuess(
-         full, staged: staged, rawInput: rawInput, method: method, env: replayEnv, original: original) {
+         full, staged: staged, rawInput: rawInput, method: method, env: replayEnv, original: original,
+         halfFixes: basicVariants.filter { $0.edit.isRepeatedKey }.map(\.word)) {
       return u
     }
     return staged
@@ -406,16 +457,28 @@ public enum CommitPolicy {
   /// hoặc phím số dấu, `l7p1` → "lớp") và không dạng viết tắt, `staged` (lựa chọn của các tầng
   /// trước) không chắc một chữ khác bằng một sửa tự áp được (sửa an toàn, có bằng chứng; một sửa
   /// phỏng đoán không bằng chứng thì không: `khac` → "khác", không phải "kha"), và chữ sửa có dấu
-  /// hoặc phím thô từ `uncontestedUnmarkedMinKeys` phím (`lol` không thành "lo").
+  /// hoặc phím thô từ `uncontestedUnmarkedMinKeys` phím (`lol` không thành "lo"). Phím lặp ở phụ
+  /// âm đầu (`KeySpaceCorrector.hasDoubledInitialConsonant`) chắc chắn là lỗi nên lỗi kép
+  /// `repeatPlus` cũng được xét như sửa phỏng đoán (`thiếu` + `khhach` → "khách": bỏ phím lặp ra
+  /// "khach" không phải chữ, chỉ còn bước quên dấu).
   static func uncontestedGuess(
     _ full: TypoCorrector.Result,
     staged: TypoCorrector.Result,
     rawInput: String,
     method: TypingMethods,
     env: TypingEnvironment,
-    original: String
+    original: String,
+    halfFixes: [String] = []
   ) -> TypoCorrector.Result? {
     guard rawInput.count <= KeySpaceCorrector.maxInsertKeyKeys else { return nil }
+    // Lỗi kép phím lặp ở phụ âm đầu: chỉ khi bước thứ hai chỉ THÊM dấu vào chữ bỏ phím lặp
+    // (`halfFixes`, chữ gõ ra từ các bản bỏ phím lặp, có thể không có thật): `khhach` ("khach")
+    // → "khách"; `nggy` ("ngy") không thành "ngu" — đổi chữ cái (phím kề) mà gõ sót một chữ
+    // ("ngay") thì lỗi kép không gõ lại được.
+    let repeatPlusAllowed = KeySpaceCorrector.hasDoubledInitialConsonant(rawInput, method: method)
+      && full.best.map { top in
+        halfFixes.contains { $0.nfcLowercased.vietnameseFolded == top.word.vietnameseFolded }
+      } == true
     if staged.isConfident, let s = staged.best, s.word != full.best?.word, s.isAutoApplicable {
       return nil
     }
@@ -424,7 +487,8 @@ public enum CommitPolicy {
             || method == .VNI && lowered.contains(where: { "123456789".contains($0) }),
           !env.isRealSyllable(original.nfcDictionaryToken),
           !KeySpaceCorrector.looksLikeAbbreviation(rawInput, method: method),
-          let u = TypoCorrector.markingUncontested(full), let top = u.best,
+          let u = TypoCorrector.markingUncontested(full, allowsRepeatPlus: repeatPlusAllowed),
+          let top = u.best,
           rawInput.count >= TypoCorrector.uncontestedUnmarkedMinKeys || VietnameseText.hasDiacritic(top.word)
     else { return nil }
     return u
@@ -439,8 +503,12 @@ public enum CommitPolicy {
   /// "chim"). `t` hơn hẳn và gắn với từ trước (`halfFixPromoteBits`, `halfFixPromoteMinPairBits`):
   /// sửa thành `t` (`kẻ` + `qquaay` → "quấy", không phải "quây"); hơn ít nhất `halfFixAbstainBits`
   /// (1) hay `halfFixRivalAbstainBits` (2, 3): bỏ dở (`gặp` + `bba`: "ba" hay "bà"), từ sau còn
-  /// sửa ngược được; còn lại `nil` (giữ `s`).
-  static func resolvingHalfFix(_ s: TypoCorrector.Candidate, in full: TypoCorrector.Result) -> TypoCorrector.Result? {
+  /// sửa ngược được; còn lại `nil` (giữ `s`). `doubledInitial` (phím lặp ở phụ âm đầu, chỉ khi có
+  /// ngữ cảnh trái; đầu câu vẫn chờ từ sau): bản thêm dấu được nâng theo ngưỡng riêng
+  /// (`TypoCorrector.doubledInitialPromoteBits`…) trước các luật trên.
+  static func resolvingHalfFix(
+    _ s: TypoCorrector.Candidate, in full: TypoCorrector.Result, doubledInitial: Bool = false
+  ) -> TypoCorrector.Result? {
     guard !s.hasContextEvidence, !s.opensPhrase else { return nil }
     let repeated = s.edit.isRepeatedKey || s.edit == .dropDoubledMark
     guard repeated || s.edit == .initialSpelling else { return nil }
@@ -449,21 +517,42 @@ public enum CommitPolicy {
       full.candidates.filter(isRival)
         .max(by: { TypoCorrector.contextualBits($0) < TypoCorrector.contextualBits($1) })
     }
+    func promote(_ t: TypoCorrector.Candidate, overruled: @escaping (TypoCorrector.Candidate) -> Bool) -> TypoCorrector.Result {
+      var marked = t
+      marked.markedByContext = true
+      return TypoCorrector.promoting(marked, in: full, overruled: overruled)
+    }
     func weigh(_ t: TypoCorrector.Candidate?, abstainBits: Double) -> TypoCorrector.Result? {
       guard let t else { return nil }
       let tBits = TypoCorrector.contextualBits(t)
       let gap = tBits - sBits
       if gap >= TypoCorrector.halfFixPromoteBits, t.pairScore >= TypoCorrector.halfFixPromoteMinPairBits {
-        var marked = t
-        marked.markedByContext = true
-        return TypoCorrector.promoting(marked, in: full) { other in
+        return promote(t) { other in
           tBits - TypoCorrector.contextualBits(other) >= TypoCorrector.halfFixPromoteBits
         }
       }
       return gap >= abstainBits ? TypoCorrector.abstaining(full) : nil
     }
-    if repeated,
-       let r = weigh(best { TypoCorrector.addsOnlyMarks($0.word, to: s.word) }, abstainBits: TypoCorrector.halfFixAbstainBits) {
+    let marked = repeated ? best { TypoCorrector.addsOnlyMarks($0.word, to: s.word) } : nil
+    // Phím lặp ở phụ âm đầu (`ttre`, `llam`, `nnoi`): chắc chắn là lỗi, nên bản thêm dấu chỉ cần
+    // hơn bản sửa một nửa `doubledInitialPromoteBits` (không cần gắn với từ trước) và hơn mọi đối
+    // thủ khác `doubledInitialRivalBits` (`nếu mũ` + `ttre` → "trẻ"; `thôn` + `nnoi` vẫn bỏ dở:
+    // "nói" / "nơi" sát nhau), trừ khi bản sửa một nửa là chữ rất phổ biến
+    // (`doubledInitialMaxHalfFixZipf`: `đem` + `mmays` không thành "mấy", có thể chỉ là "máy" gõ lặp).
+    if doubledInitial, s.edit.isRepeatedKey, let t = marked {
+      let tBits = TypoCorrector.contextualBits(t)
+      if s.zipf < TypoCorrector.doubledInitialMaxHalfFixZipf,
+         tBits - sBits >= TypoCorrector.doubledInitialPromoteBits,
+         !full.candidates.contains(where: {
+           $0.word != t.word && $0.word != s.word
+             && tBits - TypoCorrector.contextualBits($0) < TypoCorrector.doubledInitialRivalBits
+         }) {
+        return promote(t) { other in
+          other == s || tBits - TypoCorrector.contextualBits(other) >= TypoCorrector.doubledInitialRivalBits
+        }
+      }
+    }
+    if repeated, let r = weigh(marked, abstainBits: TypoCorrector.halfFixAbstainBits) {
       return r
     }
     // Hai phím giống nhau liền nhau cũng là dấu vết của gõ trượt sang phím kề (`thoại của thu`
@@ -565,10 +654,16 @@ public enum CommitPolicy {
       accepted = best
     } else {
       accepted = uncontestedGuess(
-        ranked, staged: .empty, rawInput: raw, method: method, env: replayEnv, original: typed)?.best
+        ranked, staged: .empty, rawInput: raw, method: method, env: replayEnv, original: typed,
+        halfFixes: variants.filter { $0.edit.isRepeatedKey }.map(\.word))?.best
     }
     guard let best = accepted, best.word != typed.nfcLowercased,
-          best.word != previous.shown.nfcLowercased
+          best.word != previous.shown.nfcLowercased,
+          // Tiếng lóng đuôi `k` (`hok`, `bik`): sửa ngược theo một sửa phỏng đoán chỉ khi cách sửa
+          // cùng cụm với từ sau (`chok` + `anh` → "cho anh"), không theo sửa không có đối thủ.
+          // Chặn cả nhánh cụm thì câu thật mất thêm 2 ca đúng mà dò 324 tổ hợp teen-code + từ
+          // sau (`em hok có`, `tôi thik lắm`…) không tổ hợp nào bị đổi (GĐ10).
+          best.context >= .bigram || allowsTeenCodeKFix(best, rawInput: raw, method: method)
     else { return nil }
     return MacroExpander.matchCase(of: previous.shown, to: best.word)
   }
@@ -578,7 +673,9 @@ public enum CommitPolicy {
     env: TypingEnvironment,
     firstLetterAutoCapitalized: Bool,
     ranking: LazyBox<TypoCorrector.Result>,
-    allowAutoCorrect: Bool
+    allowAutoCorrect: Bool,
+    rawInput: String,
+    method: TypingMethods
   ) -> UnknownSyllableContext {
     UnknownSyllableContext(
       isRealSyllable: env.isRealSyllable,
@@ -590,7 +687,9 @@ public enum CommitPolicy {
       suggestionsAreConfident: {
         guard allowAutoCorrect else { return false }
         let r = ranking.value()
-        guard let best = r.best else { return false }
+        // Tiếng lóng đuôi `k` chỉ nhận sửa tất định, kể cả khi chỉ có một ứng viên.
+        guard let best = r.best, allowsTeenCodeKFix(best, rawInput: rawInput, method: method)
+        else { return false }
         return (r.candidates.count == 1 && !best.edit.requiresContext)
           || (r.isConfident && best.isAutoApplicable)
       }

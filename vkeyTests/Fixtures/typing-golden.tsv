@@ -72065,6 +72065,8 @@ en-telex	default	note	note	not|no|n|
 en-vni	default	note	note	not|no|n|
 en-telex	default	nurses	nurses	nurse|nurs|nur|nu|n|
 en-vni	default	nurses	nurses	nurse|nurs|nur|nu|n|
+en-telex	default	ocr	ocr	oc|o|
+en-vni	default	ocr	ocr	oc|o|
 en-telex	default	of	of	o|
 en-vni	default	of	of	o|
 en-telex	default	off	off	of|o|

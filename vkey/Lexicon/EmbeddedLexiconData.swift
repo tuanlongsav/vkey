@@ -96,6 +96,10 @@ struct EmbeddedLexiconData {
     // v3.11+: từ EN có `ou` — instant-restore khi gõ xong cả từ.
     "source", "sources", "count", "counts", "double", "soup", "sound", "sounds",
     "your", "yours", "you", "young", "youth",
+    // GĐ10: viết tắt kỹ thuật gõ thường mà gói từ điển chưa có — `ocr` sau chữ Việt bị đọc là
+    // đảo phím của `cor` → "cỏ" (nhật ký gõ thật). Phím thô không biến đổi nên instant-restore
+    // không đổi gì; chỉ chặn tự sửa.
+    "ocr",
   ])
 
   /// Từ điển tiếng Anh phổ biến dự phòng khi chạy offline (~10.9k từ, đọc một lần từ

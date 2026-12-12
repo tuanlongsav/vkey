@@ -39,6 +39,11 @@ public enum QwertyNeighbors {
     return result
   }()
 
+  /// `a` và `b` (chữ thường) là hai phím chữ kề nhau.
+  public static func areAdjacent(_ a: Character, _ b: Character) -> Bool {
+    map[a]?.contains(b) ?? false
+  }
+
   /// Các chữ kề `c` (giữ hoa / thường của `c`); rỗng với ký tự không phải chữ QWERTY.
   public static func neighbors(of c: Character) -> [Character] {
     let lower = Character(c.lowercased())

@@ -36,13 +36,18 @@ final class TypoPhraseMeasurementTests: XCTestCase {
     .deletingLastPathComponent()  // Measurements/
     .appendingPathComponent("../Fixtures/typo-phrases.tsv")
     .standardizedFileURL
-  private static let outputPath = "/tmp/vkey-typo-phrase-measure.txt"
+  private static var outputPath: String { MeasurementTyping.outputPath("vkey-typo-phrase-measure.txt") }
   private static let spaceKey: UInt16 = 49
   private static let categories = [
     "repeat", "initial", "mark", "adjacent", "overlap", "keep", "retro", "retrokeep",
   ]
+  /// Ca THẬT (nhật ký tự sửa và ⌫ hoàn tác thật, chỉ phím thô từng chữ): báo riêng, KHÔNG cộng
+  /// vào các dòng TỔNG / tóm tắt của ca dựng sẵn để số nền cũ so được. `real` = sửa được đúng,
+  /// `realkeep` = phải giữ chữ thô; `realctx` / `realkeepctx` = cùng ca nhưng gõ sau một chữ Việt
+  /// trung tính (đường sửa có ngữ cảnh trái).
+  private static let realCategories = ["real", "realkeep", "realctx", "realkeepctx"]
   /// Ca KHÔNG được đổi.
-  private static let keepCategories: Set<String> = ["keep", "retrokeep"]
+  private static let keepCategories: Set<String> = ["keep", "retrokeep", "realkeep", "realkeepctx"]
   private static func isRetro(_ category: String) -> Bool { category.hasPrefix("retro") }
 
   private var snapshot: PinnedDefaults?
@@ -255,10 +260,19 @@ final class TypoPhraseMeasurementTests: XCTestCase {
 
     var counts: [String: [Verdict: Int]] = [:]
     var examples: [Verdict: [String]] = [:]
+    var realDetail: [String] = []
     for c in cases {
       let o = run(c)
       let v = classify(c, o)
       counts[c.category, default: [:]][v, default: 0] += 1
+      if Self.realCategories.contains(c.category) {
+        var text = "\(c.category.padding(toLength: 13, withPad: " ", startingAt: 0))"
+          + "\(c.raw.padding(toLength: 14, withPad: " ", startingAt: 0)) mong \(c.expected.padding(toLength: 8, withPad: " ", startingAt: 0))"
+          + " thô \"\(o.rawTyped)\" ra \"\(o.final)\" → \(v.rawValue)"
+        if v != .correct && v != .keptRight, let d = diagnostic(c, o) { text += "\n      chẩn đoán: " + d }
+        realDetail.append(text)
+        continue
+      }
       if v == .wrong || v == .missed || v == .falseFix || v == .invalid {
         var text = "\(c.label)   [thô \"\(o.rawTyped)\", ra \"\(o.final)\", loại \(c.category)]"
         if let d = diagnostic(c, o) { text += "\n      chẩn đoán: " + d }
@@ -270,7 +284,7 @@ final class TypoPhraseMeasurementTests: XCTestCase {
     func row(_ name: String, _ get: (Verdict) -> Int) -> String {
       let cells = verdicts.map { String(get($0)) }
       let valid = cellsTotal(verdicts.filter { $0 != .invalid }.map(get))
-      return name.padding(toLength: 10, withPad: " ", startingAt: 0)
+      return name.padding(toLength: 13, withPad: " ", startingAt: 0)
         + cells.map { $0.padding(toLength: 13, withPad: " ", startingAt: 0) }.joined()
         + String(valid)
     }
@@ -279,7 +293,7 @@ final class TypoPhraseMeasurementTests: XCTestCase {
     var lines: [String] = []
     lines.append("Bộ đo tự sửa theo cụm — \(cases.count) ca (\(cases.filter { $0.method == .VNI }.count) VNI)")
     lines.append(
-      "loại".padding(toLength: 10, withPad: " ", startingAt: 0)
+      "loại".padding(toLength: 13, withPad: " ", startingAt: 0)
         + verdicts.map { $0.rawValue.padding(toLength: 13, withPad: " ", startingAt: 0) }.joined() + "hợp lệ")
     var total: [Verdict: Int] = [:]
     for cat in Self.categories {
@@ -288,6 +302,15 @@ final class TypoPhraseMeasurementTests: XCTestCase {
       for (k, v) in m { total[k, default: 0] += v }
     }
     lines.append(row("TỔNG") { total[$0] ?? 0 })
+    lines.append("")
+    lines.append("Ca THẬT (không cộng vào TỔNG ở trên):")
+    var realTotal: [Verdict: Int] = [:]
+    for cat in Self.realCategories {
+      let m = counts[cat] ?? [:]
+      lines.append(row(cat) { m[$0] ?? 0 })
+      for (k, v) in m { realTotal[k, default: 0] += v }
+    }
+    lines.append(row("TỔNG thật") { realTotal[$0] ?? 0 })
 
     func summary(_ name: String, _ cats: [String]) -> String {
       let needFix = cats.filter { !Self.keepCategories.contains($0) }
@@ -300,6 +323,13 @@ final class TypoPhraseMeasurementTests: XCTestCase {
     lines.append("")
     lines.append(summary("Ca cần đổi", Self.categories))
     lines.append(summary("Không tính sửa ngược", Self.categories.filter { !Self.isRetro($0) }))
+    lines.append(summary("Ca thật", Self.realCategories))
+
+    if !realDetail.isEmpty {
+      lines.append("")
+      lines.append("Ca THẬT chi tiết (\(realDetail.count)):")
+      lines.append(contentsOf: realDetail.map { "  " + $0 })
+    }
 
     for v in [Verdict.wrong, .missed, .falseFix, .invalid] {
       guard let ex = examples[v], !ex.isEmpty else { continue }

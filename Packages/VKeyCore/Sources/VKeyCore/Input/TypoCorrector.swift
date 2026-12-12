@@ -224,6 +224,11 @@ public enum TypoCorrector {
     /// (`isCorpusCollocation`: "tôi không", "trị của"): đủ làm bằng chứng ngữ cảnh cho sửa phỏng
     /// đoán, nhưng không phải "khớp cụm" ở các nhánh tiếng Anh và sửa ngược.
     public var corpusCollocation = false
+    /// Cặp / cụm [các từ trước + ứng viên] là cụm người dùng hay gõ — thói quen cá nhân đạt
+    /// `personalEvidenceMinCount` lần (đường gõ xuôi): bằng chứng ngữ cảnh cho sửa phỏng đoán như
+    /// `corpusCollocation` (thuật ngữ nghề nghiệp mà từ điển cụm và Wikipedia không có), nhưng
+    /// không phải "khớp cụm" ở các nhánh tiếng Anh và sửa ngược.
+    public var personalCollocation = false
     /// Cách đọc khác của một sửa rẻ không bằng chứng (bản thêm dấu của sửa lỗi kép một nửa, cách
     /// đọc phím kề / gõ sót chữ), được nâng lên vì hợp ngữ cảnh hơn hẳn
     /// (`CommitPolicy.resolvingHalfFix`, `TypoCorrector.halfFixPromoteBits`).
@@ -233,9 +238,11 @@ public enum TypoCorrector {
     /// (`CommitPolicy.uncontestedGuess`, `nooikj` → "nội", `labgf` → "làng").
     public var uncontested = false
 
-    /// Có bằng chứng ngữ cảnh: khớp cụm từ điển, kết hợp quen trên Wikipedia, hoặc bản thêm dấu
-    /// hợp ngữ cảnh hơn hẳn bản sửa một nửa.
-    public var hasContextEvidence: Bool { context >= .bigram || corpusCollocation || markedByContext }
+    /// Có bằng chứng ngữ cảnh: khớp cụm từ điển, kết hợp quen trên Wikipedia, cụm người dùng hay
+    /// gõ, hoặc bản thêm dấu hợp ngữ cảnh hơn hẳn bản sửa một nửa.
+    public var hasContextEvidence: Bool {
+      context >= .bigram || corpusCollocation || personalCollocation || markedByContext
+    }
 
     /// Được tự áp ở những nhánh chỉ cho sửa "an toàn": sửa tất định (gõ lặp phím, chính tả
     /// phụ âm đầu) hay bỏ phím đúp dấu mũ, sửa phỏng đoán bất kỳ (bỏ / đảo / chèn phím,
@@ -273,6 +280,8 @@ public enum TypoCorrector {
     case .collapseRun: return -1.0
     case .insertMark: return -1.0
     case .dropKey: return -1.5
+    // Gõ dấu xong ngón trượt sang phím kề: hay gặp hơn thừa một phím bất kỳ.
+    case .dropAdjacentExtra: return dropAdjacentExtraWeight
     // Đảo phím dễ sinh chữ mất dấu (VNI `a2`↔ huỷ thanh) mà tần suất lại cao.
     case .swapAdjacent: return -2.0
     case .adjacentKey: return -2.0
@@ -284,6 +293,13 @@ public enum TypoCorrector {
     }
   }
 
+  /// Điểm loại sửa `dropAdjacentExtra` (bỏ phím thừa kề phím dấu ngay trước); sửa không đối thủ
+  /// của loại này chỉ cần cách biệt `uncontestedInsertGap`. Đo GĐ10 trên câu thật (các loại lỗi cũ
+  /// đúng / sai ca, nền 12.675 / 524; loại mới `extraMark` + `retro-extraMark` đúng / sai, nền
+  /// 1.868 / 11): phím kề phím TRƯỚC HOẶC SAU bất kỳ, −1,0 → 12.704 / 547 (đối thủ của sửa đảo
+  /// phím / phím kề được nâng: `avf` → "à", `nios` → "nó"); như thế, −1,5 → 12.740 / 530; chỉ sau
+  /// phím dấu, −1,5 → 12.675 / 524, 1.946 / 11; **chỉ sau phím dấu, −1,0 → 12.674 / 524, 2.034 / 9**.
+  public static let dropAdjacentExtraWeight = -1.0
   public static let frequencyWeight = 0.6          // mỗi đơn vị Zipf
   /// Số từ ngữ cảnh tối đa dùng để chia cụm (cụm dài nhất 4 âm tiết = 3 từ trước + ứng viên).
   public static let contextWords = PhraseSegmenter.maxPhraseLength - 1
@@ -310,6 +326,14 @@ public enum TypoCorrector {
   /// Sửa chữ có thật theo thói quen: cụm sửa phải được người dùng gõ ít nhất chừng này lần
   /// (điểm `MeaningfulUsageModel` đã suy giảm theo tuần).
   public static let realWordMinPersonalCount = 3
+  /// Cụm cá nhân (điểm `MeaningfulUsageModel`, đã suy giảm theo tuần) đạt chừng này lần thì là
+  /// bằng chứng ngữ cảnh cho sửa phỏng đoán (`Candidate.personalCollocation`). Đo GĐ10 trên bộ cá
+  /// nhân hai máy (thói quen bật, đúng % / sai ca; nền 6.9: mac 83,2 / 55, air 74,0 / 86) và chế độ
+  /// lệch (ca máy này, thói quen máy kia; sai + keep-cụm đổi, nền 75 / 104): 3 lần → mac 90,2 / 47,
+  /// air 80,0 / 73, lệch 75 / 105 · 4 → 88,4 / 47, 76,8 / 82, 75 / 105 · **5 → 85,9 / 50, 75,4 / 82,
+  /// lệch 75 / 104** · 8 → 83,9 / 54, 74,1 / 84, 75 / 104. Từ 4 lần trở xuống, thói quen máy kia
+  /// bắt đầu sửa sai ("của" + `phps` → "phó", không phải "pháp").
+  public static let personalEvidenceMinCount = 5
   /// Độ gắn cặp âm tiết (PMI trên Wikipedia, `BigramTable`) được kẹp vào [min, max] bit.
   public static let pairMinBits = -6.0
   public static let pairMaxBits = 10.0
@@ -364,9 +388,29 @@ public enum TypoCorrector {
   /// `halfFixPromoteMinPairBits` (PMI): sửa luôn thành bản thêm dấu (`Candidate.markedByContext`).
   public static let halfFixPromoteBits = 4.0
   public static let halfFixPromoteMinPairBits = 1.0
+  /// Phím lặp ở phụ âm đầu (`KeySpaceCorrector.hasDoubledInitialConsonant`: `ttre`, `llam`) chắc
+  /// chắn là lỗi, nên ở `CommitPolicy.resolvingHalfFix` bản thêm dấu được nâng mà không cần gắn với
+  /// từ trước khi: hợp ngữ cảnh hơn bản sửa một nửa ít nhất `doubledInitialPromoteBits`, hơn MỌI
+  /// ứng viên khác ít nhất `doubledInitialRivalBits`, và bản sửa một nửa không phải chữ rất phổ biến
+  /// (Zipf < `doubledInitialMaxHalfFixZipf`: gõ lặp thuần một chữ như "máy", "bao", "thi", "tai",
+  /// "ma" vẫn là cách đọc dễ hơn — `đem` + `mmays` không thành "mấy", `cột` + `mma` không thành
+  /// "mà"). Đo GĐ10 (câu thật đúng / sai ca, nền 12.675 / 524; tổng hợp sai, nền 107; cá nhân
+  /// air bật sai, nền 86): 3 / 3 bit, không trần Zipf, cùng nhánh không đối thủ chưa giới hạn → 12.779
+  /// / 531, 111, 88 · trần 5,9 + nhánh không đối thủ chỉ thêm dấu → 12.776 / 525, 108, 88 ·
+  /// **trần 5,25 → 12.769 / 524, 107, 86** (mac bật đúng +18, air +17, không ca nào xấu đi).
+  public static let doubledInitialPromoteBits = 3.0
+  public static let doubledInitialRivalBits = 3.0
+  public static let doubledInitialMaxHalfFixZipf = 5.25
   /// Bản lỗi kép (`repeatPlus`) chỉ được nới cách biệt (`relaxingEvidenceMargin`) khi phím thô
   /// có ít nhất chừng này phím: phím thô 3 phím (`cco`, `laa`) quá mơ hồ ("có" / "cho" / "cô").
   public static let relaxedRepeatPlusMinKeys = 4
+  /// Bỏ phím dấu thanh Telex gõ đúp ở cuối (cách thoát dấu: `poss` → "pos") chỉ được tự áp khi
+  /// chữ ra phổ biến tối thiểu chừng này (Zipf) hoặc có bằng chứng ngữ cảnh
+  /// (`CommitPolicy.abstainingOnRareToneEscape`). Dữ liệu thật: `poss` (máy "pos") → "pó", `passs`
+  /// → "pá" (Zipf 1,0, mức sàn). Đo GĐ10 trên nền 6.9, nấc 2,5 / 3,0 / 3,5: câu thật, bộ tổng hợp,
+  /// bộ cụm không đổi một ca nào (ca gõ lặp phím dấu cuối trong bộ đo đều ra chữ phổ biến); chọn
+  /// 3,0, cùng mức với `singleCandidateMinZipf` và chữ không dấu ở nhánh phím thô.
+  public static let toneEscapeMinZipf = 3.0
 
   /// Sửa phỏng đoán không có bằng chứng ngữ cảnh được tự áp khi xếp hạng gộp cả ba tầng cho nó
   /// hơn mọi ứng viên khác ít nhất chừng này điểm (`uncontestedScore`): bỏ / đảo phím
@@ -377,6 +421,9 @@ public enum TypoCorrector {
   /// 1,5 / 0,5 → 67,2 / 680 · 1,25 / 1 → 67,0 / 667 · 1 / 1 → 67,4 / 676 (viết tắt bị đổi 13 → 16).
   public static let uncontestedGuessGap = 1.5
   public static let uncontestedInsertGap = 1.0
+  /// Cách biệt cho lỗi kép `repeatPlus` có phím lặp ở phụ âm đầu (`markingUncontested(allowsRepeatPlus:)`):
+  /// phím lặp chắc chắn là lỗi, câu hỏi chỉ còn là bước sửa thứ hai, nên so như chèn phím dấu.
+  public static let uncontestedDoubledInitialGap = 1.0
   /// Ứng viên duy nhất (không có đối thủ nào) phải phổ biến tối thiểu chừng này (Zipf). Nấc 2,5
   /// không thêm ca nào, nấc 4 mất 22 ca đúng.
   public static let uncontestedSoleMinZipf = 3.0
@@ -391,12 +438,20 @@ public enum TypoCorrector {
   /// `r` với ứng viên đầu đánh dấu `uncontested` và chắc chắn, khi nó là sửa phỏng đoán một bước
   /// (`KeySpaceCorrector.Edit.isGuessEdit`) không có bằng chứng ngữ cảnh, không ứng viên nào có bằng chứng,
   /// và hơn hạng nhì ít nhất cách biệt của loại sửa (ứng viên duy nhất: đủ phổ biến). `nil` nếu không.
-  static func markingUncontested(_ r: Result) -> Result? {
-    guard let top = r.best, top.edit.isGuessEdit, !top.hasContextEvidence,
+  /// `allowsRepeatPlus`: cả lỗi kép `repeatPlus` khi phím lặp nằm ở phụ âm đầu
+  /// (`KeySpaceCorrector.hasDoubledInitialConsonant`: `khhach` → "khách"), xem
+  /// `CommitPolicy.uncontestedGuess`.
+  static func markingUncontested(_ r: Result, allowsRepeatPlus: Bool = false) -> Result? {
+    guard let top = r.best, top.edit.isGuessEdit || allowsRepeatPlus && top.edit == .repeatPlus,
+          !top.hasContextEvidence,
           !r.candidates.contains(where: \.hasContextEvidence)
     else { return nil }
     if r.candidates.count >= 2 {
-      let gap = top.edit.requiresContext ? uncontestedInsertGap : uncontestedGuessGap
+      // Gõ trượt sau phím dấu (`donjk` → "dọn") hay gặp như quên phím dấu: cùng cách biệt.
+      let gap = top.edit == .repeatPlus
+        ? uncontestedDoubledInitialGap
+        : (top.edit.requiresContext || top.edit == .dropAdjacentExtra
+          ? uncontestedInsertGap : uncontestedGuessGap)
       guard uncontestedScore(top) - uncontestedScore(r.candidates[1]) >= gap else { return nil }
     } else {
       guard top.zipf >= uncontestedSoleMinZipf else { return nil }
@@ -507,6 +562,7 @@ public enum TypoCorrector {
       var orderingOnly = 0.0
       var phraseFrequencyBonus = 0.0
       var opensPhrase = false
+      var personalCollocation = false
       // Điểm biên khi chia cụm [ngữ cảnh + ứng viên] (xem `PhraseSegmenter`).
       let seg = phraseEvaluator.gain(of: word, before: right, phraseFrequency: lookup.phraseFrequency)
       if seg.fullGain > 1e-9 || seg.floorGain > 1e-9 {
@@ -542,6 +598,7 @@ public enum TypoCorrector {
             orderingOnly += bonus
           }
           if match == .none { match = .personalPhrase }
+          personalCollocation = effectiveCount >= personalEvidenceMinCount
         }
       } else if let next = right.first, match >= .bigram {
         // Sửa ngược: chỉ cho thói quen cá nhân phân định giữa các ứng viên ĐÃ khớp cụm từ điển
@@ -569,7 +626,8 @@ public enum TypoCorrector {
       scored.append(Candidate(
         word: word, edit: edit, context: match, zipf: zipf, score: score,
         confidenceScore: confidenceScore, phraseFrequencyBonus: phraseFrequencyBonus,
-        opensPhrase: opensPhrase, pairScore: pairScore, corpusCollocation: collocation))
+        opensPhrase: opensPhrase, pairScore: pairScore, corpusCollocation: collocation,
+        personalCollocation: personalCollocation))
     }
 
     scored.sort {

@@ -226,6 +226,16 @@ final class ExtendedTypoEditTests: SpellResetTestCase {
     XCTAssertEqual(action("hgai", after: ["car"]), .replace("hai"))
   }
 
+  /// Telex: phím dấu thanh chen giữa hai phụ âm thành phụ âm đầu là gõ dấu sớm, không phải
+  /// viết tắt (ca thật `pjhast` → "phát"); phím dấu đứng trước nguyên âm vẫn là chữ.
+  func testEarlyToneKeyBetweenInitialConsonantsIsNotAnAbbreviation() {
+    XCTAssertFalse(KeySpaceCorrector.looksLikeAbbreviation("pjhast", method: .Telex), "p·j·h = ph")
+    XCTAssertFalse(KeySpaceCorrector.looksLikeAbbreviation("tjrung", method: .Telex), "t·j·r = tr")
+    XCTAssertTrue(KeySpaceCorrector.looksLikeAbbreviation("tsao", method: .Telex), "tại sao: s trước nguyên âm")
+    XCTAssertTrue(KeySpaceCorrector.looksLikeAbbreviation("hsqua", method: .Telex), "h·q không thành phụ âm đầu")
+    XCTAssertEqual(action("pjhast", after: ["tooi"]), .replace("phát"))
+  }
+
   func testRepeatPlusOneMoreError() {
     XCTAssertEqual(action("ngguoif", after: ["con"]), .replace("người"), "g lặp + quên dấu móc")
     XCTAssertFalse(isReplace(action("ngguoif")), "không ngữ cảnh: không đoán")
@@ -335,6 +345,58 @@ final class ExtendedTypoEditTests: SpellResetTestCase {
     XCTAssertFalse(isReplace(action("nooikj")), "đầu câu: chờ từ sau")
     XCTAssertFalse(isReplace(action("suhwowngs", after: ["thaays"])), "9 phím: tầng sâu không chèn chữ, không chắc hết đối thủ")
     XCTAssertFalse(isReplace(action("Nooikj", after: ["nhaapj", "laauj", "hay"])), "hoa đầu do người gõ")
+  }
+
+  /// Gõ dấu xong ngón trượt chạm thêm phím kề (`KeySpaceCorrector.Edit.dropAdjacentExtra`): sửa
+  /// không đối thủ chỉ cần cách biệt `uncontestedInsertGap` (1,0) thay vì 1,5 của bỏ phím bất kỳ.
+  /// Ca lấy từ bộ đo câu thật (loại `extraMark`), 6.9 để nguyên.
+  func testSlipAfterMarkKeyIsAppliedWithASmallerGap() {
+    XCTAssertEqual(action("lamfg", after: ["ddua", "nhau"]), .replace("làm"), "f rồi trượt sang g")
+    XCTAssertEqual(action("phaird", after: ["mayf"]), .replace("phải"), "r rồi trượt sang d")
+    XCTAssertEqual(action("buooire", after: ["anh", "chowf", "car"]), .replace("buổi"), "r rồi trượt sang e")
+    XCTAssertFalse(isReplace(action("lamfg")), "đầu câu: chờ từ sau")
+    // Sau `w` (dấu móc) thì không: `suwqr` là `a` trượt sang `q` ("sửa"), bỏ `q` ra "sử" là sai.
+    XCTAssertNotEqual(action("suwqr", after: ["banj"]), .replace("sử"), "không bỏ phím kề sau w")
+  }
+
+  /// Phụ âm đầu có chữ gõ lặp (tiếng Việt không có phụ âm đầu đôi); Telex `dd` là "đ", không tính.
+  func testDoubledInitialConsonant() {
+    func t(_ raw: String, _ method: TypingMethods = .Telex) -> Bool {
+      KeySpaceCorrector.hasDoubledInitialConsonant(raw, method: method)
+    }
+    XCTAssertTrue(t("ccas"))
+    XCTAssertTrue(t("llai"))
+    XCTAssertTrue(t("khhac"))
+    XCTAssertTrue(t("trren"))
+    XCTAssertTrue(t("ngguoif"))
+    XCTAssertTrue(t("TTOI"))
+    XCTAssertTrue(t("rra6t", .VNI))
+    XCTAssertTrue(t("dda4", .VNI), "VNI gõ đ bằng d9: dd là gõ lặp")
+    XCTAssertFalse(t("ddi"), "Telex dd = đ")
+    XCTAssertFalse(t("dddi"), "Telex ddd = dd trơn")
+    XCTAssertFalse(t("anhh"), "lặp ở âm cuối")
+    XCTAssertFalse(t("tieengs"))
+    XCTAssertFalse(t("kkm"), "không có nguyên âm")
+    XCTAssertFalse(t("mm"))
+  }
+
+  /// Lỗi kép lặp phím ở phụ âm đầu (GĐ10): phím lặp chắc chắn là lỗi, nên bản thêm dấu được nâng
+  /// khi hơn bản sửa một nửa ≥ 3 bit và hơn mọi đối thủ khác ≥ 3 bit, không cần gắn với từ trước;
+  /// bỏ phím lặp ra chữ không có thật thì lỗi kép chỉ thêm dấu được tự áp khi không có đối thủ.
+  func testDoubledInitialConsonantTrustsTheMarkedWord() {
+    XCTAssertEqual(action("ttre", after: ["neeus", "mux"]), .replace("trẻ"))
+    XCTAssertEqual(action("tthong", after: ["rangf", "ngayf", "hooij"]), .replace("thông"))
+    XCTAssertEqual(action("khhach", after: ["thieeus"]), .replace("khách"), "khach không phải chữ")
+    XCTAssertEqual(action("rra6t", after: ["o6ng"], .VNI), .replace("rất"))
+    // Đối thủ sát nút ("nói" / "nơi"): vẫn bỏ dở.
+    XCTAssertFalse(isReplace(action("nnoi", after: ["oong", "truwowngr", "thoon"])), "nói / nơi")
+    // Bản sửa một nửa là chữ rất phổ biến ("máy", "ma"): có thể chỉ là gõ lặp thuần, không nâng.
+    XCTAssertNotEqual(action("mmays", after: ["ddem"]), .replace("mấy"))
+    XCTAssertNotEqual(action("mma", after: ["cootj"]), .replace("mà"))
+    // Bước thứ hai đổi chữ cái (phím kề) thì không tự áp như sửa không đối thủ.
+    XCTAssertNotEqual(action("nggy", after: ["dduwowcj", "dduwa"]), .replace("ngu"))
+    // Lặp phím thuần ở phụ âm đầu vẫn sửa như cũ; Telex `ddd` không thuộc luật này.
+    XCTAssertEqual(action("kkhoong", after: ["cungx"]), .replace("không"))
   }
 
   /// Bỏ nửa cặp dấu mũ ra chữ hiếm ("thá") trong khi chèn chữ bị sót ra chữ phổ biến hơn hẳn

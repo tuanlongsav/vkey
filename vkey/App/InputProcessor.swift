@@ -46,7 +46,8 @@ class InputProcessor {
   /// Ghi ở `InputProcessor+Commit` (đẩy từ, sửa ngược) và `newWord` / ⌫.
   var leftContext = LeftContext()
 
-  /// ⌫ ngay sau tự sửa: lần thay đang chờ + cờ không sửa lại từ vừa hoàn tác.
+  /// ⌫ ngay sau tự sửa: lần thay đang chờ + cờ không sửa lại từ vừa hoàn tác + lần hoàn tác
+  /// chờ chốt (chỉ ghi nhận "từ chối" khi chữ thô khôi phục xuống nguyên vẹn).
   private(set) var typoUndo = TypoUndoTracker()
 
   // MARK: - Từ lạ: HUD gợi ý (chế độ `notifyOnly`)
@@ -108,6 +109,9 @@ class InputProcessor {
       typoUndo.cancel()
       UsageStatistics.shared.breakPhraseContext()
     }
+    // Từ mới bắt đầu mà chưa chốt chữ thô vừa hoàn tác (click, phím tắt, đổi field…): bỏ,
+    // không ghi. Phím kết thúc từ đã được xét ở đầu `handleEvent`, trước `newWord` của nó.
+    typoUndo.dropRejection()
     typoUndo.suppressed = false
     wordBuffer.newWord(storePrevious: storePrevious)
   }
@@ -168,6 +172,14 @@ class InputProcessor {
   public func handleEvent(event: CGEvent) -> Unmanaged<CGEvent>? {
     let flags = event.flags
     let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+    // Lần ⌫ hoàn tác trước đó chờ chốt: phím này kết thúc từ mà phím thô còn nguyên → người
+    // gõ giữ chữ thô, ghi nhận từ chối; phím khác → bỏ, không ghi. Xét trước khi xử lý phím.
+    if typoUndo.pendingRejection != nil,
+       let rejected = typoUndo.resolveRejection(
+         endsWord: isWordEndingKey(keyCode: keyCode, flags: flags), keys: String(wordBuffer.keys))
+    {
+      recordUndoRejection(rejected)
+    }
     // Trạng thái chờ hoàn tác chỉ sống đúng một phím.
     let undo = typoUndo.take()
     if let undo, wordBuffer.keys.isEmpty,
@@ -197,6 +209,21 @@ class InputProcessor {
     }
 
     return passThrough(event)
+  }
+
+  /// Phím chốt từ đang gõ như `handleTaskKey` / `handleTextChar`: Space, Enter, Tab hoặc dấu
+  /// câu (`NewWordKeys`), không kèm ⌘ / ⌃ / ⌥.
+  private func isWordEndingKey(keyCode: Int64, flags: CGEventFlags) -> Bool {
+    if flags.contains(.maskCommand) || flags.contains(.maskControl) || flags.contains(.maskAlternate) {
+      return false
+    }
+    if let taskKey = keyLayout.mapTask(keyCode: keyCode) {
+      return InputProcessor.NewWordTaskKeys.contains(taskKey)
+    }
+    let eventShift = flags.contains(.maskShift)
+    let isShift = hardwareShiftDown.map { eventShift && $0 } ?? eventShift
+    guard let char = keyLayout.mapText(keyCode: keyCode, withShift: isShift) else { return false }
+    return InputProcessor.NewWordKeys.contains(char)
   }
 
   /// Trả event về app; gỡ `maskShift` kẹt trên phím chữ và Backspace khi phần cứng không giữ Shift.
@@ -328,13 +355,20 @@ class InputProcessor {
   /// ⌫ ngay sau khi tự sửa: thay chữ đã sửa (kèm dấu cách) bằng đúng chữ cũ — sửa ngược thì
   /// trả cả hai từ như trên màn hình trước lần sửa đó (từ trước đã được tự sửa ở Space trước
   /// thì giữ bản đã sửa ấy: ⌫ chỉ lùi một bước) —, dựng lại từ đang gõ từ phím thô và không tự
-  /// sửa lại từ đó; ghi chuỗi phím của từ đã bị sửa (hoàn tác lần thứ hai thì lần sau khỏi sửa),
-  /// trừ từ trước vkey đã tự sửa (⌫ chỉ từ chối bước sửa ngược).
+  /// sửa lại từ đó. Việc ghi nhận từ chối (`recordUndoRejection`) hoãn tới khi chữ thô này
+  /// được chốt nguyên vẹn: ⌫ tiếp để xoá cả chữ gõ lại thì không ghi gì.
   private func performAutoCorrectUndo(_ undo: TypoUndoTracker.Undo) {
     sendTypedReplacement(emitPlan().replacement(from: undo.shownAfter, to: undo.shownBefore))
     newWord()
     for c in undo.rawKeys { push(char: c) }
     typoUndo.suppressed = true
+    typoUndo.holdRejection(undo, restoredKeys: String(wordBuffer.keys))
+  }
+
+  /// Người gõ giữ chữ thô vừa hoàn tác (chốt nguyên vẹn): ghi chuỗi phím của từ đã bị sửa
+  /// (hoàn tác lần thứ hai thì lần sau khỏi sửa), trừ từ trước vkey đã tự sửa (⌫ chỉ từ chối
+  /// bước sửa ngược); bớt nhật ký tự sửa và phản hồi âm cho mô hình thói quen.
+  private func recordUndoRejection(_ undo: TypoUndoTracker.Undo) {
     if let previous = undo.previous {
       if !previous.autoCorrected { TypoCorrectionExceptions.recordUndo(previous.rawKeys) }
       // Sửa ngược 2 từ: giảm nhẹ cụm `(previous.corrected, currentFinal)` vừa bị từ chối.

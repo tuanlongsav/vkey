@@ -2,6 +2,50 @@
 
 > **Lưu ý về Bản quyền và Đóng góp (Credits & Attribution)**: Kể từ phiên bản v1.3.9 đến v1.5.0, vkey đã học tập, cải tiến và tích hợp các ý tưởng thiết kế, giải pháp kỹ thuật xuất sắc từ các dự án mã nguồn mở **[Caffee](https://github.com/khanhicetea/Caffee)** của tác giả KhanhIceTea, **[XKey](https://github.com/xmannv/xkey)** của tác giả Xuan Manh Nguyen (@xmannv), **[GoNhanh.org](https://github.com/khaphanspace/gonhanh.org)** của tác giả Khaphan, và tích hợp bộ cơ sở dữ liệu từ điển 7.184 âm tiết tiếng Việt chuẩn từ dự án mã nguồn mở **[common-vietnamese-syllables](https://github.com/vietnameselanguage/syllable)** của tác giả Luông Hiếu Thi (@hieuthi). Từ **v1.5.0** ("Bilingual Reborn") còn tích hợp thêm nguồn dữ liệu Anh ↔ Việt từ **[English Wiktionary](https://en.wiktionary.org/)** qua [Wiktextract / Kaikki.org](https://kaikki.org) (CC BY-SA 4.0) và **[wordfreq](https://github.com/rspeer/wordfreq)** của Robyn Speer. Từ **v1.6.1** bổ sung **[undertheseanlp/dictionary](https://github.com/undertheseanlp/dictionary)** của tác giả Vũ Anh (GPL-3.0) — tổng hợp từ Hồ Ngọc Đức + tudientv + Wiktionary VN. Xem [`LICENSE-DATA.md`](LICENSE-DATA.md) để biết chi tiết license dữ liệu.
 
+## [Chưa phát hành]
+
+### ✨ Tự sửa theo lỗi gõ thật (GĐ10)
+
+Đợt này lấy lỗi từ nhật ký gõ thật của hai máy (nhật ký tự sửa trong tuần, chữ đã ⌫ hoàn tác, mô hình thói quen cụm) thay vì chỉ lỗi tiêm nhân tạo. Dữ liệu cá nhân ở ngoài repo; fixture chỉ có phím thô từng chữ.
+
+- **Tiếng lóng đuôi `k`** (`hok`, `thik`, `bik`, `mik`) không còn bị đoán thành chữ khác: `em hok` ra "em họ", `anh thik` ra "anh thi" ở 6.9, nay giữ nguyên. Chỉ còn sửa chắc chắn (lặp phím, chính tả phụ âm đầu); sửa ngược vẫn nhận khi chữ sửa thành cụm với từ sau. Cái giá: gõ thừa `k` sau chữ thật (`chok` → "cho", `khik` → "khi") không còn được sửa lúc xuống từ.
+- **Gõ đúp phím dấu cuối để giữ chữ cái** (`poss` → "pos") không bị coi là gõ lặp khi bỏ phím đúp chỉ ra chữ hiếm: 6.9 sửa `poss` thành "pó", `passs` thành "pá". Chữ phổ biến vẫn sửa như cũ (`lamff` → "làm", `vieetjj` → "việt"). `passs` nay hiện "passs", chưa thành "pass".
+- **⌫ chỉ tính là từ chối tự sửa khi giữ chữ gốc.** Trước đây ⌫ ngay sau tự sửa luôn ghi chữ vào danh sách hoàn tác (lần hai vào "Chữ không tự sửa") và phạt cụm, kể cả khi người gõ chỉ đang xoá cả chữ để gõ lại. Nay chỉ ghi khi chữ thô khôi phục được chốt nguyên vẹn bằng dấu cách / Enter / dấu câu. 32 chữ trong danh sách hoàn tác của máy này (`lieeuuj`, `duuuwj`, `phuuuowng`…) đều được 6.9 sửa đúng: nhiều khả năng là ⌫ xoá chữ bị tính nhầm.
+- **Ngón trượt chạm phím kề sau phím dấu thanh** (sau chữ Việt: `donjk` → "dọn", `luownjhg` → "lượng"): loại sửa mới `dropAdjacentExtra`, cách biệt như quên phím dấu. Không áp sau `w` (`suwqr` là `a` trượt sang `q`, định gõ "sửa").
+- **Phím lặp ở phụ âm đầu kèm quên dấu** (`khhach` → "khách", `ttre` → "trẻ", VNI `rra6t` → "rất"): phụ âm đầu tiếng Việt không có chữ đôi, nên bản có dấu được tin hơn khi vượt bản sửa một nửa và mọi đối thủ ≥ 3 bit, trừ khi bản sửa một nửa đã là chữ rất phổ biến (`mmays` không thành "mấy").
+- **Cụm cá nhân gõ ≥ 5 lần là bằng chứng ngữ cảnh** cho sửa phỏng đoán, như cụm Wikipedia (chỉ khi xuống từ; không tính là khớp cụm từ điển, không dùng cho sửa ngược hay tiếng Anh).
+- **Phím dấu chen giữa phụ âm đầu ghép** (`pjhast` → "phát", `cxho`, `kjhoong`) không còn làm phím thô bị coi là viết tắt.
+- **Viết tắt kỹ thuật:** `ocr` sau chữ Việt không còn thành "cỏ" (đọc là đảo phím `cor`); `OCR` viết hoa cũng vậy, vì luật giữ viết tắt VIẾT HOA nay đứng trước tự sửa ở nhánh phím thô.
+
+### 🛠 Robot đo không làm bẩn thống kê
+
+- `Tools/probe/keyprobe` (lệnh `t4`, `count`, `order`, `type`) tắt `statistics-enabled` của vkey trong lúc gõ rồi trả lại khi thoát, kể cả khi bị ngắt; `--keep-stats` để giữ. Trước đây robot bơm hàng nghìn chữ vào thống kê và mô hình thói quen (`lmaf` → "làm" 1.056 lần, cụm "tiếng việt" 579 lần).
+
+### 🔬 Đo lường
+
+- **Câu thật** (`TypoRealTextMeasurementTests`, 18.273 ca hợp lệ của các loại lỗi cũ, nền 6.9): **đúng 69,4% → 69,9%** (12.675 → 12.779 ca), **sai giữ 524 ca (2,9%)**. Câu gõ đúng bị đổi giữ 10 / 40.572 âm tiết.
+
+  | Loại lỗi (câu thật) | đúng trước → sau | sai trước → sau |
+  |---|---|---|
+  | Lỗi kép (xuôi) | 45,1% → 48,4% | 8,6% → 8,6% |
+  | Lỗi kép (ngược) | 52,4% → 54,5% | 9,7% → 9,7% |
+  | Thừa phím | 77,6% → 78,2% | 0,7% → 0,7% |
+  | Phím thừa sau phím dấu (loại mới) | 81,9% → 89,6% | 0,3% → 0,3% |
+  | Phím thừa sau phím dấu (ngược) | 86,3% → 92,4% | 0,7% → 0,5% |
+
+- Bộ tổng hợp: đúng 9.920 → 9.915 (5 ca thừa `k`), sai 107 giữ nguyên; cụm gõ đúng 0 / 1.000, tiếng Anh 253, viết tắt 13 (thêm `hok`, `thik`, `bik` vào danh sách, 13 / 150), `dup-lạc-cụm` 803 / 11 giữ nguyên.
+- Bộ cụm: thêm 50 ca thật từ phím thô của hai máy (46 cần sửa, 4 phải giữ; mỗi ca gõ cả không ngữ cảnh lẫn sau một chữ Việt, nên 100 dòng). Ca cần sửa sau chữ Việt đúng 40 → 42 (không ngữ cảnh giữ 32 / 45); ca phải giữ (`hok`, `thik`, `poss`, `passs`) sửa nhầm 4 / 8 → 0 / 8.
+- **Bộ đo cá nhân mới** (`TypoPersonalMeasurementTests`, opt-in, mô hình thói quen ngoài repo): 400 cụm hay gõ nhất của từng máy, lỗi tiêm như bộ tổng hợp, thói quen tắt / bật, kèm chế độ lấy thói quen máy kia để đo hại. So từng ca với 6.9 trên cùng tập:
+
+  | Máy | thói quen tắt: đúng / sai | thói quen bật: đúng / sai |
+  |---|---|---|
+  | Máy này | 2.672 → 2.691 / 74 → 74 | 2.986 → 3.098 / 55 → 50 |
+  | Máy thứ hai | 2.512 → 2.534 / 103 → 103 | 2.721 → 2.793 / 86 → 82 |
+
+  Cụm gõ đúng giữ 400 / 400 ở mọi chế độ. Thói quen máy kia: sai không tăng so với 6.9.
+- Mỗi luật được thử riêng trên một worktree, nhiều nấc, rồi một lượt rà chạy lại số; luật nào làm câu thật sai vượt 524 thì bỏ (cách biệt không đối thủ nhỏ hơn khi hạng nhì là sửa đắt: sai 527–533; cho sửa rẻ thắng sửa tầng sâu: sai 529–543).
+- Xếp hạng tự sửa không chậm thêm: 6 vòng xen kẽ với `main`, trung vị các mục `typoRanking` lệch −0,5% … +1,4% (cơ bản 0,305 → 0,305 ms, mở rộng 0,979 → 0,984 ms, ba tầng 2,499 → 2,515 ms).
+
 ## [6.9] - 2026-12-12 — "Tự sửa ít sửa sai hơn"
 
 ### ✨ Tự sửa bớt sửa sai lỗi kép, phím kề, gõ thiếu chữ (GĐ9)

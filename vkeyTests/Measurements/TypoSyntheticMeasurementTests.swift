@@ -22,8 +22,8 @@ import XCTest
 /// `không hợp lệ` (chữ gõ ra thô đã bằng mong đợi). Hai tập không được đổi: `keep-phrase`
 /// (cụm gõ đúng, từ cuối phải giữ nguyên) và `keep-english` (từ Anh gõ Telex sau ngữ cảnh Việt).
 final class TypoSyntheticMeasurementTests: XCTestCase {
-  private static let measurePath = "/tmp/vkey-typo-synth-measure.txt"
-  private static let casesPath = "/tmp/vkey-typo-synth-cases.tsv"
+  private static var measurePath: String { MeasurementTyping.outputPath("vkey-typo-synth-measure.txt") }
+  private static var casesPath: String { MeasurementTyping.outputPath("vkey-typo-synth-cases.tsv") }
   private static let defaultPhrases = 1000
   private static let retroPhrases = 300
   /// Lỗi lặp phím trên từ KHÔNG ghép cụm với từ trước (ngữ cảnh lấy từ cụm khác): đo nguy cơ
@@ -39,6 +39,8 @@ final class TypoSyntheticMeasurementTests: XCTestCase {
     "bgio", "tnao", "ktra", "tgia", "vde", "vdu", "cty", "ctrinh", "qtrong", "qly", "nvien",
     "svien", "hsinh", "gvien", "dthoai", "sdt", "stk", "ncl", "mik", "trc", "nhg", "kbt", "kco",
     "cgi", "lsao", "tsao", "dky", "tky", "pban", "tphcm", "ubnd", "thpt", "cmnd", "hdan", "ttin",
+    // Tiếng lóng chat đuôi `k` (thêm ở GĐ10, giữ ở cuối để ngữ cảnh của các chữ trên không đổi).
+    "hok", "thik", "bik",
   ]
   private static let englishContexts = [
     "cais", "mootj", "tooi", "lamf", "cuar", "cuoocj", "ngayf", "nuwowcs",

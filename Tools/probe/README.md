@@ -192,6 +192,20 @@ Không bao giờ gửi Return khi không có `--cdp`: gõ vào chat thật khôn
 Ghostty, Warp, Alacritty, WezTerm, kitty, Termius, Console…). Gõ nhầm vào `vim`
 ở normal mode là mất dữ liệu. Không có cờ để bỏ qua chốt này.
 
+### Không làm bẩn thống kê gõ (từ 2026-12-12)
+
+vkey ghi phím robot vào thống kê y như phím người gõ, mà thống kê nằm chung một chỗ cho bản
+cài và bản dev (`~/Library/Application Support/vkey/stats`) và nuôi mô hình thói quen dùng để
+xếp hạng tự sửa. Các đợt đo GĐ3–GĐ5 đã ghi hàng nghìn lần "làm việc đi", "máy bay xa người
+việt nam", `lmaf → làm` vào thói quen thật của máy chính (đã gỡ tay ngày 2026-12-12, bản sao
+lưu trước khi gỡ ở `~/Library/Application Support/vkey/stats-truoc-go-robot-20261212/`).
+
+Nay các lệnh có gõ phím (`t4`, `count`, `order`, `type`) tắt `statistics-enabled` ở cả
+`dev.longht.vkey` lẫn `dev.longht.vkey.dev` trong lúc chạy và trả lại giá trị cũ khi thoát,
+kể cả khi Ctrl-C hay `fail()`. `--keep-stats` để giữ nguyên. Đã thử việc tắt/trả lại trên một
+miền thử; chưa đo lại bằng app đang chạy rằng vkey ngừng ghi ngay khi cờ đổi từ tiến trình
+khác — lần đo robot tới, xem `stats/current.json` không đổi `wordsTotal` sau lượt đo.
+
 ---
 
 ## probe.html + cdp.mjs — đo phía Blink

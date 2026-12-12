@@ -9,7 +9,9 @@ import Foundation
 /// Danh sách "Chữ không tự sửa" (Defaults `typo-correction-exceptions`): phím thô của các
 /// chữ người gõ đã ⌫ hoàn tác HAI lần sau khi bị tự sửa. Lần hoàn tác đầu chỉ ghi vào
 /// `typo-undo-once`: ⌫ ngay sau Space rất hay là để xoá dấu cách (thêm dấu phẩy, sửa chữ
-/// khác), không phải từ chối lần sửa — nhớ ngay thì lỗi gõ như `suuwar` bị cấm sửa mãi.
+/// khác), không phải từ chối lần sửa — nhớ ngay thì lỗi gõ như `suuwar` bị cấm sửa mãi. Và
+/// chỉ tính khi chữ thô vừa khôi phục được chốt nguyên vẹn (`InputProcessor`, GĐ10): ⌫ tiếp
+/// để xoá cả chữ gõ lại thì không ghi gì.
 enum TypoCorrectionExceptions {
   static let maxCount = 500
   static let maxUndoOnceCount = 200

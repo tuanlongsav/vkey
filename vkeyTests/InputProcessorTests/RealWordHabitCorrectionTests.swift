@@ -121,19 +121,22 @@ final class RealWordHabitCorrectionTests: SpellResetTestCase {
 
   // MARK: - ⌫ hoàn tác hai lần
 
-  private func typeAndUndo(_ keys: String) -> InputProcessor {
+  /// Gõ, Space (tự sửa), ⌫ hoàn tác rồi Space chốt chữ thô (`keep`) — chỉ khi đó mới ghi nhận.
+  private func typeAndUndo(_ keys: String, keep: Bool = true) -> InputProcessor {
     let p = InputProcessor(method: .Telex)
     p.newWord()
     for c in keys { p.push(char: c) }
     press(p, Self.spaceKey)
     XCTAssertNotNil(p.typoUndo.pending, "\(keys) phải được tự sửa")
     XCTAssertNil(press(p, Self.deleteKey))
+    if keep { press(p, Self.spaceKey) }
     return p
   }
 
   func testOneUndoDoesNotBanTheWord() {
-    let p = typeAndUndo("suuwar")
+    let p = typeAndUndo("suuwar", keep: false)
     XCTAssertTrue(p.typoUndo.suppressed, "từ vừa hoàn tác không bị sửa lại ngay")
+    press(p, Self.spaceKey)
     XCTAssertEqual(Defaults[.typoCorrectionExceptions], [])
     XCTAssertEqual(Defaults[.typoUndoOnce], ["suuwar"])
     // Lần gõ sau vẫn được sửa.
@@ -326,8 +329,10 @@ final class RealWordHabitCorrectionTests: SpellResetTestCase {
     press(p, Self.spaceKey)
     XCTAssertNotNil(p.typoUndo.pending)
 
-    // 3. Bấm ⌫ hoàn tác ngay: hồi tiếp âm giảm cụm "tương tự" (4 → 2.8) và cộng "tương tựu" (+1).
+    // 3. Bấm ⌫ hoàn tác ngay rồi giữ chữ thô (Space): hồi tiếp âm giảm cụm "tương tự"
+    // (4 → 2.8) và cộng "tương tựu" (+1).
     XCTAssertNil(press(p, Self.deleteKey))
+    press(p, Self.spaceKey)
     stats.flushSynchronously()
     stats.rebuildPersonalUsageNow()
     let afterUndo = stats.personalUsage()
@@ -433,6 +438,7 @@ final class RealWordHabitCorrectionTests: SpellResetTestCase {
     press(p, Self.spaceKey)
     XCTAssertNotNil(p.typoUndo.pending?.previous)
     XCTAssertNil(press(p, Self.deleteKey))
+    press(p, Self.spaceKey)
     stats.flushSynchronously()
     stats.rebuildPersonalUsageNow()
 

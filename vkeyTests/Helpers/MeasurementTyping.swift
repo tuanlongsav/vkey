@@ -11,6 +11,15 @@ import XCTest
 enum MeasurementTyping {
   static let spaceKey: UInt16 = 49
 
+  /// Đường ghi báo cáo / tệp ca của bộ đo: `/tmp/<name>`, hoặc `<thư mục>/<name>` khi đặt
+  /// `TEST_RUNNER_VKEY_MEASURE_OUT_DIR` — để chạy song song nhiều bản (worktree) mà không ghi đè
+  /// báo cáo của nhau.
+  static func outputPath(_ name: String) -> String {
+    let dir = ProcessInfo.processInfo.environment["VKEY_MEASURE_OUT_DIR"].flatMap { $0.isEmpty ? nil : $0 }
+      ?? "/tmp"
+    return (dir as NSString).appendingPathComponent(name)
+  }
+
   /// Chỉ chạy khi `TEST_RUNNER_VKEY_MEASURE=1`.
   static func requireMeasureEnabled() throws {
     guard ProcessInfo.processInfo.environment["VKEY_MEASURE"] == "1" else {

@@ -6636,6 +6636,7 @@ occurring
 occurs
 ocean
 oceans
+ocr
 oct
 october
 odd

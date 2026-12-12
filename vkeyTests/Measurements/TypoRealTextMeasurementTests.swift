@@ -26,8 +26,8 @@ import XCTest
 ///   chữ đúng. Đây là tập quan trọng nhất: sửa nhầm chữ người dùng gõ đúng.
 /// Phân loại y như bộ tổng hợp: đúng · bỏ sót · sai · chữ có thật · không hợp lệ.
 final class TypoRealTextMeasurementTests: XCTestCase {
-  private static let measurePath = "/tmp/vkey-typo-real-measure.txt"
-  private static let casesPath = "/tmp/vkey-typo-real-cases.tsv"
+  private static var measurePath: String { MeasurementTyping.outputPath("vkey-typo-real-measure.txt") }
+  private static var casesPath: String { MeasurementTyping.outputPath("vkey-typo-real-cases.tsv") }
   private static let defaultSentences = 2000
   private static let minSyllableFrequency = 100
   private static let maxWrongExamples = 30

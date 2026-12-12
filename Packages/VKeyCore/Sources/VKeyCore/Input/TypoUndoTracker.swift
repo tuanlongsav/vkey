@@ -6,7 +6,7 @@
 import Foundation
 
 /// Trạng thái "⌫ hoàn tác tự sửa": lần tự thay vừa xảy ra ở phím Space (sống đúng một
-/// phím) và cờ chặn tự sửa lại từ vừa hoàn tác.
+/// phím), cờ chặn tự sửa lại từ vừa hoàn tác, và lần hoàn tác đang chờ chốt (`PendingRejection`).
 public struct TypoUndoTracker {
   /// Lần tự thay vừa xảy ra ở phím Space: ⌫ ngay phím kế tiếp sẽ trả lại chữ cũ.
   /// Sửa ngược thì `shownBefore` / `shownAfter` gồm cả từ trước và dấu cách giữa hai từ.
@@ -61,8 +61,27 @@ public struct TypoUndoTracker {
     }
   }
 
+  /// Lần ⌫ hoàn tác vừa làm, chờ người gõ CHỐT chữ thô vừa khôi phục. Màn hình đổi ngay lúc
+  /// ⌫, nhưng chỉ khi từ đó xuống nguyên vẹn (phím kết thúc từ mà phím thô vẫn đúng như lúc
+  /// khôi phục) mới tính là "từ chối tự sửa" — ghi `typo-undo-once`, bớt nhật ký, phạt cụm.
+  /// ⌫ tiếp, gõ thêm phím, click, phím tắt… thì bỏ: dữ liệu thật cho thấy ⌫ ngay sau Space rất
+  /// hay là để xoá cả chữ gõ lại (`phuuuowng` đã được sửa đúng thành "phương"), không phải
+  /// muốn giữ chữ thô.
+  public struct PendingRejection: Equatable {
+    public let undo: Undo
+    /// Phím thô của từ đang gõ ngay sau khi hoàn tác.
+    public let restoredKeys: String
+
+    public init(undo: Undo, restoredKeys: String) {
+      self.undo = undo
+      self.restoredKeys = restoredKeys
+    }
+  }
+
   /// Lần tự thay đang chờ ⌫ (chỉ sống tới phím kế tiếp).
   public private(set) var pending: Undo?
+  /// Lần hoàn tác đang chờ chốt (chỉ sống tới phím kế tiếp hoặc `newWord`).
+  public private(set) var pendingRejection: PendingRejection?
   /// Từ đang gõ là từ vừa hoàn tác: không tự sửa lại nó.
   public var suppressed = false
 
@@ -82,5 +101,25 @@ public struct TypoUndoTracker {
   /// Bỏ trạng thái chờ (xuống từ không giữ ngữ cảnh).
   public mutating func cancel() {
     pending = nil
+  }
+
+  /// Ghi lần hoàn tác vừa làm, chờ chốt — `restoredKeys` là phím thô của từ đang gõ sau khi
+  /// khôi phục.
+  public mutating func holdRejection(_ undo: Undo, restoredKeys: String) {
+    pendingRejection = PendingRejection(undo: undo, restoredKeys: restoredKeys)
+  }
+
+  /// Gọi đầu mỗi phím (trước khi xử lý nó), luôn xoá trạng thái chờ chốt: trả lần hoàn tác
+  /// cần ghi nhận khi phím này kết thúc từ (`endsWord`) và phím thô của từ đang gõ vẫn đúng
+  /// như lúc khôi phục; mọi phím khác (⌫ xoá vào chữ, gõ thêm, phím tắt…) bỏ không ghi.
+  public mutating func resolveRejection(endsWord: Bool, keys: String) -> Undo? {
+    defer { pendingRejection = nil }
+    guard endsWord, let held = pendingRejection, held.restoredKeys == keys else { return nil }
+    return held.undo
+  }
+
+  /// Bỏ lần hoàn tác đang chờ chốt mà không ghi (mọi `newWord`: click, đổi field, phím tắt).
+  public mutating func dropRejection() {
+    pendingRejection = nil
   }
 }
