@@ -8,7 +8,12 @@ Bộ gõ tiếng Việt native cho macOS — app menu bar nhỏ gọn, Telex & V
 ![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)
 ![Data: CC BY-SA 4.0](https://img.shields.io/badge/Data-CC%20BY--SA%204.0-orange.svg)
 
-**Phiên bản hiện tại: [6.8](CHANGELOG.md)** — app và DMG đã ký Developer ID và được Apple xác thực (notarized) · 802 test đạt, 6 bỏ qua · [Tải bản mới nhất](../../releases/latest)
+**Phiên bản hiện tại: [6.9](CHANGELOG.md)** — app và DMG đã ký Developer ID và được Apple xác thực (notarized) · 804 test đạt, 6 bỏ qua · [Tải bản mới nhất](../../releases/latest)
+
+## Mới ở v6.9
+
+- **Tự sửa ít sửa sai hơn** — gõ lặp phím mà quên dấu (`mmay` định gõ "máy") không còn bị sửa một nửa khi bản có dấu hợp ngữ cảnh hơn hẳn: vkey để nguyên, từ sau vẫn sửa ngược được (`mayy bay` → "máy bay"). Hai phím giống nhau liền nhau cũng được hiểu là gõ trượt phím kề (`cô niis` → "nói", trước: "ní"); gõ sót một chữ không còn bị sửa sai (`săn cim` không còn thành "kim"). Trên 2.000 câu báo chí: sửa đúng 68,4% → 69,4%, sửa sai 3,6% → 2,9%; riêng lỗi kép sửa sai 11,3% → 8,6%.
+- Vài chữ chỉ gõ lặp phím ở đầu câu (`mayy`: "may" hay "máy") nay để nguyên phím thô, chờ từ sau sửa ngược hoặc bạn tự sửa.
 
 ## Mới ở v6.8
 
