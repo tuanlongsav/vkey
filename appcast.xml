@@ -6,7 +6,28 @@
     <description>Most recent changes for vkey.</description>
     <language>vi</language>
     <item>
-      <title>Version 6.8 — Tự sửa nhiều chữ gõ nhầm hơn, báo khi phím bị chặn</title>
+      <title>Version 6.9 — Tự sửa ít sửa sai hơn</title>
+      <sparkle:version>60900</sparkle:version>
+      <sparkle:shortVersionString>6.9</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <pubDate>Sat, 12 Dec 2026 10:56:00 +0700</pubDate>
+      <enclosure
+        url="https://github.com/tuanlongsav/vkey/releases/download/v6.9/vkey-6.9.dmg"
+        sparkle:edSignature="KXEccDuQJqbb+g7Qy7IWCB7n1MK+AyMVzWLaHH+tAJsVzb7R5ylBOoeZeDnZNgxgSuZaBJGE3SBZeLDMdFrcDA=="
+        length="9495005"
+        type="application/octet-stream"
+      />
+      <description><![CDATA[
+        <h2>v6.9 — Tự sửa ít sửa sai hơn</h2>
+        <ul>
+          <li><strong>Tự sửa ít sửa sai hơn</strong>: gõ lặp phím mà quên dấu (<code>mmay</code> định gõ "máy") không còn bị sửa một nửa khi bản có dấu hợp ngữ cảnh hơn hẳn; từ sau vẫn sửa ngược được (<code>mayy bay</code> → "máy bay"). Hai phím giống nhau liền nhau cũng được hiểu là gõ trượt phím kề (<code>cô niis</code> → "nói"). 2.000 câu báo chí: sửa đúng 68,4% → 69,4%, sửa sai 3,6% → 2,9%.</li>
+          <li>Vài chữ chỉ gõ lặp phím ở đầu câu (<code>mayy</code>) nay để nguyên phím thô, chờ từ sau sửa ngược.</li>
+        </ul>
+        <p>804 test đạt, 6 bỏ qua.</p>
+      ]]></description>
+    </item>
+    <item>
+      <title>Version 6.8 —Tự sửa nhiều chữ gõ nhầm hơn, báo khi phím bị chặn</title>
       <sparkle:version>60800</sparkle:version>
       <sparkle:shortVersionString>6.8</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
