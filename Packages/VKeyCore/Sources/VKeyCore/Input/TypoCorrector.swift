@@ -393,6 +393,20 @@ public enum TypoCorrector {
   /// `halfFixPromoteMinPairBits` (PMI): sửa luôn thành bản thêm dấu (`Candidate.markedByContext`).
   public static let halfFixPromoteBits = 4.0
   public static let halfFixPromoteMinPairBits = 1.0
+  /// Sửa ngược (`CommitPolicy.retroCorrection`) không thay chữ vkey đã tự sửa lúc xuống từ khi chữ
+  /// đó hợp ngữ cảnh hai bên hơn cách sửa ngược ít nhất chừng này bit (`contextualBits`, cặp với
+  /// từ trước + từ sau): `cuua` → "của" rồi `tooi` giữ "của tôi", không thành "vua tôi". GĐ11, câu
+  /// thật (nền đúng / sai 14.801 / 533 ca): **4 bit → 14.817 / 517**; bộ tổng hợp, bộ cụm, bộ cá nhân
+  /// không đổi. Mô phỏng (ước tính, không đo) trên vết xếp hạng sửa ngược (ca chặn đúng / ca chặn nhầm): 2 bit → 20 / 1 ·
+  /// 3 bit → 18 / 1 · 4 bit → 16 / 0 · 6 bit → 14 / 0.
+  public static let retroKeepCorrectionBits = 4.0
+  /// Sửa ngược thay chữ vkey đã sửa MỘT NỬA lúc xuống từ (bỏ phím lặp / nửa cặp dấu mũ: `chhi` →
+  /// "chi") bằng bản thêm dấu của đúng chữ đó khi bản ấy hợp ngữ cảnh hai bên hơn ít nhất chừng
+  /// này bit, dù không thành cụm từ điển (`CommitPolicy.retroCorrection`; `chhi` rồi `nhaf` → "chỉ
+  /// nhà"). GĐ11, câu thật sau `retroKeepCorrectionBits` (đúng / sai 14.817 / 517): **4 bit →
+  /// 14.832 / 502**, một ca gõ lặp thuần bị đổi sai (`biieen` rồi `daif` → "biển dài"); các bộ khác
+  /// không đổi. Mô phỏng (ước tính, không đo; ca sửa đúng / ca làm hỏng): 3 bit → 19 / 5 · 4 bit → 17 / 1 · 5 bit → 10 / 0.
+  public static let retroHalfFixUpgradeBits = 4.0
   /// Phím lặp ở phụ âm đầu (`KeySpaceCorrector.hasDoubledInitialConsonant`: `ttre`, `llam`) chắc
   /// chắn là lỗi, nên ở `CommitPolicy.resolvingHalfFix` bản thêm dấu được nâng mà không cần gắn với
   /// từ trước khi: hợp ngữ cảnh hơn bản sửa một nửa ít nhất `doubledInitialPromoteBits`, hơn MỌI
@@ -469,7 +483,8 @@ public enum TypoCorrector {
   }
 
   /// Độ hợp ngữ cảnh của một ứng viên, bit: log₂ P(ứng viên | từ trước) trừ hằng số =
-  /// tần suất (Zipf × log₂10) + độ gắn cặp với từ trước (PMI, 0 khi không biết).
+  /// tần suất (Zipf × log₂10) + độ gắn cặp với từ trước (PMI, 0 khi không biết). Khi xếp hạng có
+  /// từ sau (sửa ngược), `pairScore` là tổng độ gắn hai phía đã kẹp, nên đây là độ hợp hai bên.
   static func contextualBits(_ c: Candidate) -> Double {
     c.zipf * 3.321928094887362 + c.pairScore
   }

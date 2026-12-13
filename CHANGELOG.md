@@ -4,6 +4,24 @@
 
 ## [Chưa phát hành]
 
+### ✨ Sửa ngược bớt sai ở lỗi kép (GĐ11)
+
+Lỗi kép (một phím lặp cùng một lỗi khác trong cùng chữ) chiếm 319 / 533 ca sửa sai của bộ câu thật. Phân loại theo nhánh quyết định cho thấy phần sửa ngược hỏng theo hai kiểu: ghi đè một chữ xuôi đã đúng, hoặc không gỡ được một chữ xuôi mới sửa một nửa.
+
+- **Sửa ngược không ghi đè chữ đã tự sửa đúng hơn.** Khi chữ vkey tự sửa lúc xuống từ hợp ngữ cảnh hai bên (từ trước + từ sau) hơn cách sửa ngược ≥ 4 bit (gấp 16 lần), chữ đó được giữ dù cách kia thành cụm từ điển. Ví dụ: `số` + `cuua` → "của", rồi `tooi` giữ "của tôi" (trước: "vua tôi"); `thế nhưng` + `chhi` + `được` giữ "chỉ được" (trước: "cho được").
+- **Sửa ngược hoàn tất lỗi kép đã sửa một nửa.** Lúc xuống từ, vkey chỉ bỏ được phím lặp (`chhi` → "chi", chưa biết từ sau). Khi từ sau cho thấy bản thêm dấu của đúng chữ đó hợp ngữ cảnh hai bên hơn ≥ 4 bit, vkey sửa ngược, dù hai từ không thành cụm từ điển: `kể địa chhi` + `nhà` → "chỉ nhà", `nhuwnng` + `tay` → "những tay", VNI `baa` + `nói` → "bà nói". Cái giá: một ca gõ lặp thuần thành sai (`đường biieen` + `dài` → "biển dài").
+- Lỗi kép ở chiều xuôi giữ nguyên (sai 8,6%). Luật thứ ba đã thử: bỏ dở sửa một nửa khi chữ ra gần như không đứng sau từ trước. Luật này giảm câu thật sai 502 → 481, nhưng đổi `dup-lạc-cụm` của bộ tổng hợp gần 1 : 1 (đo: đúng 803 → 752; bản siết nhất, chỉ chữ thanh ngang và PMI ≤ −3, mô phỏng trên vết xếp hạng: −10 ca sai đổi −8 ca đúng), nên đã bỏ.
+
+| Câu thật (`TypoRealTextMeasurementTests`) | đúng | sai |
+|---|---|---|
+| Nền (`main` `836b9b6`) | 14.801 (72,2%) | 533 (2,6%) |
+| + giữ chữ đã tự sửa đúng hơn | 14.817 | 517 |
+| + hoàn tất lỗi kép sửa một nửa | **14.832 (72,4%)** | **502 (2,4%)** |
+
+- Theo loại lỗi: lỗi kép (ngược) đúng 54,5% → 56,0%, sai 9,7% → 8,2% (170 → 144 ca); thừa phím (ngược) sai 10 → 7; lặp phím (ngược) giữ 17. Câu gõ đúng bị đổi giữ 10 / 40.572 âm tiết.
+- Bộ tổng hợp, bộ cụm, bộ cá nhân (thói quen tắt / bật, máy này) không đổi một ca nào: sai 107, cụm gõ đúng 0 / 1.000, tiếng Anh 253, viết tắt 13, `dup-lạc-cụm` 803 / 11.
+- Xếp hạng lúc xuống từ (`typoRanking`) không đổi một dòng mã; hai luật chỉ thêm vài lượt duyệt danh sách ứng viên ở sửa ngược. 10 vòng xen kẽ ABBA với `main` trên máy đang tải nặng (load ~14): mỗi cặp lệch −38% … +64%, bản mới nhanh hơn ở 5 / 10 vòng; trung vị ba tầng 3,00 → 3,08 ms, nằm trong nhiễu.
+
 ### ✨ Tự sửa theo lỗi gõ thật (GĐ10)
 
 Đợt này lấy lỗi từ nhật ký gõ thật của hai máy (nhật ký tự sửa trong tuần, chữ đã ⌫ hoàn tác, mô hình thói quen cụm) thay vì chỉ lỗi tiêm nhân tạo. Dữ liệu cá nhân ở ngoài repo; fixture chỉ có phím thô từng chữ.

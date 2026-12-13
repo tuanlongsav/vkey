@@ -676,13 +676,35 @@ public enum CommitPolicy {
     // chữ đầu câu mà lúc xuống từ chưa có ngữ cảnh để xét. Cũng xét lại chữ vkey đã tự sửa:
     // sửa rẻ lúc xuống từ có khi sai (`kamf` → "càm", rồi `owr` → "làm ở"); chặn nhánh này cho
     // chữ đã tự sửa thì câu thật mất 2 ca đúng, không cứu ca nào (GĐ8).
-    let accepted: TypoCorrector.Candidate?
+    var accepted: TypoCorrector.Candidate?
     if ranked.isConfident, let best = ranked.best, best.context >= .bigram {
       accepted = best
     } else {
       accepted = uncontestedGuess(
         ranked, staged: .empty, rawInput: raw, method: method, env: replayEnv, original: typed,
         halfFixes: variants.filter { $0.edit.isRepeatedKey }.map(\.word))?.best
+    }
+    // Chữ vkey đã tự sửa lúc xuống từ mà, xét cả từ trước lẫn từ sau, vẫn hợp ngữ cảnh hơn hẳn cách
+    // sửa ngược (`TypoCorrector.contextualBits`, tổng độ gắn hai bên): giữ nguyên. Cụm từ điển của
+    // cách sửa kia không đủ thắng một kết hợp quen mạnh (`cuua` → "của", rồi `tooi`: "của tôi",
+    // không phải "vua tôi"; `chhi` → "chỉ", rồi `ddwowcj`: "chỉ được", không phải "cho được").
+    if let a = accepted, previous.autoCorrected,
+       let shownCandidate = ranked.candidates.first(where: { $0.word == previous.shown.nfcLowercased }),
+       TypoCorrector.contextualBits(shownCandidate) - TypoCorrector.contextualBits(a)
+         >= TypoCorrector.retroKeepCorrectionBits {
+      accepted = nil
+    } else if accepted == nil, previous.autoCorrected,
+              let half = ranked.candidates.first(where: { $0.word == previous.shown.nfcLowercased }),
+              half.edit.isRepeatedKey || half.edit == .dropDoubledMark,
+              let marked = ranked.candidates
+                .filter({ TypoCorrector.addsOnlyMarks($0.word, to: half.word) })
+                .max(by: { TypoCorrector.contextualBits($0) < TypoCorrector.contextualBits($1) }),
+              TypoCorrector.contextualBits(marked) - TypoCorrector.contextualBits(half)
+                >= TypoCorrector.retroHalfFixUpgradeBits {
+      // Lúc xuống từ vkey đã sửa một nửa lỗi kép (bỏ phím lặp: `chhi` → "chi") vì chưa biết từ sau;
+      // từ sau cho thấy bản thêm dấu của đúng chữ đó hợp ngữ cảnh hai bên hơn hẳn ("chỉ" + "nhà"):
+      // thay, dù không thành cụm từ điển (`nhuwnng` rồi `tay` → "những tay").
+      accepted = marked
     }
     guard let best = accepted, best.word != typed.nfcLowercased,
           best.word != previous.shown.nfcLowercased,

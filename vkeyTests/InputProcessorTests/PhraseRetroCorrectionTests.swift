@@ -380,6 +380,43 @@ final class PhraseRetroCorrectionTests: SpellResetTestCase {
   }
 
 
+  // MARK: - Lỗi kép (GĐ11)
+
+  /// Chữ vkey đã tự sửa lúc xuống từ mà hợp ngữ cảnh hai bên hơn hẳn cách sửa ngược thì giữ: cụm
+  /// từ điển "vua tôi" không thắng kết hợp quen "của tôi" (`TypoCorrector.retroKeepCorrectionBits`;
+  /// ca câu thật, trước GĐ11 thành "vua tôi", "cho được", "chuyển nhà").
+  func testRetroKeepsBetterFittingAutoCorrection() {
+    for (method, words, expected) in [
+      (TypingMethods.Telex, "soos cuua tooi", "số của tôi "),
+      (.Telex, "ai bieets chuyeeen nhaf", "ai biết chuyện nhà "),
+      (.VNI, "the61 nhu7ng chhi d9u7o7c5", "thế nhưng chỉ được "),
+    ] {
+      let line = Line(method)
+      line.type(words)
+      XCTAssertEqual(line.text, expected, words)
+    }
+  }
+
+  /// Lúc xuống từ vkey chỉ sửa được một nửa lỗi kép (bỏ phím lặp: `chhi` → "chi"); từ sau cho thấy
+  /// bản thêm dấu hợp ngữ cảnh hai bên hơn hẳn: sửa ngược dù không thành cụm từ điển
+  /// (`TypoCorrector.retroHalfFixUpgradeBits`; ca câu thật).
+  func testRetroUpgradesHalfFixedDoubleTypo() {
+    let line = Line()
+    line.type("keer ddiaj chhi")
+    XCTAssertEqual(line.text, "kể địa chi ", "lúc xuống từ: sửa một nửa")
+    line.type("nhaf")
+    XCTAssertEqual(line.text, "kể địa chỉ nhà ")
+    for (method, words, expected) in [
+      (TypingMethods.Telex, "thanhf ngheef quua laf", "thành nghề quả là "),
+      (.Telex, "nhuwnng tay", "những tay "),
+      (.VNI, "baa noi1", "bà nói "),
+    ] {
+      let l = Line(method)
+      l.type(words)
+      XCTAssertEqual(l.text, expected, words)
+    }
+  }
+
   // MARK: - Viết tắt kỹ thuật
 
   /// `ocr` sau chữ Việt từng thành "cỏ" (đảo phím `cor`, nhật ký gõ thật 6.9); `OCR` viết hoa
