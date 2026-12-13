@@ -4,6 +4,27 @@
 
 ## [Chưa phát hành]
 
+### ✨ Lỗi kép gõ lặp phím + sót chữ (GĐ16)
+
+38 ca câu thật sửa ngược không thể đúng vì đáp án không có trong ứng viên đều là một kiểu lỗi kép: gõ lặp một phím và sót một chữ (`hhi` = "hai", `rongg` = "trong", `cco` = "cho", `qaan` = "quan", `taa` = "tra"). Tầng sâu chỉ ghép bỏ phím lặp với chèn dấu hay phím kề (`repeatPlus`), chưa ghép với chèn chữ.
+
+- **Loại sửa mới `repeatInsert`:** bỏ phím gõ lặp rồi chèn một chữ bị sót, khi bản bỏ phím lặp còn ≤ 5 phím (`KeySpaceCorrector.maxRepeatInsertBaseKeys`). Phạt −2,5 (`TypoCorrector.repeatInsertWeight`; `repeatPlus` −2,0), chỉ tự áp khi hợp cụm như mọi sửa tầng sâu, và được đối xử như `repeatPlus` ở các luật sửa ngược GĐ14/15. `ppong` + `toar` → "phong toả", `qann` + `taam` → "quan tâm", `rongg` + `sangs` → "trong sáng", `tti` + `chowf` → "thi chờ".
+- Chữ chèn phải là chữ thêm vào: chữ cái của bản bỏ phím lặp còn nguyên, theo thứ tự, trong chữ gõ ra. Chèn làm một phím đã có đổi vai thì bỏ (`sse` → `bse` "bé": `s` thành dấu sắc, làm "thì con sẽ đi" thành "sse đi").
+- Ứng viên `repeatInsert` không có bằng chứng ngữ cảnh không làm hạng nhất bớt chắc (`TypoCorrector.isConfident`): `cuss` vẫn thành "cứ", `onng` + `vuwaf` vẫn "ông vừa".
+
+| Câu thật (`TypoRealTextMeasurementTests`) | đúng | sai | đúng → sai | đúng → bỏ sót |
+|---|---|---|---|---|
+| Nền (`main` `9c1ff29`) | 14.883 (72,6%) | 421 (2,1%) | | |
+| phạt −2,0 | 14.933 | 400 | 7 | 48 |
+| phạt −2,5 | 14.939 | 397 | 1 | 36 |
+| −2,5 + đối thủ không bằng chứng không cản | 14.954 | 398 | 1 | 25 |
+| **+ bộ lọc chữ chèn** | **14.964 (73,0%)** | **393 (1,9%)** | **1** | **15** |
+
+- Giới hạn độ dài (phạt −2,0): 5 phím 14.933 / 400, 6 phím 14.932 / 400, 8 phím 14.930 / 402. Phạt −3,0 / −3,5 gỡ ít hơn (sai 398 / 407).
+- keep-câu giữ 10 / 40.572. Bộ tổng hợp: sai 116 → 71, đúng 12.016 → 12.137, keep-phrase, tiếng Anh, viết tắt không đổi. Bộ cụm không đổi. Bộ cá nhân (`main` / GĐ16 trên cùng bản sao mô hình): tắt thói quen sai giữ nguyên, đúng +6; bật thói quen sai −2, đúng +10; keep-cụm 0.
+- Bản cuối còn tách thứ tự sinh biến thể (hết `repeatPlus` rồi mới `repeatInsert`, cùng chữ giữ loại rẻ hơn) và để luật phụ âm đầu gõ lặp GĐ10 bỏ qua đối thủ `repeatInsert` không bằng chứng (`nếu mũ` + `ttre` vẫn "trẻ").
+- Tốc độ `typoRanking` (xen kẽ ABBA với `main`, 3 vòng `deepTier` + 2 vòng đủ bộ): như nhau trong nhiễu; chữ dài (`nghieengxx`) không có biến thể mới.
+
 ### ✨ Sửa ngược: chữ đã tự sửa thua hẳn về độ gắn hai bên (GĐ15)
 
 Sau GĐ14 còn 85 ca chữ vkey đã tự sửa sai mà xếp hạng sửa ngược vẫn đặt chữ sai lên đầu. Nhóm lớn nhất (34 ca, `nnam` → "nam", đáp án "năm") là bỏ phím lặp thua một sửa thêm bước (`repeatPlus`); khoảng cách điểm ngữ cảnh ở đây (−6 đến +4 bit) chồng lên khoảng của 167 ca vkey bỏ phím lặp đúng mà cũng có ứng viên `repeatPlus` (152 / 167 ca nằm trong đó), nên chỉnh ngưỡng nào gỡ được chúng cũng đổi sai nhiều ca đúng. Phần gỡ được là các ca chữ sai phổ biến hơn nên tổng điểm chỉ thua đáp án ít, nhưng riêng độ gắn với hai từ bên cạnh thì thua hẳn.

@@ -293,6 +293,8 @@ public enum TypoCorrector {
     // Tầng sâu: chỉ tự áp khi khớp cụm (`requiresContext`); hai bước sửa phạt nặng hơn.
     case .insertKey: return -1.5
     case .repeatPlus: return -2.0
+    // Gõ lặp + sót chữ: hai bước, phạt nặng hơn `repeatPlus` (xem `repeatInsertWeight`).
+    case .repeatInsert: return repeatInsertWeight
     // Bỏ dấu mũ / nét đ gõ đúp: hay gặp khi gõ thừa nguyên âm, nhưng cũng là cách gõ dấu.
     case .dropDoubledMark: return -1.0
     }
@@ -446,6 +448,14 @@ public enum TypoCorrector {
   public static let retroRecheckLowBits = 1.0
   /// Xem `retroRecheckLowBits`.
   public static let retroRecheckPairBits = 3.0
+  /// Điểm loại sửa `repeatInsert` (bỏ phím gõ lặp + chèn chữ bị sót: `hhi` → "hai", `rongg`
+  /// → "trong"). Thêm loại sửa này (GĐ16) đưa đáp án vào danh sách ứng viên ở 38 ca câu thật
+  /// trước đó không thể sửa đúng. Câu thật (nền `main` `9c1ff29`: đúng 14.883, sai 421;
+  /// đúng / sai, ca đúng thành sai): −2,0 → 14.955 / 400, 7; **−2,5 → 14.954 / 398, 1**; −3,0 →
+  /// 14.939 / 398, 1 (cùng luật đối thủ không bằng chứng ở `isConfident`, chưa có bộ lọc chữ chèn
+  /// của `KeySpaceCorrector.typedDeepVariants`). Bộ tổng hợp sai: −2,0 → 62, −2,5 → 72, −3,0 → 91
+  /// (nền 116). Thêm bộ lọc chữ chèn, −2,5: câu thật 14.964 / 393, 1; tổng hợp sai 71.
+  public static let repeatInsertWeight = -2.5
   /// Phím lặp ở phụ âm đầu (`KeySpaceCorrector.hasDoubledInitialConsonant`: `ttre`, `llam`) chắc
   /// chắn là lỗi, nên ở `CommitPolicy.resolvingHalfFix` bản thêm dấu được nâng mà không cần gắn với
   /// từ trước khi: hợp ngữ cảnh hơn bản sửa một nửa ít nhất `doubledInitialPromoteBits`, hơn MỌI
@@ -845,6 +855,12 @@ public enum TypoCorrector {
     return out
   }
 
+  /// Đối thủ không được cản một sửa khác: lỗi kép "gõ lặp + sót chữ" (`repeatInsert`) không có
+  /// bằng chứng ngữ cảnh (GĐ16).
+  static func isQuietRival(_ c: Candidate) -> Bool {
+    c.edit == .repeatInsert && !c.hasContextEvidence
+  }
+
   private static func isConfident(
     _ ranked: [Candidate], overruled: (Candidate) -> Bool = { _ in false },
     evidenceMargin: Double = confidenceMargin
@@ -870,6 +886,11 @@ public enum TypoCorrector {
       }
       return ranked.dropFirst().allSatisfy { other in
         overruled(other)
+          // Lỗi kép "gõ lặp + sót chữ" không có bằng chứng ngữ cảnh không làm hạng nhất bớt chắc:
+          // nó chỉ để sửa khi hợp cụm (`qann` + `taam` → "quan tâm"), còn không thì là nhiễu
+          // (`cuss` vẫn thành "cứ"). Câu thật (trước bộ lọc chữ chèn): đúng 14.939 → 14.954, ca
+          // đúng thành bỏ sót 36 → 25 (GĐ16).
+          || isQuietRival(other)
           || isDominatedBase(other, by: top)
           || base(top, against: other) - base(other, against: top)
             >= (top.hasContextEvidence && !other.hasContextEvidence && !other.edit.isSafeWithoutContext

@@ -397,7 +397,7 @@ public enum CommitPolicy {
     // thật (chữ gõ đúng mà hiếm: `đọc` + `vanh` không thành "canh") hay phím thô dạng viết tắt.
     if !full.isConfident, let top = full.best, top.hasContextEvidence,
        top.edit.isGuessEdit
-         || top.edit == .repeatPlus && rawInput.count >= TypoCorrector.relaxedRepeatPlusMinKeys,
+         || top.edit.isDoubleFix && rawInput.count >= TypoCorrector.relaxedRepeatPlusMinKeys,
        !replayEnv.isRealSyllable(original.nfcDictionaryToken),
        !KeySpaceCorrector.looksLikeAbbreviation(rawInput, method: method) {
       full = TypoCorrector.relaxingEvidenceMargin(full)
@@ -579,16 +579,18 @@ public enum CommitPolicy {
     // thủ khác `doubledInitialRivalBits` (`nếu mũ` + `ttre` → "trẻ"; `thôn` + `nnoi` vẫn bỏ dở:
     // "nói" / "nơi" sát nhau), trừ khi bản sửa một nửa là chữ rất phổ biến
     // (`doubledInitialMaxHalfFixZipf`: `đem` + `mmays` không thành "mấy", có thể chỉ là "máy" gõ lặp).
+    // Đối thủ `repeatInsert` không có bằng chứng ngữ cảnh không tính (`TypoCorrector.isQuietRival`, GĐ16).
     if doubledInitial, s.edit.isRepeatedKey, let t = marked {
       let tBits = TypoCorrector.contextualBits(t)
       if s.zipf < TypoCorrector.doubledInitialMaxHalfFixZipf,
          tBits - sBits >= TypoCorrector.doubledInitialPromoteBits,
          !full.candidates.contains(where: {
-           $0.word != t.word && $0.word != s.word
+           $0.word != t.word && $0.word != s.word && !TypoCorrector.isQuietRival($0)
              && tBits - TypoCorrector.contextualBits($0) < TypoCorrector.doubledInitialRivalBits
          }) {
         return promote(t) { other in
-          other == s || tBits - TypoCorrector.contextualBits(other) >= TypoCorrector.doubledInitialRivalBits
+          other == s || TypoCorrector.isQuietRival(other)
+            || tBits - TypoCorrector.contextualBits(other) >= TypoCorrector.doubledInitialRivalBits
         }
       }
     }
@@ -743,8 +745,8 @@ public enum CommitPolicy {
               let better = ranked.candidates
                 .filter({ c in
                   c.word != shownCandidate.word && c.word != typed.nfcLowercased
-                    && !(shownCandidate.edit.isRepeatedKey && c.edit == .repeatPlus)
-                    && !(shownCandidate.edit == .dropDoubledMark && c.edit == .repeatPlus)
+                    && !(shownCandidate.edit.isRepeatedKey && c.edit.isDoubleFix)
+                    && !(shownCandidate.edit == .dropDoubledMark && c.edit.isDoubleFix)
                 })
                 .max(by: { TypoCorrector.contextualBits($0) < TypoCorrector.contextualBits($1) }),
               TypoCorrector.contextualBits(better) - TypoCorrector.contextualBits(shownCandidate)

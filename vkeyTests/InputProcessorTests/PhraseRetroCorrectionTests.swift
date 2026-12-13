@@ -507,6 +507,36 @@ final class PhraseRetroCorrectionTests: SpellResetTestCase {
     XCTAssertEqual(line.text, "học nên sao ông ")
   }
 
+  // MARK: - Gõ lặp phím + sót chữ (GĐ16)
+
+  /// Lỗi kép "gõ lặp một phím + sót một chữ" (`KeySpaceCorrector.Edit.repeatInsert`): trước GĐ16
+  /// đáp án không có trong ứng viên ("pong toả", "tti chờ", "qann tâm", "rong sáng").
+  func testRepeatedKeyPlusMissingLetter() {
+    for (words, expected) in [
+      ("bij ppong toar", "bị phong toả "),
+      ("maf cuoocj tti chowf", "mà cuộc thi chờ "),
+      ("thif khoong qann taam", "thì không quan tâm "),
+      ("rongg sangs", "trong sáng "),
+    ] {
+      let line = Line()
+      line.type(words)
+      XCTAssertEqual(line.text, expected, words)
+    }
+  }
+
+  /// Ứng viên "gõ lặp + sót chữ" không có bằng chứng ngữ cảnh không làm bản sửa khác bớt chắc:
+  /// `cuss` vẫn thành "cứ", `onng` + `vuwaf` vẫn "ông vừa".
+  func testRepeatInsertRivalWithoutEvidenceDoesNotBlock() {
+    for (words, expected) in [
+      ("oong baf thif cuss", "ông bà thì cứ "),
+      ("vowj nois onng vuwaf", "vợ nói ông vừa "),
+    ] {
+      let line = Line()
+      line.type(words)
+      XCTAssertEqual(line.text, expected, words)
+    }
+  }
+
   // MARK: - Viết tắt kỹ thuật
 
   /// `ocr` sau chữ Việt từng thành "cỏ" (đảo phím `cor`, nhật ký gõ thật 6.9); `OCR` viết hoa

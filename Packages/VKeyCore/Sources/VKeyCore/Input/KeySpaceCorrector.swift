@@ -36,6 +36,9 @@ public enum KeySpaceCorrector {
     /// (Tầng sâu) lỗi kép: bỏ phím gõ lặp rồi sửa thêm một bước của tầng mở rộng
     /// (`ngguoif` → `nguoif` → `nguowif`).
     case repeatPlus
+    /// (Tầng sâu) lỗi kép: bỏ phím gõ lặp rồi chèn một chữ bị bỏ sót (`hhi` → `hi` → `hai`,
+    /// `rongg` → `rong` → `trong`).
+    case repeatInsert
     /// (Telex) bỏ một phím của cặp đúng hai phím `aa` / `ee` / `oo` / `dd` — tức bỏ dấu mũ hay
     /// nét `đ` (`laaj` "lậ" → `laj` "lạ"). Cặp đó là cách gõ dấu chứ không chắc là gõ lặp, nên
     /// không tất định như `dropDuplicate`: chịu phạt và thua cách sửa khớp cụm (`thành` + `laaj`
@@ -61,6 +64,7 @@ public enum KeySpaceCorrector {
       case .adjacentKey: return 8
       case .insertKey: return 9
       case .repeatPlus: return 10
+      case .repeatInsert: return 11
       }
     }
 
@@ -68,6 +72,9 @@ public enum KeySpaceCorrector {
 
     /// Gõ thừa phím trùng (`dropDuplicate`, `collapseRun`).
     public var isRepeatedKey: Bool { self == .collapseRun || self == .dropDuplicate }
+
+    /// Lỗi kép: bỏ phím gõ lặp rồi sửa thêm một bước (`repeatPlus`, `repeatInsert`).
+    public var isDoubleFix: Bool { self == .repeatPlus || self == .repeatInsert }
 
     /// Sửa tất định — được nhận ngay khi chắc chắn: gõ lặp phím, chính tả phụ âm đầu.
     public var isDeterministic: Bool { isRepeatedKey || self == .initialSpelling }
@@ -88,7 +95,7 @@ public enum KeySpaceCorrector {
     /// các từ vừa gõ trước (`TypoCorrector.ContextMatch` ≥ `.bigram`).
     public var requiresContext: Bool {
       switch self {
-      case .insertMark, .adjacentKey, .insertKey, .repeatPlus: return true
+      case .insertMark, .adjacentKey, .insertKey, .repeatPlus, .repeatInsert: return true
       default: return false
       }
     }
@@ -334,14 +341,25 @@ public enum KeySpaceCorrector {
   }
 
   /// Lỗi kép: mỗi biến thể bỏ phím gõ lặp (`isRepeatedKey`, gồm cả cặp dấu mũ đúp
-  /// `dropDoubledMark`) của `classic`, sửa thêm một bước tầng mở rộng.
+  /// `dropDoubledMark`) của `classic`, sửa thêm một bước tầng mở rộng (`repeatPlus`), hoặc chèn
+  /// một chữ bị bỏ sót khi bản bỏ phím lặp còn ≤ `maxRepeatInsertBaseKeys` phím (`repeatInsert`).
   private static func repeatPlusVariants(
     of classic: [Variant], method: TypingMethods, includeAdjacentKey: Bool
   ) -> [Variant] {
-    classic.filter { $0.edit.isRepeatedKey || $0.edit == .dropDoubledMark }.flatMap { base in
+    let bases = classic.filter { $0.edit.isRepeatedKey || $0.edit == .dropDoubledMark }
+    let plus = bases.flatMap { base in
       extendedVariants(of: base.keys, method: method, includeAdjacentKey: includeAdjacentKey)
         .map { Variant(keys: $0.keys, edit: .repeatPlus) }
     }
+    let insert = bases.filter { $0.keys.count <= maxRepeatInsertBaseKeys }.flatMap { base in
+      insertions(into: base.keys).map { pair in
+        var v = base.keys
+        v.insert(pair.1, at: pair.0)
+        return Variant(keys: v, edit: .repeatInsert)
+      }
+    }
+    // Hết `repeatPlus` rồi mới tới `repeatInsert` (đắt hơn): cùng chuỗi phím giữ loại rẻ hơn.
+    return plus + insert
   }
 
   /// Âm tiết dài nhất gõ hết 9 phím (`nghieengx`, `truwowngf`, VNI `nghie6ng4`). Lặp + một lỗi
@@ -349,6 +367,11 @@ public enum KeySpaceCorrector {
   /// thêm một phím nên chỉ tới 8. Dài hơn chỉ tốn thời gian ở phím Space (từ tiếng Anh, mã).
   static let maxDeepTierKeys = 10
   static let maxInsertKeyKeys = 8
+  /// Lỗi kép "gõ lặp + sót chữ" (`repeatInsert`) chỉ xét khi bản bỏ phím lặp còn tối đa chừng
+  /// này phím (phím thô ≤ 6: `hhi`, `rongg`, `qaan`). Câu thật (đúng / sai): 5 phím 14.933 / 400,
+  /// 6 phím 14.932 / 400, 8 phím 14.930 / 402 (cùng trọng số −2,0) — chữ dài hơn ít gặp lỗi này mà
+  /// thêm ứng viên làm bớt chắc (GĐ16).
+  static let maxRepeatInsertBaseKeys = 5
 
   /// Cụm hai phụ âm đầu từ hợp lệ của tiếng Việt (`ngh` mở đầu bằng `ng`).
   private static let validInitialPairs: Set<String> = ["ch", "gh", "kh", "ng", "nh", "ph", "th", "tr"]
@@ -444,7 +467,8 @@ public enum KeySpaceCorrector {
     return word.vietnameseFolded.first != first
   }
 
-  /// Chữ (NFC) gõ ra từ biến thể tầng sâu của `keys` (như `deepVariants`), bỏ chữ rỗng, chữ
+  /// Chữ (NFC) gõ ra từ biến thể tầng sâu của `keys` (như `deepVariants`, trừ `repeatInsert` đổi
+  /// vai một phím đã có — xem bộ lọc chữ chèn trong thân hàm), bỏ chữ rỗng, chữ
   /// gốc `original` và chữ đã có trong `excluding`. Gõ theo tiền tố (`PrefixTyper`: phần phím
   /// chung với phím thô / bản bỏ phím lặp chỉ gõ một lần), và bỏ ngay biến thể khi engine dừng
   /// xử lý (`PrefixTyper.liveBuffer`): phần còn lại chỉ nối phím thô, không thành âm tiết. Vì
@@ -486,16 +510,42 @@ public enum KeySpaceCorrector {
     }
 
     // Lỗi kép: biến thể tầng mở rộng của từng bản bỏ phím lặp, gõ theo tiền tố của bản đó
-    // (cùng thứ tự `repeatPlusVariants`).
-    for base in classic where base.edit.isRepeatedKey || base.edit == .dropDoubledMark {
-      var baseTyper: PrefixTyper?
+    // (cùng thứ tự `repeatPlusVariants`). Hết `repeatPlus` của mọi bản rồi mới tới `repeatInsert`
+    // (đắt hơn): cùng một chữ giữ loại sửa rẻ hơn.
+    let bases = classic.filter { $0.edit.isRepeatedKey || $0.edit == .dropDoubledMark }
+    var baseTypers: [PrefixTyper?] = Array(repeating: nil, count: bases.count)
+    for (n, base) in bases.enumerated() {
       for v in extendedVariants(of: base.keys, method: method, includeAdjacentKey: includeAdjacentKey)
       where seenKeys.insert(String(v.keys)).inserted {
-        if baseTyper == nil { baseTyper = PrefixTyper(base.keys, engine: typer.engine, env: env) }
-        if let b = baseTyper!.liveBuffer(v.keys) { emit(b, .repeatPlus) }
+        if baseTypers[n] == nil { baseTypers[n] = PrefixTyper(base.keys, engine: typer.engine, env: env) }
+        if let b = baseTypers[n]!.liveBuffer(v.keys) { emit(b, .repeatPlus) }
+      }
+    }
+    for (n, base) in bases.enumerated() where base.keys.count <= maxRepeatInsertBaseKeys {
+      var baseLetters: [Character]?
+      for (i, letter) in insertions(into: base.keys) {
+        var v = base.keys
+        v.insert(letter, at: i)
+        guard seenKeys.insert(String(v)).inserted else { continue }
+        if baseTypers[n] == nil { baseTypers[n] = PrefixTyper(base.keys, engine: typer.engine, env: env) }
+        guard let b = baseTypers[n]!.liveBuffer(v) else { continue }
+        // Chữ chèn phải là chữ THÊM vào: chữ cái (bỏ dấu) của bản bỏ phím lặp còn nguyên, theo thứ
+        // tự, trong chữ gõ ra (`hi` → "hai", `rong` → "trong"). Chèn làm một phím đã có đổi vai
+        // thì bỏ (`sse` → `se` + `b` = `bse` "bé": `s` thành dấu sắc) (GĐ16).
+        if baseLetters == nil { baseLetters = Array(baseTypers[n]!.original.vietnameseFolded) }
+        guard isSubsequence(baseLetters!, of: Array(PrefixTyper.nfc(b.transformed).vietnameseFolded))
+        else { continue }
+        emit(b, .repeatInsert)
       }
     }
     return out
+  }
+
+  /// `a` là dãy con (giữ thứ tự, không cần liền) của `b`.
+  static func isSubsequence(_ a: [Character], of b: [Character]) -> Bool {
+    var i = 0
+    for c in b where i < a.count && c == a[i] { i += 1 }
+    return i == a.count
   }
 
   /// Các âm tiết thật (`isReal`) thu được khi gõ lại biến thể một bước phím của `keys`.
