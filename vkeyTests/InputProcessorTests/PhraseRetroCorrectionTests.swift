@@ -663,6 +663,37 @@ final class PhraseRetroCorrectionTests: SpellResetTestCase {
     }
   }
 
+  // MARK: - Chèn phím, hạ cách biệt, chặn đổi thanh đã gõ (GĐ20)
+
+  /// Chèn phím dấu / phím kề / chèn chữ không có bằng chứng ngữ cảnh được tự áp khi hơn hạng nhì
+  /// 0,75 điểm (`TypoCorrector.uncontestedInsertGap`; ca câu thật, trước GĐ20 giữ phím thô).
+  func testInsertGuessAppliesWithSmallerLead() {
+    for (method, words, expected) in [
+      (TypingMethods.Telex, "ddinhf thoj laij trioi", "đình thọ lại trôi "),
+      (.Telex, "cos ddawcj quyeenf ddawc", "có đặc quyền đặc "),
+      (.Telex, "oong chuwowng keerd", "ông chương kể "),
+      (.VNI, "to6i lie6n tuc5 l6n", "tôi liên tục lên "),
+      (.Telex, "thowr daif rookf aam", "thở dài rồi âm "),
+    ] {
+      let line = Line(method)
+      line.type(words)
+      XCTAssertEqual(line.text, expected, words)
+    }
+  }
+
+  /// Chữ sửa đổi mất thanh người gõ đã gõ (`lams` "lám" → "làm" bằng chèn phím `f`; đáp án "lắm")
+  /// vẫn cần cách biệt cũ (`TypoCorrector.uncontestedToneChangeGap`): giữ phím thô.
+  func testInsertGuessKeepsTypedTone() {
+    for (method, words, expected) in [
+      (TypingMethods.Telex, "kinh haix lams", "kinh hãi lams "),
+      (.VNI, "d9au lam1", "đau lam1 "),
+    ] {
+      let line = Line(method)
+      line.type(words)
+      XCTAssertEqual(line.text, expected, words)
+    }
+  }
+
   // MARK: - Viết tắt kỹ thuật
 
   /// `ocr` sau chữ Việt từng thành "cỏ" (đảo phím `cor`, nhật ký gõ thật 6.9); `OCR` viết hoa

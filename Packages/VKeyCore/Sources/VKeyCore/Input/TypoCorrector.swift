@@ -516,13 +516,24 @@ public enum TypoCorrector {
 
   /// Sửa phỏng đoán không có bằng chứng ngữ cảnh được tự áp khi xếp hạng gộp cả ba tầng cho nó
   /// hơn mọi ứng viên khác ít nhất chừng này điểm (`uncontestedScore`): bỏ / đảo phím
-  /// (`uncontestedGuessGap`), chèn phím dấu / phím kề / chèn chữ (`uncontestedInsertGap`, bằng
-  /// `confidenceMargin`: các sửa này vốn chỉ thiếu bằng chứng cụm). Đo trên câu thật (GĐ8, chưa có
+  /// (`uncontestedGuessGap`), chèn phím dấu / phím kề / chèn chữ (`uncontestedInsertGap`, ở GĐ8
+  /// bằng `confidenceMargin`: các sửa này vốn chỉ thiếu bằng chứng cụm). Đo trên câu thật (GĐ8, chưa có
   /// nhánh sửa ngược / VNI phím số / thắng sửa phỏng đoán tầng cơ bản; đúng % / sai ca; nền 59,9 / 656): bỏ-đảo / chèn 3 / 3 → 64,4 / 656 · 2 / 2 → 65,6 / 658 · 2 / 1 →
   /// 66,3 / 658 · 1,5 / 1,5 → 66,3 / 663 · **1,5 / 1 → 66,7 / 663** · 1,5 / 0,75 → 67,0 / 666 ·
   /// 1,5 / 0,5 → 67,2 / 680 · 1,25 / 1 → 67,0 / 667 · 1 / 1 → 67,4 / 676 (viết tắt bị đổi 13 → 16).
   public static let uncontestedGuessGap = 1.5
-  public static let uncontestedInsertGap = 1.0
+  /// Chèn phím dấu / phím kề / chèn chữ: GĐ8 đo 1,0 (bảng trên); GĐ20 hạ còn 0,75 kèm chặn đổi
+  /// thanh đã gõ (`uncontestedToneChangeGap`). Câu thật (nền GĐ19 đúng / sai 15.203 / 357; ca bỏ
+  /// sót thành đúng, ca thành sai), không chặn: 0,75 → 15.344 / 360, 141, 3 · 0,5 → 15.472 / 376,
+  /// 270, 19 · 0,25 → 15.598 / 447, 398, 90. Có chặn: **0,75 → 15.338 / 358, 135, 1**; thêm điều
+  /// kiện đứng đầu hợp ngữ cảnh hơn hạng nhì ≥ 0 / 1 / 2 / 2,5 bit (0,75: 123 / 115 / 111 / 105
+  /// ca, vẫn 1–2 ca sai; 0,5: 237 / 218 / 207 / 199 ca, 8 / 7 / 6 / 4 ca sai) chỉ mất ca đúng. Ca sai còn lại: `mongr manh` + `dduwgs` → "đứng" (đáp án
+  /// "đứt", phím kề), "đứng" phổ biến và hợp ngữ cảnh hơn.
+  public static let uncontestedInsertGap = 0.75
+  /// Cách biệt cho chèn phím mà chữ sửa mang thanh khác với thanh người gõ ĐÃ gõ (chữ gõ ra có
+  /// dấu thanh): chèn thêm phím thanh thay mất thanh đã gõ (`lams` "lám" → "làm", đáp án "lắm"
+  /// quên `w`; VNI `lam1`), ít khi là ý người gõ. Giữ mức cũ của `uncontestedInsertGap`.
+  public static let uncontestedToneChangeGap = 1.0
   /// Cách biệt riêng cho đảo hai phím liền nhau (`anof` → "nào", `otoi` → "tôi"): hạng nhì của một
   /// chữ đảo phím thường là chữ bỏ phím đầu ("ào", "ôi"), hiếm hơn hẳn mà vẫn sát điểm vì bỏ phím
   /// phạt nhẹ hơn đảo phím. GĐ19, câu thật (nền đúng / sai 15.001 / 357; ca bỏ sót thành đúng, ca
@@ -540,6 +551,19 @@ public enum TypoCorrector {
   /// Chữ sửa không dấu chỉ được tự áp khi phím thô có ít nhất chừng này phím (`lol` → "lo").
   public static let uncontestedUnmarkedMinKeys = 4
 
+  /// `word` mang thanh khác với thanh đã có trong chữ gõ ra `original` (`nil` / thanh ngang: không).
+  static func changesTypedTone(_ word: String, original: String?) -> Bool {
+    guard let original, let typed = toneMark(of: original) else { return false }
+    return toneMark(of: word) != typed
+  }
+
+  /// Dấu thanh (dấu kết hợp Unicode) của một âm tiết, `nil` khi thanh ngang.
+  static func toneMark(of word: String) -> Unicode.Scalar? {
+    word.decomposedStringWithCanonicalMapping.unicodeScalars.first {
+      [0x300, 0x301, 0x303, 0x309, 0x323].contains($0.value)
+    }
+  }
+
   /// Điểm so cách biệt của `uncontested` (như `isConfident` với ứng viên chưa khớp cụm).
   static func uncontestedScore(_ c: Candidate) -> Double {
     (c.confidenceScore ?? c.score) + c.phraseFrequencyBonus + pairBonus(c.pairScore)
@@ -551,7 +575,10 @@ public enum TypoCorrector {
   /// `allowsRepeatPlus`: cả lỗi kép `repeatPlus` khi phím lặp nằm ở phụ âm đầu
   /// (`KeySpaceCorrector.hasDoubledInitialConsonant`: `khhach` → "khách"), xem
   /// `CommitPolicy.uncontestedGuess`.
-  static func markingUncontested(_ r: Result, allowsRepeatPlus: Bool = false) -> Result? {
+  /// `original`: chữ người gõ thấy trước khi sửa, để so thanh (`uncontestedToneChangeGap`).
+  static func markingUncontested(
+    _ r: Result, allowsRepeatPlus: Bool = false, original: String? = nil
+  ) -> Result? {
     guard let top = r.best, top.edit.isGuessEdit || allowsRepeatPlus && top.edit == .repeatPlus,
           !top.hasContextEvidence,
           !r.candidates.contains(where: \.hasContextEvidence)
@@ -561,7 +588,8 @@ public enum TypoCorrector {
       let gap = top.edit == .repeatPlus
         ? uncontestedDoubledInitialGap
         : (top.edit.requiresContext || top.edit == .dropAdjacentExtra
-          ? uncontestedInsertGap
+          ? (changesTypedTone(top.word, original: original)
+            ? uncontestedToneChangeGap : uncontestedInsertGap)
           : (top.edit == .swapAdjacent ? uncontestedSwapGap : uncontestedGuessGap))
       guard uncontestedScore(top) - uncontestedScore(r.candidates[1]) >= gap else { return nil }
     } else {

@@ -360,7 +360,7 @@ final class ExtendedTypoEditTests: SpellResetTestCase {
   }
 
   /// Gõ dấu xong ngón trượt chạm thêm phím kề (`KeySpaceCorrector.Edit.dropAdjacentExtra`): sửa
-  /// không đối thủ chỉ cần cách biệt `uncontestedInsertGap` (1,0) thay vì 1,5 của bỏ phím bất kỳ.
+  /// không đối thủ chỉ cần cách biệt `uncontestedInsertGap` (1,0; 0,75 từ GĐ20) thay vì 1,5 của bỏ phím bất kỳ.
   /// Ca lấy từ bộ đo câu thật (loại `extraMark`), 6.9 để nguyên.
   func testSlipAfterMarkKeyIsAppliedWithASmallerGap() {
     XCTAssertEqual(action("lamfg", after: ["ddua", "nhau"]), .replace("làm"), "f rồi trượt sang g")

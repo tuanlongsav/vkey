@@ -566,7 +566,8 @@ public enum CommitPolicy {
             || method == .VNI && lowered.contains(where: { "123456789".contains($0) }),
           !env.isRealSyllable(original.nfcDictionaryToken),
           !KeySpaceCorrector.looksLikeAbbreviation(rawInput, method: method),
-          let u = TypoCorrector.markingUncontested(full, allowsRepeatPlus: repeatPlusAllowed),
+          let u = TypoCorrector.markingUncontested(
+            full, allowsRepeatPlus: repeatPlusAllowed, original: original),
           let top = u.best,
           rawInput.count >= TypoCorrector.uncontestedUnmarkedMinKeys || VietnameseText.hasDiacritic(top.word)
     else { return nil }
