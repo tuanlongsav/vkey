@@ -4,6 +4,24 @@
 
 ## [Chưa phát hành]
 
+### ✨ Sửa ngược xét lại chữ đã tự sửa (GĐ14)
+
+GĐ13 để lại 167 ca chữ vkey đã tự sửa sai lúc xuống từ mà sửa ngược không đổi. Theo xếp hạng sửa ngược (có từ sau): 106 ca vẫn xếp chữ sai lên đầu dù đáp án có trong 8 ứng viên đầu, thường vì chi phí sửa (bỏ phím lặp rẻ hơn sửa thêm một bước) chứ không vì ngữ cảnh; 38 ca đáp án không có trong 8 ứng viên đầu; 18 ca đáp án đứng đầu nhưng không thành cụm hay chưa đủ chắc nên không áp; 5 ca ứng viên đầu bảng là một chữ thứ ba.
+
+- **Chữ đã tự sửa được thay khi có ứng viên hợp ngữ cảnh hai bên hơn hẳn.** Sửa ngược không nhận ứng viên nào mà một ứng viên khác, xét cả từ trước lẫn từ sau, hơn chữ vkey đã sửa ≥ 4 bit (`TypoCorrector.retroRecheckBits`): thay, dù không thành cụm. `laixx` → "lại", rồi `suaats`: "lãi suất"; `kkeet` → "kể", rồi `thucs`: "kết thúc"; `ntooi` → "nổi", rồi `sao`: "ngôi sao"; VNI `daa4` → "xã", rồi `noi1`: "đã nói". Đây là chiều ngược của luật giữ chữ đã tự sửa (GĐ11, cũng 4 bit).
+- Trừ khi chữ đã sửa chỉ là bỏ phím lặp còn ứng viên kia phải sửa thêm một bước: bỏ phím lặp gần như luôn đúng ("chấp nhận cho trả" không thành "chi trả").
+
+| Câu thật (`TypoRealTextMeasurementTests`) | đúng | sai |
+|---|---|---|
+| Nền (`main` `a24b2d0`) | 14.842 (72,4%) | 462 (2,3%) |
+| ứng viên đầu bảng, 2 và 4 bit | 14.853 | 451 |
+| ứng viên hợp hai bên nhất, 3 bit | 14.873 | 431 |
+| **ứng viên hợp hai bên nhất, 4 bit** | **14.872 (72,6%)** | **432 (2,1%)** |
+| ứng viên hợp hai bên nhất, 5 / 6 bit | 14.867 / 14.866 | 437 / 438 |
+
+- 32 ca sai thành đúng, 2 ca đúng thành sai (cả hai ở "giả lả cười": `larr` / `alr` thành "là" / "ả"); 3 bit hại thêm "sao ông". keep-câu giữ 10 / 40.572. Bộ tổng hợp: sai 107 → 105, đúng 11.211 → 11.213; keep-phrase 0, tiếng Anh 253, viết tắt 13, `dup-lạc-cụm` 803 giữ nguyên. Bộ cụm, bộ cá nhân (tắt / bật luật trên cùng bản sao mô hình): không đổi ca nào, keep-cụm 0.
+- 32 ca sửa được gồm 21 ca nhóm 106 và 11 ca nhóm 18. Còn lại: 85 / 106 ca xếp hạng sửa ngược ưa chữ sai, 7 / 18 ca đáp án đứng đầu mà không đủ hơn, 38 ca đáp án nằm ngoài ứng viên (không đổi ca nào), 5 ca khác.
+
 ### ✨ Sửa ngược: cụm từ điển nhường ứng viên gắn hai bên hơn (GĐ13)
 
 Sau GĐ11 + GĐ12, sửa ngược còn 239 ca sai trên câu thật. Phân loại theo nhánh quyết định: 167 ca là chữ xuôi sửa sai mà sửa ngược không xét lại; 70 ca là sửa ngược chọn sai cụm từ điển (52 trên chữ thô, 18 trên chữ vkey đã tự sửa); 2 ca sửa không có đối thủ.

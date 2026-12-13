@@ -424,6 +424,17 @@ public enum TypoCorrector {
   /// Phần độ gắn hai bên của luật `retroRivalBits`: không có nó, ứng viên chỉ hơn nhờ phổ biến
   /// ("có", "là", "chất") đè cụm đúng ("cái gì", "lập cập").
   public static let retroRivalPairBits = 1.5
+  /// Chữ vkey đã tự sửa lúc xuống từ mà sửa ngược không nhận ứng viên nào: một ứng viên khác hợp
+  /// ngữ cảnh hai bên (`contextualBits`) hơn chữ đó ≥ chừng này bit thì thay (`laixx` → "lại", rồi
+  /// `suaats`: "lãi suất"; `kkeet` → "kể", rồi `thucs`: "kết thúc"). Chiều ngược của
+  /// `retroKeepCorrectionBits`. Trừ khi chữ đã sửa chỉ là bỏ phím lặp còn ứng viên kia phải sửa thêm
+  /// một bước (`repeatPlus`): bỏ phím lặp gần như luôn đúng ("chấp nhận cho trả", không "chi trả").
+  /// Câu thật (nền `main` `a24b2d0`): đúng 14.842 → 14.872, sai 462 → 432 (32 ca sai thành đúng, 2
+  /// ca đúng thành sai, cả hai ở "giả lả cười"); bộ tổng hợp sai 107 → 105; bộ cụm, bộ cá nhân không
+  /// đổi ca nào. Nấc (đúng / sai câu thật): 3 → 14.873 / 431 (thêm một ca hại); 5 → 14.867 / 437; 6 →
+  /// 14.866 / 438; lấy ứng viên đầu bảng thay vì ứng viên hợp hai bên nhất (2 và 4 bit) → 14.853 / 451
+  /// (GĐ14).
+  public static let retroRecheckBits = 4.0
   /// Phím lặp ở phụ âm đầu (`KeySpaceCorrector.hasDoubledInitialConsonant`: `ttre`, `llam`) chắc
   /// chắn là lỗi, nên ở `CommitPolicy.resolvingHalfFix` bản thêm dấu được nâng mà không cần gắn với
   /// từ trước khi: hợp ngữ cảnh hơn bản sửa một nửa ít nhất `doubledInitialPromoteBits`, hơn MỌI

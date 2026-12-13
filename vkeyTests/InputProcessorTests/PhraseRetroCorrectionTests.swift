@@ -454,6 +454,33 @@ final class PhraseRetroCorrectionTests: SpellResetTestCase {
     XCTAssertEqual(line.text, "không còn cái gì ")
   }
 
+  // MARK: - Xét lại chữ đã tự sửa khi có từ sau (GĐ14)
+
+  /// Chữ vkey đã tự sửa lúc xuống từ mà một ứng viên khác, có từ sau, hợp ngữ cảnh hai bên hơn hẳn:
+  /// sửa ngược thay, dù không thành cụm (`TypoCorrector.retroRecheckBits`; ca câu thật, trước GĐ14
+  /// thành "lại suất", "kể thúc", "nổi sao", "xe đi", "xã nói").
+  func testRetroReplacesAutoCorrectionThatFitsWorse() {
+    for (method, words, expected) in [
+      (TypingMethods.Telex, "ddoongf vowis laixx suaats", "đồng với lãi suất "),
+      (.Telex, "awn chuwa kkeet thucs", "ăn chưa kết thúc "),
+      (.Telex, "xawm hinhf ntooi sao", "xăm hình ngôi sao "),
+      (.Telex, "thif con sse ddi", "thì con sẽ đi "),
+      (.VNI, "va6y5 o6ng daa4 noi1", "vậy ông đã nói "),
+    ] {
+      let line = Line(method)
+      line.type(words)
+      XCTAssertEqual(line.text, expected, words)
+    }
+  }
+
+  /// Bỏ phím lặp lúc xuống từ không bị đổi sang một sửa phải thêm bước nữa (`repeatPlus`), dù sửa đó
+  /// hợp hai bên hơn: "cho trả" không thành "chi trả".
+  func testRetroKeepsRepeatedKeyFixAgainstLongerRepair() {
+    let line = Line()
+    line.type("chaaps nhaanj chho trar")
+    XCTAssertEqual(line.text, "chấp nhận cho trả ")
+  }
+
   // MARK: - Viết tắt kỹ thuật
 
   /// `ocr` sau chữ Việt từng thành "cỏ" (đảo phím `cor`, nhật ký gõ thật 6.9); `OCR` viết hoa

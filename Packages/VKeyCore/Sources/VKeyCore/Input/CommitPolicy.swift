@@ -702,6 +702,7 @@ public enum CommitPolicy {
     // "cao thành" không thắng "vào thành" sau "nhồi đập"; "con người" không thắng "cho người" sau
     // "lây bệnh" (`TypoCorrector.retroRivalBits`, GĐ13). Chữ vkey đã tự sửa có luật riêng ngay dưới.
     var rivalOverride = false
+    var recheckOverride = false
     if !previous.autoCorrected, let a = accepted, a.context >= .bigram,
        !KeySpaceCorrector.looksLikeTeenCodeK(raw, method: method),
        let rival = ranked.candidates
@@ -736,6 +737,23 @@ public enum CommitPolicy {
       // từ sau cho thấy bản thêm dấu của đúng chữ đó hợp ngữ cảnh hai bên hơn hẳn ("chỉ" + "nhà"):
       // thay, dù không thành cụm từ điển (`nhuwnng` rồi `tay` → "những tay").
       accepted = marked
+    } else if accepted == nil, previous.autoCorrected,
+              !KeySpaceCorrector.looksLikeTeenCodeK(raw, method: method),
+              let shownCandidate = ranked.candidates.first(where: { $0.word == previous.shown.nfcLowercased }),
+              let better = ranked.candidates
+                .filter({ c in
+                  c.word != shownCandidate.word && c.word != typed.nfcLowercased
+                    && !(shownCandidate.edit.isRepeatedKey && c.edit == .repeatPlus)
+                })
+                .max(by: { TypoCorrector.contextualBits($0) < TypoCorrector.contextualBits($1) }),
+              TypoCorrector.contextualBits(better) - TypoCorrector.contextualBits(shownCandidate)
+                >= TypoCorrector.retroRecheckBits {
+      // Chữ vkey đã tự sửa lúc xuống từ (chưa biết từ sau) mà, có từ sau, một ứng viên khác hợp ngữ
+      // cảnh hai bên hơn hẳn: thay, dù không thành cụm (`laixx` → "lại", rồi `suaats`: "lãi suất").
+      // Chiều ngược của luật giữ ở trên. Bỏ phím lặp thì không đổi sang một sửa phải thêm bước nữa
+      // (`chho` → "cho", rồi `trar`: không thành "chi trả") (`TypoCorrector.retroRecheckBits`, GĐ14).
+      accepted = better
+      recheckOverride = true
     }
     guard let best = accepted, best.word != typed.nfcLowercased,
           best.word != previous.shown.nfcLowercased,
@@ -743,8 +761,9 @@ public enum CommitPolicy {
           // cùng cụm với từ sau (`chok` + `anh` → "cho anh"), không theo sửa không có đối thủ.
           // Chặn cả nhánh cụm thì câu thật mất thêm 2 ca đúng mà dò 324 tổ hợp teen-code + từ
           // sau (`em hok có`, `tôi thik lắm`…) không tổ hợp nào bị đổi (GĐ10). Ứng viên thắng cụm
-          // nhờ độ gắn hai bên (`rivalOverride`) đã đủ bằng chứng ngữ cảnh.
-          rivalOverride || best.context >= .bigram || allowsTeenCodeKFix(best, rawInput: raw, method: method)
+          // nhờ độ gắn hai bên (`rivalOverride`), hay thắng chữ đã tự sửa (`recheckOverride`), đã đủ
+          // bằng chứng ngữ cảnh.
+          rivalOverride || recheckOverride || best.context >= .bigram || allowsTeenCodeKFix(best, rawInput: raw, method: method)
     else { return nil }
     return MacroExpander.matchCase(of: previous.shown, to: best.word)
   }
