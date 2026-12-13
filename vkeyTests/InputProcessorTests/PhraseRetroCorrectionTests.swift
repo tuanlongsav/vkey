@@ -582,6 +582,54 @@ final class PhraseRetroCorrectionTests: SpellResetTestCase {
     }
   }
 
+  // MARK: - Sửa ngược lỗi kép (GĐ18)
+
+  /// Lúc xuống từ vkey chỉ bỏ phím lặp / nửa cặp dấu mũ (`hhi` → "hi", `gaa` → "ga"); có từ sau,
+  /// cách đọc "gõ lặp + sót chữ" hợp ngữ cảnh hai bên hơn rất nhiều: sửa ngược thay
+  /// (`TypoCorrector.retroRepeatInsertBits`; ca câu thật, trước GĐ18 thành "hi năm", "rong một",
+  /// "ga đình", "ung quanh").
+  func testRetroReplacesRepeatFixWithFarBetterRepeatInsert() {
+    for (method, words, expected) in [
+      (TypingMethods.Telex, "hown hhi nawm", "hơn hai năm "),
+      (.Telex, "tuooir trer ronng mootj", "tuổi trẻ trong một "),
+      (.Telex, "gaa ddinhf", "gia đình "),
+      (.Telex, "khacs nhau uung quanh", "khác nhau xung quanh "),
+      (.VNI, "xua6t1 kha6u3 llo d9o6ng5", "xuất khẩu lao động "),
+    ] {
+      let line = Line(method)
+      line.type(words)
+      XCTAssertEqual(line.text, expected, words)
+    }
+  }
+
+  /// Bỏ phím lặp vẫn giữ khi cách đọc "gõ lặp + sót chữ" chỉ hơn ít ("cô nào", không thành "con
+  /// nào"; "cút khỏi", không thành "chút khỏi").
+  func testRetroKeepsRepeatFixAgainstSlightlyBetterRepeatInsert() {
+    for (words, expected) in [
+      ("nhanh vaf cooo naof", "nhanh và cô nào "),
+      ("mayf phair cutts khoir", "mày phải cút khỏi "),
+    ] {
+      let line = Line()
+      line.type(words)
+      XCTAssertEqual(line.text, expected, words)
+    }
+  }
+
+  /// Chữ vkey đã sửa trọn lúc xuống từ (không chỉ bỏ phím lặp) hợp ngữ cảnh hai bên hơn cụm từ điển
+  /// của sửa ngược, dù hơn ít: giữ (`TypoCorrector.retroKeepFullCorrectionBits`; ca câu thật, trước
+  /// GĐ18 thành "cha mình", "cha cô", "hay không").
+  func testRetroKeepsFullAutoCorrectionThatFitsSlightlyBetter() {
+    for (words, expected) in [
+      ("bans voons cuaa minhf", "bán vốn của mình "),
+      ("coong suwcs ccua coo", "công sức của cô "),
+      ("thif oong nayy khoong", "thì ông này không "),
+    ] {
+      let line = Line()
+      line.type(words)
+      XCTAssertEqual(line.text, expected, words)
+    }
+  }
+
   // MARK: - Viết tắt kỹ thuật
 
   /// `ocr` sau chữ Việt từng thành "cỏ" (đảo phím `cor`, nhật ký gõ thật 6.9); `OCR` viết hoa

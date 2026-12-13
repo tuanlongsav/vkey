@@ -459,6 +459,29 @@ public enum TypoCorrector {
   public static let retroRecheckLowBits = 1.0
   /// Xem `retroRecheckLowBits`.
   public static let retroRecheckPairBits = 3.0
+  /// Ngưỡng của `retroKeepCorrectionBits` khi chữ vkey đã tự sửa là một sửa TRỌN (không chỉ bỏ phím
+  /// lặp hay nửa cặp dấu mũ): sửa ngược phải thua chữ đó ít nhất chừng này bit mới bị gạt. Chữ sửa
+  /// trọn đã được chọn có ngữ cảnh trái; cụm từ điển với từ sau của một chữ hiếm hơn không đủ đè nó
+  /// (`cuaa` → "của", rồi `minhf`: "của mình", không phải "cha mình"; `nayy` → "này", rồi `khoong`:
+  /// "này không", không phải "hay không"). Câu thật (nền `main` `ec68c77`, đúng / sai 14.979 / 379):
+  /// **1 bit → 14.985 / 373** (7 ca sai thành đúng, 1 ca đúng thành sai: "mặt tái mét" thành "tại
+  /// mét"); 1,5 bit → 14.984 / 374 (6 / 1). Bộ tổng hợp, bộ cụm không đổi ca nào. Sửa một nửa giữ 4 bit:
+  /// mô phỏng (không đo) hạ cả nó thì thêm ca hỏng ("rộn ràng" + `nngay` + `hooij` giữ "ngay", không
+  /// thành "ngày hội") (GĐ18).
+  public static let retroKeepFullCorrectionBits = 1.0
+  /// Chữ vkey chỉ bỏ phím lặp / nửa cặp dấu mũ lúc xuống từ (`hhi` → "hi", `gaa` → "ga") được sửa
+  /// ngược thành cách đọc "gõ lặp + sót chữ" (`KeySpaceCorrector.Edit.repeatInsert`) hợp ngữ cảnh hai
+  /// bên (`contextualBits`) hơn ít nhất chừng này bit, với độ gắn hai bên (`pairScore`) không kém
+  /// hơn `retroRepeatInsertPairBits` (`hhi` rồi `nawm` → "hai năm", `ronng` rồi `mootj` → "trong một",
+  /// `uung` rồi `quanh` → "xung quanh"). Câu thật (nền `main` `ec68c77`, đúng / sai 14.979 / 379):
+  /// **6 bit, độ gắn ≥ 0 → 14.995 / 363** (16 ca sai thành đúng, không ca đúng nào thành sai); 5 bit,
+  /// độ gắn ≥ 1 → 14.996 / 362 (nhưng ca hại gần nhất, "cô nào" thành "con nào", hơn ≈ 5,0 bit, nằm sát
+  /// ngưỡng); 8 bit →
+  /// 14.992 / 366. Bộ tổng hợp sai 37 → 32 (5 bit, ≥ 1: 31); bộ cụm không đổi (GĐ18).
+  public static let retroRepeatInsertBits = 6.0
+  /// Xem `retroRepeatInsertBits`: mô phỏng (không đo) không có nó thì "ụ chiến" thành "vụ chiến" (hơn
+  /// 7,1 bit nhờ phổ biến, độ gắn hai bên kém 1,9).
+  public static let retroRepeatInsertPairBits = 0.0
   /// Điểm loại sửa `repeatInsert` (bỏ phím gõ lặp + chèn chữ bị sót: `hhi` → "hai", `rongg`
   /// → "trong"). Thêm loại sửa này (GĐ16) đưa đáp án vào danh sách ứng viên ở 38 ca câu thật
   /// trước đó không thể sửa đúng. Câu thật (nền `main` `9c1ff29`: đúng 14.883, sai 421;

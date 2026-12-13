@@ -4,6 +4,29 @@
 
 ## [Chưa phát hành]
 
+### ✨ Sửa ngược lỗi kép: chữ đã tự sửa và từ sau (GĐ18)
+
+Sau GĐ17, nhóm sai lớn thứ hai là sửa ngược lỗi kép `retro-dupPlus` (103 ca). Theo vết xếp hạng sửa ngược, cả 103 ca đều có đáp án trong 12 ứng viên đầu: 72 ca vkey đã tự sửa sai lúc xuống từ mà sửa ngược giữ nguyên, 31 ca sửa ngược chọn sai (16 trên chữ đã tự sửa, 15 trên chữ thô). Trong 72 ca kia, phần lớn chỉ khác dấu với đáp án (`nnam` "nam" / "năm", `ccon` "con" / "còn") mà độ gắn hai bên không phân xử: mô phỏng hạ ngưỡng nâng bản thêm dấu (`retroHalfFixUpgradeBits`) ở mọi nấc đều làm hỏng nhiều ca hơn sửa được. Hai luật dưới nhắm vào phần còn lại.
+
+- **Bỏ phím lặp nhường "gõ lặp + sót chữ" khi từ sau xác nhận.** Chữ vkey chỉ bỏ phím lặp / nửa cặp dấu mũ lúc xuống từ (`hhi` → "hi", `gaa` → "ga", `ronng` → "rong") mà sửa ngược không nhận ứng viên nào: ứng viên `repeatInsert` hợp ngữ cảnh hai bên hơn ≥ `TypoCorrector.retroRepeatInsertBits` (6 bit), độ gắn hai bên không kém (`retroRepeatInsertPairBits`, 0), thì thay. `hown hhi` + `nawm` → "hơn hai năm", `gaa` + `ddinhf` → "gia đình", `uung` + `quanh` → "xung quanh", `ronng` + `mootj` → "trong một", VNI `llo` + `d9o6ng5` → "lao động". Luật xét lại GĐ14 vẫn không đổi bỏ phím lặp sang một sửa thêm bước ở 4 bit; "cô nào" (hơn ≈ 5,0 bit) và "cút khỏi" (5,6 bit, độ gắn như nhau) giữ nguyên.
+- **Chữ đã sửa trọn chỉ cần hơn 1 bit để giữ.** Luật giữ GĐ11 (`retroKeepCorrectionBits`, 4 bit) hạ xuống `TypoCorrector.retroKeepFullCorrectionBits` (1 bit) khi chữ vkey đã tự sửa là một sửa trọn, không chỉ bỏ phím lặp: chữ đó đã được chọn có ngữ cảnh trái, cụm từ điển với từ sau của một chữ hiếm hơn không đủ đè. `cuaa` + `minhf` → "của mình", không phải "cha mình"; `nayy` + `khoong` → "này không", không phải "hay không"; `ddda` + `hinhf` → "đá hình", không phải "đa hình". Sửa một nửa giữ 4 bit.
+
+| Câu thật (`TypoRealTextMeasurementTests`) | đúng | sai | sai → đúng | đúng → sai |
+|---|---|---|---|---|
+| Nền (`main` `ec68c77`) | 14.979 (73,1%) | 379 (1,8%) | | |
+| chỉ `repeatInsert` 8 bit | 14.992 | 366 | 13 | 0 |
+| chỉ `repeatInsert` 6 bit | 14.995 | 363 | 16 | 0 |
+| chỉ `repeatInsert` 5 bit, độ gắn ≥ 1 | 14.996 | 362 | 17 | 0 |
+| chỉ giữ 1,5 bit | 14.984 | 374 | 6 | 1 |
+| chỉ giữ 1 bit | 14.985 | 373 | 7 | 1 |
+| giữ 1,5 bit + `repeatInsert` 6 bit | 15.000 | 358 | 22 | 1 |
+| **giữ 1 bit + `repeatInsert` 6 bit** | **15.001 (73,2%)** | **357 (1,7%)** | **23** | **1** |
+
+- `retro-dupPlus` sai 103 → 82; thêm một ca `retro-adjacent` (`bjj` + `taam` → "bị tâm"). Ca đúng thành sai: VNI `ma8t5` + `ttai` + `met1` "mặt tái mét" thành "tại mét". Nấc 5 bit gỡ thêm một ca nhưng ca hại gần nhất nằm sát ngưỡng, nên chọn 6 bit.
+- keep-câu giữ 10 / 40.572. Bộ tổng hợp: sai 37 → 32 (sửa ngược 8 → 3), đúng 12.172 → 12.177, không ca nào đúng → sai; `dup-lạc-cụm`, keep-phrase, tiếng Anh, viết tắt không đổi. Bộ cụm không đổi.
+- Bộ cá nhân (`main` / GĐ18 trên cùng bản sao mô hình): tệp ca giống hệt; tắt thói quen sai 67, bật 41, keep-cụm 0.
+- Tốc độ (xen kẽ ABBA với `main`, 3 vòng): `typoRanking` ba tầng nhanh nhất 2,51 / 2,53 ms, trung vị 2,61 / 2,82 ms (`main` / GĐ18), trong nhiễu máy đang tải; các bench này không đi qua `retroCorrection`, luật mới chỉ lọc thêm danh sách ứng viên sửa ngược đã xếp hạng, một lần khi xuống từ sau.
+
 ### ✨ Gõ lặp phím mà quên dấu / sót chữ, đường xuôi (GĐ17)
 
 Nhóm sai lớn nhất còn lại là lỗi kép `dupPlus` ở đường gõ xuôi (141 ca). Theo vết nhánh, 102 ca là "bỏ phím lặp" của tầng cơ bản giữ nguyên tới cuối `CommitPolicy.tieredRanking`, 11 ca là bỏ phím lặp đã khớp cụm, nên luật "sửa tất định khớp cụm" trả ngay. 72 trong 102 ca bỏ phím lặp đó ra chữ chỉ khác dấu với đáp án, mà bản thêm dấu không hơn rõ (`mminh` "minh" / "mình" sau "năm sau"): chỉ có từ trước thì không phân xử được, GĐ11 đã thử và đổi gần 1 : 1 với `dup-lạc-cụm`. Hai luật dưới nhắm vào phần còn lại.

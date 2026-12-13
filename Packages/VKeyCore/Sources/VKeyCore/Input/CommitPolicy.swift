@@ -775,10 +775,14 @@ public enum CommitPolicy {
     // sửa ngược (`TypoCorrector.contextualBits`, tổng độ gắn hai bên): giữ nguyên. Cụm từ điển của
     // cách sửa kia không đủ thắng một kết hợp quen mạnh (`cuua` → "của", rồi `tooi`: "của tôi",
     // không phải "vua tôi"; `chhi` → "chỉ", rồi `ddwowcj`: "chỉ được", không phải "cho được").
+    // Chữ đã sửa trọn (không chỉ bỏ phím lặp hay nửa cặp dấu mũ) cần hơn ít hơn
+    // (`TypoCorrector.retroKeepFullCorrectionBits`): "của mình" không thành "cha mình", "này không"
+    // không thành "hay không" (GĐ18).
     if let a = accepted, previous.autoCorrected,
        let shownCandidate = ranked.candidates.first(where: { $0.word == previous.shown.nfcLowercased }),
        TypoCorrector.contextualBits(shownCandidate) - TypoCorrector.contextualBits(a)
-         >= TypoCorrector.retroKeepCorrectionBits {
+         >= ((shownCandidate.edit.isRepeatedKey || shownCandidate.edit == .dropDoubledMark)
+               ? TypoCorrector.retroKeepCorrectionBits : TypoCorrector.retroKeepFullCorrectionBits) {
       accepted = nil
     } else if accepted == nil, previous.autoCorrected,
               let half = ranked.candidates.first(where: { $0.word == previous.shown.nfcLowercased }),
@@ -816,6 +820,23 @@ public enum CommitPolicy {
       // (`saao` → "sao") cũng không đổi sang một sửa thêm bước (ở nấc 4 bit không đổi kết quả đúng / sai ca đo nào)
       // (GĐ15).
       accepted = better
+      recheckOverride = true
+    }
+    // Chữ vkey chỉ bỏ phím lặp hay nửa cặp dấu mũ lúc xuống từ (`hhi` → "hi", `gaa` → "ga") mà cách đọc "gõ lặp +
+    // sót chữ" (`repeatInsert`) hợp ngữ cảnh hai bên hơn rất nhiều, không kém về độ gắn hai bên:
+    // thay ("hai năm", "trong một", "gia đình"). Luật xét lại ở trên không đổi bỏ phím lặp sang một
+    // sửa thêm bước; ngưỡng ở đây cao hơn hẳn (`TypoCorrector.retroRepeatInsertBits`, GĐ18).
+    if accepted == nil, previous.autoCorrected,
+       !KeySpaceCorrector.looksLikeTeenCodeK(raw, method: method),
+       let shownCandidate = ranked.candidates.first(where: { $0.word == previous.shown.nfcLowercased }),
+       shownCandidate.edit.isRepeatedKey || shownCandidate.edit == .dropDoubledMark,
+       let insert = ranked.candidates
+         .filter({ $0.edit == .repeatInsert && $0.word != typed.nfcLowercased })
+         .max(by: { TypoCorrector.contextualBits($0) < TypoCorrector.contextualBits($1) }),
+       TypoCorrector.contextualBits(insert) - TypoCorrector.contextualBits(shownCandidate)
+         >= TypoCorrector.retroRepeatInsertBits,
+       insert.pairScore - shownCandidate.pairScore >= TypoCorrector.retroRepeatInsertPairBits {
+      accepted = insert
       recheckOverride = true
     }
     guard let best = accepted, best.word != typed.nfcLowercased,
