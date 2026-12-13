@@ -2,7 +2,13 @@
 
 > **Lưu ý về Bản quyền và Đóng góp (Credits & Attribution)**: Kể từ phiên bản v1.3.9 đến v1.5.0, vkey đã học tập, cải tiến và tích hợp các ý tưởng thiết kế, giải pháp kỹ thuật xuất sắc từ các dự án mã nguồn mở **[Caffee](https://github.com/khanhicetea/Caffee)** của tác giả KhanhIceTea, **[XKey](https://github.com/xmannv/xkey)** của tác giả Xuan Manh Nguyen (@xmannv), **[GoNhanh.org](https://github.com/khaphanspace/gonhanh.org)** của tác giả Khaphan, và tích hợp bộ cơ sở dữ liệu từ điển 7.184 âm tiết tiếng Việt chuẩn từ dự án mã nguồn mở **[common-vietnamese-syllables](https://github.com/vietnameselanguage/syllable)** của tác giả Luông Hiếu Thi (@hieuthi). Từ **v1.5.0** ("Bilingual Reborn") còn tích hợp thêm nguồn dữ liệu Anh ↔ Việt từ **[English Wiktionary](https://en.wiktionary.org/)** qua [Wiktextract / Kaikki.org](https://kaikki.org) (CC BY-SA 4.0) và **[wordfreq](https://github.com/rspeer/wordfreq)** của Robyn Speer. Từ **v1.6.1** bổ sung **[undertheseanlp/dictionary](https://github.com/undertheseanlp/dictionary)** của tác giả Vũ Anh (GPL-3.0) — tổng hợp từ Hồ Ngọc Đức + tudientv + Wiktionary VN. Xem [`LICENSE-DATA.md`](LICENSE-DATA.md) để biết chi tiết license dữ liệu.
 
-## [Chưa phát hành]
+## [6.10] - 2026-12-14 — "Tự sửa đúng hơn, nhớ lỗi gõ của bạn"
+
+### 📋 Tóm tắt
+
+- **Sổ lỗi gõ cá nhân** — vkey nhớ qua nhiều tuần chữ nó đã sửa, chữ nó bỏ sót (bạn xoá rồi gõ lại) và chữ bạn ⌫ hoàn tác. Cặp đã xác nhận ≥ 3 lần, có ít nhất một lần bạn tự gõ lại, chưa bị hoàn tác thì được sửa ngay. Tab Thống kê: mục "Sổ lỗi gõ". Chỉ lưu trên máy, theo công tắc thống kê.
+- **Tự sửa đúng hơn, sửa sai ít hơn** — lỗi kép (gõ lặp phím kèm quên dấu / sót chữ: `gia ddinnh` → "gia đình", `kinh dannh` → "kinh doanh"), đảo hai phím (`anof` → "nào"), phím kề và phím thừa cạnh phím dấu (`người bansd` → "bán"); sửa ngược xét lại chữ đã tự sửa theo từ sau (`laixx suaats` → "lãi suất"). Trên ~20.500 ca câu báo chí có lỗi tiêm: đúng 72,2% → 75,3%, sửa sai 533 → 357 ca; câu gõ đúng không bị đổi thêm chữ nào.
+- **Không đoán bừa** tiếng lóng đuôi `k` (`hok`, `thik`), chữ cố ý đúp phím dấu (`poss`), viết tắt kỹ thuật (`ocr` không còn thành "cỏ").
 
 ### ✨ Tự sửa gõ lặp phím kèm quên dấu ở mọi vị trí, phím thừa kề phím dấu (GĐ21)
 
