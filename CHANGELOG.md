@@ -4,6 +4,15 @@
 
 ## [Chưa phát hành]
 
+### ✨ GĐ11 + GĐ12 gộp chung (`main` `4a1cbf1`)
+
+- Hai đợt đo riêng trên nền `836b9b6`; gộp lại thì số cộng đúng như hai phần, không luật nào lấy mất ca của luật kia. Câu thật: **sai 533 → 472** (2,6% → 2,3%), **đúng 14.801 → 14.832** (72,2% → 72,4%), keep-câu giữ 10 / 40.572. Bộ tổng hợp và bộ cụm giống hệt nền từng ca (sai 107, keep-phrase 0, tiếng Anh 253, viết tắt 13, `dup-lạc-cụm` 803). Bộ cá nhân (đo nền và bản gộp trên cùng một bản sao mô hình): sai 82 → 79 (thói quen tắt), 55 → 53 (bật), số đúng giữ, keep-cụm 0. 856 XCTest đạt, golden khớp; `LatencyBenchmarkTests` đạt khi chạy riêng (lần chạy toàn bộ trượt ngưỡng `deepTier` 6 ms lúc máy tải ~75 vì việc khác).
+
+### ✨ Bớt sửa sai chính tả phụ âm đầu (GĐ12)
+
+- **`k`/`c`/`g` đầu chữ gõ trượt không còn bị "sửa chính tả" thành chữ lạc ngữ cảnh**: `cuar ddiaj ddaoj kaf` ra "của địa đạo cà" (định gõ "là"), VNI `sang d9a6y kam2` ra "càm" ("làm"), `bij kux` ra "bị cũ" ("lũ"), `thieeus kachs` ra "thiếu cách" ("khách"). Khi sửa chính tả phụ âm đầu (`k/c g/gh ng/ngh`) không có bằng chứng ngữ cảnh mà một phím kề, một chữ bị sót hay một phím thừa kề phím dấu cho chữ hợp ngữ cảnh gần bằng hoặc hơn (kém không quá 3 bit), vkey để nguyên chữ thô; từ sau vẫn sửa ngược được (`thoj kamf owr` → "thọ làm ở"). Sửa chính tả không có cách đọc nào cạnh tranh vẫn như cũ (`kais` → "cái", `tôi` + `koong` → "không").
+- Đo trên câu thật (nền `main` `836b9b6`, chẩn đoán GĐ11): nhánh này ra 14 ca sai, 0 ca đúng ở chiều xuôi. Sau luật: **sai 533 → 503** (2,6% → 2,5%), **đúng giữ 14.801 ca (72,2%)**, keep-câu giữ 10 / 40.572 âm tiết. Thiếu chữ (xuôi) sai 26 → 23, phím kề (xuôi) 27 → 16, thiếu chữ (ngược) 17 → 13, phím kề (ngược) 43 → 31. Ngưỡng 1 bit cho 506 ca sai; ngưỡng 3 bit chặn thêm `kaanf` → "cần" ("lần"), `koong` → "công" ("không"), `kacs` → "các" ("khác"), không mất ca đúng nào. Bộ tổng hợp và bộ cụm không đổi ca nào (keep-phrase 0, tiếng Anh 253, viết tắt 13, `dup-lạc-cụm` 803). Bộ cá nhân: sai 74 → 71 (thói quen tắt), 50 → 48 (thói quen bật), số đúng giữ, keep-cụm 0.
+
 ### ✨ Sửa ngược bớt sai ở lỗi kép (GĐ11)
 
 Lỗi kép (một phím lặp cùng một lỗi khác trong cùng chữ) chiếm 319 / 533 ca sửa sai của bộ câu thật. Phân loại theo nhánh quyết định cho thấy phần sửa ngược hỏng theo hai kiểu: ghi đè một chữ xuôi đã đúng, hoặc không gỡ được một chữ xuôi mới sửa một nửa.
@@ -40,11 +49,6 @@ Lỗi kép (một phím lặp cùng một lỗi khác trong cùng chữ) chiếm
 - **vkey nhớ lỗi gõ của bạn qua nhiều tuần**, không chỉ tuần này: mỗi cặp phím thô → chữ đếm số lần vkey tự sửa, số lần vkey bỏ sót mà bạn tự xoá gõ lại, và số lần bạn ⌫ hoàn tác. Số phai dần mỗi tuần (×0,8). Tab Thống kê: mục "Sổ lỗi gõ" thay "Đã tự sửa tuần này". Chỉ lưu trên máy, theo công tắc thống kê; sao lưu kèm thống kê thì có sổ.
 - **Ghi ca bỏ sót:** chữ hỏng vkey để nguyên, bạn ⌫ (sửa một phần hoặc xoá cả chữ) rồi gõ lại thành chữ có thật cách 1–2 phím. **Ghi ca sửa sai:** ⌫ hoàn tác rồi gõ thành chữ khác chữ vkey đã sửa (chỉ giữ chữ thô thì vẫn là "từ chối" như trên).
 - **Cặp đã xác nhận ≥ 3 lần** (vkey sửa hoặc bạn tự sửa, trong đó ít nhất một lần bạn tự gõ lại — vkey tự sửa suông thì chưa đủ, vì lần sửa sai có thể bị bạn sửa tay muộn thay vì ⌫) mà chưa bị hoàn tác thì được sửa ngay khi chữ đang gõ không có thật, kể cả khi không có ngữ cảnh. Một lần hoàn tác là thôi tin tới khi phai hết (khoảng 8 tuần).
-
-### ✨ Bớt sửa sai chính tả phụ âm đầu (GĐ12)
-
-- **`k`/`c`/`g` đầu chữ gõ trượt không còn bị "sửa chính tả" thành chữ lạc ngữ cảnh**: `cuar ddiaj ddaoj kaf` ra "của địa đạo cà" (định gõ "là"), VNI `sang d9a6y kam2` ra "càm" ("làm"), `bij kux` ra "bị cũ" ("lũ"), `thieeus kachs` ra "thiếu cách" ("khách"). Khi sửa chính tả phụ âm đầu (`k/c g/gh ng/ngh`) không có bằng chứng ngữ cảnh mà một phím kề, một chữ bị sót hay một phím thừa kề phím dấu cho chữ hợp ngữ cảnh gần bằng hoặc hơn (kém không quá 3 bit), vkey để nguyên chữ thô; từ sau vẫn sửa ngược được (`thoj kamf owr` → "thọ làm ở"). Sửa chính tả không có cách đọc nào cạnh tranh vẫn như cũ (`kais` → "cái", `tôi` + `koong` → "không").
-- Đo trên câu thật (nền `main` `836b9b6`, chẩn đoán GĐ11): nhánh này ra 14 ca sai, 0 ca đúng ở chiều xuôi. Sau luật: **sai 533 → 503** (2,6% → 2,5%), **đúng giữ 14.801 ca (72,2%)**, keep-câu giữ 10 / 40.572 âm tiết. Thiếu chữ (xuôi) sai 26 → 23, phím kề (xuôi) 27 → 16, thiếu chữ (ngược) 17 → 13, phím kề (ngược) 43 → 31. Ngưỡng 1 bit cho 506 ca sai; ngưỡng 3 bit chặn thêm `kaanf` → "cần" ("lần"), `koong` → "công" ("không"), `kacs` → "các" ("khác"), không mất ca đúng nào. Bộ tổng hợp và bộ cụm không đổi ca nào (keep-phrase 0, tiếng Anh 253, viết tắt 13, `dup-lạc-cụm` 803). Bộ cá nhân: sai 74 → 71 (thói quen tắt), 50 → 48 (thói quen bật), số đúng giữ, keep-cụm 0.
 
 ### 🛠 Robot đo không làm bẩn thống kê
 
