@@ -6,6 +6,28 @@
     <description>Most recent changes for vkey.</description>
     <language>vi</language>
     <item>
+      <title>Version 6.10 — Tự sửa đúng hơn, nhớ lỗi gõ của bạn</title>
+      <sparkle:version>61000</sparkle:version>
+      <sparkle:shortVersionString>6.10</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <pubDate>Mon, 14 Dec 2026 00:15:00 +0700</pubDate>
+      <enclosure
+        url="https://github.com/tuanlongsav/vkey/releases/download/v6.10/vkey-6.10.dmg"
+        sparkle:edSignature="fjjdreuUAAGXxxKLJ04+2ZHUWXp/tmg1w3apPw5ZXgvnyyiFKZYLEwQkUQWTUeFq6qd1ZazErdO82rn7/pNhBQ=="
+        length="9582544"
+        type="application/octet-stream"
+      />
+      <description><![CDATA[
+        <h2>v6.10 — Tự sửa đúng hơn, nhớ lỗi gõ của bạn</h2>
+        <ul>
+          <li><strong>Sổ lỗi gõ cá nhân</strong>: vkey nhớ qua nhiều tuần chữ nó đã sửa, chữ nó bỏ sót mà bạn xoá gõ lại, và chữ bạn ⌫ hoàn tác. Lỗi bạn hay gõ (xác nhận ≥ 3 lần, có ít nhất một lần bạn tự gõ lại, chưa bị hoàn tác) được sửa ngay. Tab Thống kê, mục "Sổ lỗi gõ"; chỉ lưu trên máy.</li>
+          <li><strong>Tự sửa đúng hơn, sửa sai ít hơn</strong>: gõ lặp phím kèm quên dấu hay sót chữ (<code>gia ddinnh</code> → "gia đình"), đảo hai phím (<code>anof</code> → "nào"), phím thừa cạnh phím dấu (<code>người bansd</code> → "bán"); từ sau giúp sửa lại chữ vừa tự sửa (<code>laixx suaats</code> → "lãi suất"). Câu báo chí có lỗi: sửa đúng 72,2% → 75,3%, sửa sai 533 → 357 ca.</li>
+          <li><strong>Không đoán bừa</strong> tiếng lóng đuôi <code>k</code> (<code>hok</code>, <code>thik</code>), chữ cố ý gõ đúp phím dấu (<code>poss</code>), viết tắt kỹ thuật (<code>ocr</code> không còn thành "cỏ").</li>
+        </ul>
+        <p>872 test đạt, 7 bỏ qua.</p>
+      ]]></description>
+    </item>
+    <item>
       <title>Version 6.9 — Tự sửa ít sửa sai hơn</title>
       <sparkle:version>60900</sparkle:version>
       <sparkle:shortVersionString>6.9</sparkle:shortVersionString>
