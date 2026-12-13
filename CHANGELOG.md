@@ -4,6 +4,24 @@
 
 ## [Chưa phát hành]
 
+### ✨ Sửa ngược: cụm từ điển nhường ứng viên gắn hai bên hơn (GĐ13)
+
+Sau GĐ11 + GĐ12, sửa ngược còn 239 ca sai trên câu thật. Phân loại theo nhánh quyết định: 167 ca là chữ xuôi sửa sai mà sửa ngược không xét lại; 70 ca là sửa ngược chọn sai cụm từ điển (52 trên chữ thô, 18 trên chữ vkey đã tự sửa); 2 ca sửa không có đối thủ.
+
+- **Cụm từ điển không còn thắng một ứng viên gắn với hai từ bên cạnh hơn hẳn.** Khi sửa ngược chữ thô đã chọn được cụm với từ sau, nhưng một ứng viên khác hợp ngữ cảnh hai bên hơn ≥ 2 bit (`TypoCorrector.contextualBits`) và độ gắn với từ trước + từ sau hơn ≥ 1,5 bit, vkey lấy ứng viên đó: `nhooif ddaapj vaoo` + `thanhf` ra "vào thành" (trước: "cao thành"), `laay beenhj coh` + `nguwowif` ra "cho người" (trước: "con người"), `sau ddos fooi` + `dduwowcj` ra "tôi được", `bts` + `ra` ra "bút ra", VNI `naao nu7c1` ra "náo nức". Phần độ gắn giữ cụm đúng khi ứng viên kia chỉ phổ biến hơn: "không còn cái gì" không thành "có gì".
+- Chỉ áp cho chữ thô: thử cả chữ vkey đã tự sửa thì câu thật kém hơn (đúng 14.838, sai 466).
+
+| Câu thật (`TypoRealTextMeasurementTests`) | đúng | sai |
+|---|---|---|
+| Nền (`main` `ddaced4`) | 14.832 (72,4%) | 472 (2,3%) |
+| 1 bit, độ gắn 2 | 14.837 | 467 |
+| **2 bit, độ gắn 1,5** | **14.842 (72,4%)** | **462 (2,3%)** |
+| 2 bit, độ gắn 3 | 14.841 | 463 |
+| 3 bit, độ gắn 2 | 14.840 | 464 |
+
+- 13 ca sai thành đúng, 3 ca đúng thành sai ("tư trang", "bao thư", "lập cập": cụm đúng mà ứng viên kia gắn hai bên hơn). keep-câu giữ 10 / 40.572. Bộ tổng hợp và bộ cụm giống hệt nền từng ca (sai 107, keep-phrase 0, tiếng Anh 253, viết tắt 13, `dup-lạc-cụm` 803). Bộ cá nhân (tắt / bật luật trên cùng bản sao mô hình): không đổi ca nào, keep-cụm 0.
+- 167 ca chữ xuôi sửa sai mà sửa ngược không xét lại chưa đụng tới: chúng cần sửa ngược mở lại chữ vkey đã tự sửa thành chữ thật, rủi ro cao hơn.
+
 ### ✨ GĐ11 + GĐ12 gộp chung (`main` `4a1cbf1`)
 
 - Hai đợt đo riêng trên nền `836b9b6`; gộp lại thì số cộng đúng như hai phần, không luật nào lấy mất ca của luật kia. Câu thật: **sai 533 → 472** (2,6% → 2,3%), **đúng 14.801 → 14.832** (72,2% → 72,4%), keep-câu giữ 10 / 40.572. Bộ tổng hợp và bộ cụm giống hệt nền từng ca (sai 107, keep-phrase 0, tiếng Anh 253, viết tắt 13, `dup-lạc-cụm` 803). Bộ cá nhân (đo nền và bản gộp trên cùng một bản sao mô hình): sai 82 → 79 (thói quen tắt), 55 → 53 (bật), số đúng giữ, keep-cụm 0. 856 XCTest đạt, golden khớp; `LatencyBenchmarkTests` đạt khi chạy riêng (lần chạy toàn bộ trượt ngưỡng `deepTier` 6 ms lúc máy tải ~75 vì việc khác).

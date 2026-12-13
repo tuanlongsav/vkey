@@ -412,6 +412,18 @@ public enum TypoCorrector {
   /// 14.832 / 502**, một ca gõ lặp thuần bị đổi sai (`biieen` rồi `daif` → "biển dài"); các bộ khác
   /// không đổi. Mô phỏng (ước tính, không đo; ca sửa đúng / ca làm hỏng): 3 bit → 19 / 5 · 4 bit → 17 / 1 · 5 bit → 10 / 0.
   public static let retroHalfFixUpgradeBits = 4.0
+  /// Sửa ngược trên chữ thô đã chọn một cụm từ điển (`context >= .bigram`) mà một ứng viên khác
+  /// hợp ngữ cảnh hai bên hơn ≥ chừng này bit (`contextualBits`) và gắn với hai từ bên cạnh hơn ≥
+  /// `retroRivalPairBits` (`pairScore`): lấy ứng viên đó (`nhooif ddaapj vaoo` + `thanhf` → "vào thành",
+  /// không phải "cao thành"; `laay beenhj coh` + `nguwowif` → "cho người", không phải "con người"). Câu thật (nền `main`
+  /// `ddaced4`): đúng 14.832 → 14.842, sai 472 → 462 (13 ca sai thành đúng, 3 ca đúng thành sai:
+  /// "tư trang", "bao thư", "lập cập"); bộ tổng hợp, bộ cụm, bộ cá nhân không đổi ca nào. Các nấc
+  /// đã đo (bit, độ gắn → đúng / sai): 1, 2 → 14.837 / 467; 2, 1,5 → 14.842 / 462; 2, 3 →
+  /// 14.841 / 463; 3, 2 → 14.840 / 464; cả chữ đã tự sửa (2, 1,5) → 14.838 / 466 (GĐ13).
+  public static let retroRivalBits = 2.0
+  /// Phần độ gắn hai bên của luật `retroRivalBits`: không có nó, ứng viên chỉ hơn nhờ phổ biến
+  /// ("có", "là", "chất") đè cụm đúng ("cái gì", "lập cập").
+  public static let retroRivalPairBits = 1.5
   /// Phím lặp ở phụ âm đầu (`KeySpaceCorrector.hasDoubledInitialConsonant`: `ttre`, `llam`) chắc
   /// chắn là lỗi, nên ở `CommitPolicy.resolvingHalfFix` bản thêm dấu được nâng mà không cần gắn với
   /// từ trước khi: hợp ngữ cảnh hơn bản sửa một nửa ít nhất `doubledInitialPromoteBits`, hơn MỌI

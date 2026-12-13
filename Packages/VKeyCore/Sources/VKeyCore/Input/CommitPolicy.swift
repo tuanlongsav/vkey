@@ -697,6 +697,24 @@ public enum CommitPolicy {
         ranked, staged: .empty, rawInput: raw, method: method, env: replayEnv, original: typed,
         halfFixes: variants.filter { $0.edit.isRepeatedKey }.map(\.word))?.best
     }
+    // Sửa ngược trên chữ thô chọn được cụm từ điển, nhưng một ứng viên khác hợp ngữ cảnh hai bên
+    // hơn hẳn nhờ gắn với chính hai từ bên cạnh (không chỉ nhờ phổ biến): lấy ứng viên đó. Cụm
+    // "cao thành" không thắng "vào thành" sau "nhồi đập"; "con người" không thắng "cho người" sau
+    // "lây bệnh" (`TypoCorrector.retroRivalBits`, GĐ13). Chữ vkey đã tự sửa có luật riêng ngay dưới.
+    var rivalOverride = false
+    if !previous.autoCorrected, let a = accepted, a.context >= .bigram,
+       !KeySpaceCorrector.looksLikeTeenCodeK(raw, method: method),
+       let rival = ranked.candidates
+         .filter({
+           $0.word != a.word && $0.word != typed.nfcLowercased
+             && TypoCorrector.contextualBits($0) - TypoCorrector.contextualBits(a)
+               >= TypoCorrector.retroRivalBits
+             && $0.pairScore - a.pairScore >= TypoCorrector.retroRivalPairBits
+         })
+         .max(by: { TypoCorrector.contextualBits($0) < TypoCorrector.contextualBits($1) }) {
+      accepted = rival
+      rivalOverride = true
+    }
     // Chữ vkey đã tự sửa lúc xuống từ mà, xét cả từ trước lẫn từ sau, vẫn hợp ngữ cảnh hơn hẳn cách
     // sửa ngược (`TypoCorrector.contextualBits`, tổng độ gắn hai bên): giữ nguyên. Cụm từ điển của
     // cách sửa kia không đủ thắng một kết hợp quen mạnh (`cuua` → "của", rồi `tooi`: "của tôi",
@@ -724,8 +742,9 @@ public enum CommitPolicy {
           // Tiếng lóng đuôi `k` (`hok`, `bik`): sửa ngược theo một sửa phỏng đoán chỉ khi cách sửa
           // cùng cụm với từ sau (`chok` + `anh` → "cho anh"), không theo sửa không có đối thủ.
           // Chặn cả nhánh cụm thì câu thật mất thêm 2 ca đúng mà dò 324 tổ hợp teen-code + từ
-          // sau (`em hok có`, `tôi thik lắm`…) không tổ hợp nào bị đổi (GĐ10).
-          best.context >= .bigram || allowsTeenCodeKFix(best, rawInput: raw, method: method)
+          // sau (`em hok có`, `tôi thik lắm`…) không tổ hợp nào bị đổi (GĐ10). Ứng viên thắng cụm
+          // nhờ độ gắn hai bên (`rivalOverride`) đã đủ bằng chứng ngữ cảnh.
+          rivalOverride || best.context >= .bigram || allowsTeenCodeKFix(best, rawInput: raw, method: method)
     else { return nil }
     return MacroExpander.matchCase(of: previous.shown, to: best.word)
   }

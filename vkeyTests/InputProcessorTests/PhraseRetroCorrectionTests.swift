@@ -427,6 +427,33 @@ final class PhraseRetroCorrectionTests: SpellResetTestCase {
     }
   }
 
+  // MARK: - Cụm từ điển thua ứng viên gắn hai bên hơn (GĐ13)
+
+  /// Sửa ngược trên chữ thô chọn được cụm từ điển, nhưng một ứng viên khác hợp ngữ cảnh hai bên hơn
+  /// hẳn nhờ gắn với chính hai từ bên cạnh: lấy ứng viên đó (`TypoCorrector.retroRivalBits`; ca câu
+  /// thật, trước GĐ13 thành "con người", "cao thành", "coi được", "bét ra", "nao nức").
+  func testRetroPrefersRivalThatFitsBothNeighbours() {
+    for (method, words, expected) in [
+      (TypingMethods.Telex, "laay beenhj coh nguwowif", "lây bệnh cho người "),
+      (.Telex, "nhooif ddaapj vaoo thanhf", "nhồi đập vào thành "),
+      (.Telex, "sau ddos fooi dduwowcj", "sau đó tôi được "),
+      (.Telex, "nhuwng laays bts ra", "nhưng lấy bút ra "),
+      (.VNI, "naao nu7c1", "náo nức "),
+    ] {
+      let line = Line(method)
+      line.type(words)
+      XCTAssertEqual(line.text, expected, words)
+    }
+  }
+
+  /// Ứng viên chỉ hơn nhờ phổ biến, không gắn với hai bên hơn, không đè cụm đúng
+  /// (`TypoCorrector.retroRivalPairBits`): "cái gì" không thành "có gì".
+  func testRetroKeepsPhraseAgainstMerelyCommonerRival() {
+    let line = Line()
+    line.type("khoong conf cis gif")
+    XCTAssertEqual(line.text, "không còn cái gì ")
+  }
+
   // MARK: - Viết tắt kỹ thuật
 
   /// `ocr` sau chữ Việt từng thành "cỏ" (đảo phím `cor`, nhật ký gõ thật 6.9); `OCR` viết hoa
