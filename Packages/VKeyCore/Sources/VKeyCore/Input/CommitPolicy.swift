@@ -361,8 +361,16 @@ public enum CommitPolicy {
       else { return basic }
       return r
     }
-    // Sửa tất định đã chắc VÀ khớp cụm (`học` + `sinhh`): không gì thay được.
+    // Sửa tất định đã chắc VÀ khớp cụm (`học` + `sinhh`): không gì thay được, trừ bản thêm dấu
+    // của chính chữ bỏ phím lặp mà cụm của nó mạnh hơn hẳn (`gia` + `ddinnh` → "đình", không phải
+    // "đinh") (`promotingMarkedOverPhraseRepeat`, GĐ17).
     if basic.isConfident, let best = basic.best, best.context >= .bigram, best.edit.isDeterministic {
+      if includeDeepTier, best.edit.isRepeatedKey,
+         let r = promotingMarkedOverPhraseRepeat(
+           best, rawInput: rawInput, method: method, replayEnv: replayEnv, leftContext: leftContext,
+           table: table, typer: typer, basicVariants: basicVariants, original: original) {
+        return r
+      }
       return basic
     }
     let (extendedVariants, _) = KeySpaceCorrector.typedVariantsWithOriginal(
@@ -491,6 +499,37 @@ public enum CommitPolicy {
     return staged
   }
 
+  /// Bỏ phím lặp đã chắc và khớp cụm (`s`: `gia` + `ddinnh` → "đinh"), nhưng gõ lặp thường đi kèm
+  /// quên dấu: bản thêm dấu của đúng chữ đó (`TypoCorrector.addsOnlyMarks`) có bằng chứng ngữ cảnh
+  /// và hợp ngữ cảnh hơn ít nhất `TypoCorrector.phraseRepeatMarkedBits` ("gia đình", "địa chỉ",
+  /// "biên phòng"): sửa thành bản ấy khi nó vẫn chắc chắn so với các ứng viên còn lại; còn không
+  /// thì `nil` (giữ `s`). Gõ lặp thuần không đổi: chữ người gõ đã khớp cụm, bản thêm dấu hiếm khi
+  /// có cụm mạnh hơn hẳn (GĐ17).
+  static func promotingMarkedOverPhraseRepeat(
+    _ s: TypoCorrector.Candidate, rawInput: String, method: TypingMethods, replayEnv: TypingEnvironment,
+    leftContext: [String], table: TypoCorrector.Lookup, typer: KeySpaceCorrector.PrefixTyper,
+    basicVariants: [(word: String, edit: KeySpaceCorrector.Edit)], original: String
+  ) -> TypoCorrector.Result? {
+    let (extendedVariants, _) = KeySpaceCorrector.typedVariantsWithOriginal(
+      keys: rawInput, method: method, env: replayEnv, extended: true,
+      includeAdjacentKey: table.adjacentKeyCorrection, reusingBasic: basicVariants,
+      knownOriginal: original, typer: typer)
+    guard let full = fullRanking(
+      rawInput: rawInput, method: method, env: replayEnv, leftContext: leftContext,
+      lookup: table, original: original, previous: extendedVariants, typer: typer),
+      let t = full.candidates
+        .filter({ $0.hasContextEvidence && TypoCorrector.addsOnlyMarks($0.word, to: s.word) })
+        .max(by: { TypoCorrector.contextualBits($0) < TypoCorrector.contextualBits($1) })
+    else { return nil }
+    let tBits = TypoCorrector.contextualBits(t)
+    let bits = TypoCorrector.phraseRepeatMarkedBits
+    guard tBits - TypoCorrector.contextualBits(s) >= bits else { return nil }
+    let r = TypoCorrector.promoting(t, in: full) { other in
+      tBits - TypoCorrector.contextualBits(other) >= bits
+    }
+    return r.isConfident ? r : nil
+  }
+
   /// `full` (xếp hạng gộp cả ba tầng) với ứng viên đầu tự áp như sửa phỏng đoán không có đối thủ
   /// (`TypoCorrector.markingUncontested`), hoặc `nil`. Chỉ khi: tầng sâu đã xét đủ (phím thô không
   /// quá `maxInsertKeyKeys`, nên cả chèn chữ), chữ gõ ra không có thật, phím thô có nguyên âm (VNI:
@@ -602,6 +641,20 @@ public enum CommitPolicy {
     // sót một chữ (`dám` + `naanj`: `nhaanj` "nhận"; `săn` + `cim`: `chim`).
     var rivalEdits: Set<KeySpaceCorrector.Edit> = []
     if repeated { rivalEdits.insert(.adjacentKey) }
+    // Gõ lặp + sót chữ (`repeatInsert`) có bằng chứng ngữ cảnh mà hợp ngữ cảnh hơn rất nhiều
+    // (`TypoCorrector.repeatInsertRivalPromoteBits`): sửa thành nó (`khác` + `nhha` →
+    // "nhau", `kinh` + `dannh` → "doanh"). Ngưỡng cao vì một lỗi (gõ lặp) dễ hơn hai lỗi: thấp
+    // hơn thì "thợ" + `awwn` thành "săn", "có" + `ttaf` thành "tài" (GĐ17).
+    if s.edit.isRepeatedKey,
+       let r = best({ $0.edit == .repeatInsert && $0.hasContextEvidence }) {
+      let rBits = TypoCorrector.contextualBits(r)
+      if rBits - sBits >= TypoCorrector.repeatInsertRivalPromoteBits,
+         r.pairScore >= TypoCorrector.halfFixPromoteMinPairBits {
+        return promote(r) { other in
+          rBits - TypoCorrector.contextualBits(other) >= TypoCorrector.halfFixPromoteBits
+        }
+      }
+    }
     if s.edit == .dropDoubledMark || s.edit == .initialSpelling { rivalEdits.insert(.insertKey) }
     return weigh(
       best { rivalEdits.contains($0.edit) && $0.word != s.word }, abstainBits: TypoCorrector.halfFixRivalAbstainBits)

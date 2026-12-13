@@ -407,15 +407,15 @@ final class PhraseRetroCorrectionTests: SpellResetTestCase {
     }
   }
 
-  /// Lúc xuống từ vkey chỉ sửa được một nửa lỗi kép (bỏ phím lặp: `chhi` → "chi"); từ sau cho thấy
+  /// Lúc xuống từ vkey chỉ sửa được một nửa lỗi kép (bỏ phím lặp: `xaa` → "xa"); từ sau cho thấy
   /// bản thêm dấu hợp ngữ cảnh hai bên hơn hẳn: sửa ngược dù không thành cụm từ điển
   /// (`TypoCorrector.retroHalfFixUpgradeBits`; ca câu thật).
   func testRetroUpgradesHalfFixedDoubleTypo() {
     let line = Line()
-    line.type("keer ddiaj chhi")
-    XCTAssertEqual(line.text, "kể địa chi ", "lúc xuống từ: sửa một nửa")
-    line.type("nhaf")
-    XCTAssertEqual(line.text, "kể địa chỉ nhà ")
+    line.type("quan heej xaa")
+    XCTAssertEqual(line.text, "quan hệ xa ", "lúc xuống từ: sửa một nửa")
+    line.type("hooij")
+    XCTAssertEqual(line.text, "quan hệ xã hội ")
     for (method, words, expected) in [
       (TypingMethods.Telex, "thanhf ngheef quua laf", "thành nghề quả là "),
       (.Telex, "nhuwnng tay", "những tay "),
@@ -530,6 +530,51 @@ final class PhraseRetroCorrectionTests: SpellResetTestCase {
     for (words, expected) in [
       ("oong baf thif cuss", "ông bà thì cứ "),
       ("vowj nois onng vuwaf", "vợ nói ông vừa "),
+    ] {
+      let line = Line()
+      line.type(words)
+      XCTAssertEqual(line.text, expected, words)
+    }
+  }
+
+  // MARK: - Gõ lặp phím mà quên dấu / sót chữ, đường xuôi (GĐ17)
+
+  /// Bỏ phím lặp ra một chữ khớp cụm ("gia đinh", "địa chi", "biên phong") mà bản thêm dấu của đúng
+  /// chữ đó có cụm mạnh hơn hẳn: lấy bản thêm dấu (`CommitPolicy.promotingMarkedOverPhraseRepeat`).
+  func testPhraseFormingRepeatFixGivesWayToMarkedPhrase() {
+    for (words, expected) in [
+      ("trong gia ddinnh", "trong gia đình "),
+      ("sao ddiaj chhi", "sao địa chỉ "),
+      ("booj ddooij bieen phonng", "bộ đội biên phòng "),
+    ] {
+      let line = Line()
+      line.type(words)
+      XCTAssertEqual(line.text, expected, words)
+    }
+  }
+
+  /// Bỏ phím lặp không bằng chứng ("qua", "danh", "nha") mà cách đọc "gõ lặp + sót chữ" có cụm hợp
+  /// ngữ cảnh hơn rất nhiều: lấy nó (`TypoCorrector.repeatInsertRivalPromoteBits`).
+  func testRepeatFixGivesWayToFarBetterRepeatInsert() {
+    for (words, expected) in [
+      ("hangf quans kinh dannh", "hàng quán kinh doanh "),
+      ("chuyeen nganhf khacs nhha", "chuyên ngành khác nhau "),
+      ("trong khoangr thowif ggia", "trong khoảng thời gian "),
+    ] {
+      let line = Line()
+      line.type(words)
+      XCTAssertEqual(line.text, expected, words)
+    }
+  }
+
+  /// Gõ lặp thuần vẫn chỉ bỏ phím lặp khi cách đọc "gõ lặp + sót chữ" chỉ hơn ít ("có tà", không
+  /// thành "có tài"; "thợ ăn", không thành "thợ săn"), và bỏ phím lặp khớp cụm không có bản thêm dấu
+  /// mạnh hơn thì giữ ("học sinh").
+  func testPureRepeatStaysWhenRepeatInsertOnlySlightlyBetter() {
+    for (words, expected) in [
+      ("duf khoong cos ttaf", "dù không có tà "),
+      ("cho thowj awwn no", "cho thợ ăn no "),
+      ("hocj sinhh", "học sinh "),
     ] {
       let line = Line()
       line.type(words)

@@ -400,6 +400,17 @@ public enum TypoCorrector {
   /// `halfFixPromoteMinPairBits` (PMI): sửa luôn thành bản thêm dấu (`Candidate.markedByContext`).
   public static let halfFixPromoteBits = 4.0
   public static let halfFixPromoteMinPairBits = 1.0
+  /// Bỏ phím lặp đã khớp cụm mà bản thêm dấu của đúng chữ đó, có bằng chứng ngữ cảnh, hợp ngữ cảnh
+  /// hơn ít nhất chừng này bit: sửa thành bản thêm dấu (`gia` + `ddinnh` → "đình", `CommitPolicy
+  /// .promotingMarkedOverPhraseRepeat`). GĐ17, câu thật (nền đúng / sai 14.964 / 393): 4 bit →
+  /// 14.970 / 387 (7 ca sai thành đúng, 1 ca đúng thành sai); tổng hợp sai 71 → 51.
+  public static let phraseRepeatMarkedBits = 4.0
+  /// Sửa một nửa không bằng chứng (bỏ phím lặp) mà một cách đọc "gõ lặp + sót chữ" (`repeatInsert`)
+  /// có bằng chứng ngữ cảnh hợp ngữ cảnh hơn ít nhất chừng này bit và gắn với từ trước ≥
+  /// `halfFixPromoteMinPairBits`: sửa thành nó (`CommitPolicy.resolvingHalfFix`; `ggia` → "gian"
+  /// sau "khoảng thời"). GĐ17, câu thật kèm `phraseRepeatMarkedBits` (đúng / sai, ca đúng thành sai):
+  /// 6 bit → 14.977 / 379, 5 · **8 bit → 14.979 / 379, 1**; tổng hợp sai 37 ở cả hai.
+  public static let repeatInsertRivalPromoteBits = 8.0
   /// Sửa ngược (`CommitPolicy.retroCorrection`) không thay chữ vkey đã tự sửa lúc xuống từ khi chữ
   /// đó hợp ngữ cảnh hai bên hơn cách sửa ngược ít nhất chừng này bit (`contextualBits`, cặp với
   /// từ trước + từ sau): `cuua` → "của" rồi `tooi` giữ "của tôi", không thành "vua tôi". GĐ11, câu

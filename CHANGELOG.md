@@ -4,6 +4,27 @@
 
 ## [Chưa phát hành]
 
+### ✨ Gõ lặp phím mà quên dấu / sót chữ, đường xuôi (GĐ17)
+
+Nhóm sai lớn nhất còn lại là lỗi kép `dupPlus` ở đường gõ xuôi (141 ca). Theo vết nhánh, 102 ca là "bỏ phím lặp" của tầng cơ bản giữ nguyên tới cuối `CommitPolicy.tieredRanking`, 11 ca là bỏ phím lặp đã khớp cụm, nên luật "sửa tất định khớp cụm" trả ngay. 72 trong 102 ca bỏ phím lặp đó ra chữ chỉ khác dấu với đáp án, mà bản thêm dấu không hơn rõ (`mminh` "minh" / "mình" sau "năm sau"): chỉ có từ trước thì không phân xử được, GĐ11 đã thử và đổi gần 1 : 1 với `dup-lạc-cụm`. Hai luật dưới nhắm vào phần còn lại.
+
+- **Bỏ phím lặp đã khớp cụm nhường bản thêm dấu có cụm mạnh hơn hẳn** (`CommitPolicy.promotingMarkedOverPhraseRepeat`): bản thêm dấu của đúng chữ đó có bằng chứng ngữ cảnh và hợp ngữ cảnh hơn ≥ `TypoCorrector.phraseRepeatMarkedBits` (4 bit), và vẫn chắc chắn so với các ứng viên còn lại. `gia` + `ddinnh` → "gia đình", `ddiaj` + `chhi` → "địa chỉ", `bieen` + `phonng` → "biên phòng".
+- **Bỏ phím lặp không bằng chứng nhường "gõ lặp + sót chữ" hơn rất nhiều** (`CommitPolicy.resolvingHalfFix`): một ứng viên `repeatInsert` có bằng chứng ngữ cảnh, hơn ≥ `TypoCorrector.repeatInsertRivalPromoteBits` (8 bit) và gắn với từ trước ≥ `halfFixPromoteMinPairBits`, được nâng lên. `kinh` + `dannh` → "kinh doanh", `khacs` + `nhha` → "khác nhau", `thowif` + `ggia` → "thời gian", VNI `mai d9e6n1 co7` + `quua` ("mai đến cơ") → "quan". Ngưỡng cao vì một lỗi dễ hơn hai: ở 6 bit "thợ" + `awwn` thành "săn", "có" + `ttaf` thành "tài"; thêm luật bỏ dở khi hơn ≥ 2–4 bit thì đổi ca đúng lấy ca bỏ sót.
+
+| Câu thật (`TypoRealTextMeasurementTests`) | đúng | sai | sai → đúng | đúng → sai |
+|---|---|---|---|---|
+| Nền (`main` `9ea6e08`) | 14.964 (73,0%) | 393 (1,9%) | | |
+| chỉ luật cụm (4 bit) | 14.970 | 387 | 7 | 1 |
+| chỉ `repeatInsert` 6 bit | 14.971 | 385 | 11 | 4 |
+| `repeatInsert` 4 bit + bỏ dở ≥ 2 bit | 14.964 | 379 | 12 | 5 (+ 7 đúng → bỏ sót) |
+| cả hai, `repeatInsert` 6 bit | 14.977 | 379 | 18 | 5 |
+| **cả hai, `repeatInsert` 8 bit** | **14.979 (73,1%)** | **379 (1,8%)** | **16** | **1** |
+
+- Ca đúng thành sai: `rồi lân` + `laa` + `hoi3` (VNI) "la hỏi" thành "là hỏi". Thêm một ca bỏ sót thành sai: `ddoajj` "đoạt", nhóm phím kề.
+- keep-câu giữ 10 / 40.572. Bộ tổng hợp: sai 71 → 37, đúng 12.137 → 12.172, không ca nào đúng → sai; `dup-lạc-cụm`, keep-phrase, tiếng Anh, viết tắt không đổi. Bộ cụm không đổi.
+- Bộ cá nhân (`main` / GĐ17 trên cùng bản sao mô hình): tắt thói quen sai 75 → 73, đúng +2; bật thói quen sai 45 → 44, đúng +1; keep-cụm 0.
+- Tốc độ `typoRanking` (xen kẽ ABBA với `main`, 2 vòng): như nhau trong nhiễu. Nhánh bỏ phím lặp khớp cụm trước đây trả sớm, giờ tính thêm tầng mở rộng + tầng sâu như mọi chữ gõ sai khác (trần là ca dài nhất của bộ đo, `nghieengxx` ≈ 3,5 ms).
+
 ### ✨ Lỗi kép gõ lặp phím + sót chữ (GĐ16)
 
 38 ca câu thật sửa ngược không thể đúng vì đáp án không có trong ứng viên đều là một kiểu lỗi kép: gõ lặp một phím và sót một chữ (`hhi` = "hai", `rongg` = "trong", `cco` = "cho", `qaan` = "quan", `taa` = "tra"). Tầng sâu chỉ ghép bỏ phím lặp với chèn dấu hay phím kề (`repeatPlus`), chưa ghép với chèn chữ.
