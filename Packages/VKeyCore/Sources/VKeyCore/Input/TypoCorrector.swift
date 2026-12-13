@@ -435,6 +435,17 @@ public enum TypoCorrector {
   /// 14.866 / 438; lấy ứng viên đầu bảng thay vì ứng viên hợp hai bên nhất (2 và 4 bit) → 14.853 / 451
   /// (GĐ14).
   public static let retroRecheckBits = 4.0
+  /// Nấc thấp của `retroRecheckBits`: ứng viên chỉ cần hơn chữ đã tự sửa ≥ chừng này bit
+  /// (`contextualBits`) nếu riêng độ gắn với hai từ bên cạnh (`pairScore`) hơn ≥
+  /// `retroRecheckPairBits`. Chữ đã sửa thường là chữ phổ biến hơn mà không hợp ngữ cảnh: `dddos` →
+  /// "có", rồi `khoong`: "đó không"; `lamff` → "là", rồi `cachs`: "làm cách"; `ceets` → "kết", rồi
+  /// `thif`: "chết thì". Câu thật (nền `main` `d98d724`): sai 432 → 421 (12 ca sai thành đúng, 1 ca
+  /// đúng thành sai: "bị nạn vì" thành "bị hận vì"); bộ tổng hợp, bộ cụm, bộ cá nhân không đổi ca
+  /// nào. Nấc (sai câu thật / ca hại): 0,5 + 3 → 419 / 1; 1 + 2,5 → 422 / 2; 1 + 4 → 423 / 0;
+  /// 1,5 + 3 → 425 / 0 (GĐ15).
+  public static let retroRecheckLowBits = 1.0
+  /// Xem `retroRecheckLowBits`.
+  public static let retroRecheckPairBits = 3.0
   /// Phím lặp ở phụ âm đầu (`KeySpaceCorrector.hasDoubledInitialConsonant`: `ttre`, `llam`) chắc
   /// chắn là lỗi, nên ở `CommitPolicy.resolvingHalfFix` bản thêm dấu được nâng mà không cần gắn với
   /// từ trước khi: hợp ngữ cảnh hơn bản sửa một nửa ít nhất `doubledInitialPromoteBits`, hơn MỌI

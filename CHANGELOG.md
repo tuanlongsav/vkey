@@ -4,6 +4,25 @@
 
 ## [Chưa phát hành]
 
+### ✨ Sửa ngược: chữ đã tự sửa thua hẳn về độ gắn hai bên (GĐ15)
+
+Sau GĐ14 còn 85 ca chữ vkey đã tự sửa sai mà xếp hạng sửa ngược vẫn đặt chữ sai lên đầu. Nhóm lớn nhất (34 ca, `nnam` → "nam", đáp án "năm") là bỏ phím lặp thua một sửa thêm bước (`repeatPlus`); khoảng cách điểm ngữ cảnh ở đây (−6 đến +4 bit) chồng lên khoảng của 167 ca vkey bỏ phím lặp đúng mà cũng có ứng viên `repeatPlus` (152 / 167 ca nằm trong đó), nên chỉnh ngưỡng nào gỡ được chúng cũng đổi sai nhiều ca đúng. Phần gỡ được là các ca chữ sai phổ biến hơn nên tổng điểm chỉ thua đáp án ít, nhưng riêng độ gắn với hai từ bên cạnh thì thua hẳn.
+
+- **Hơn ít mà gắn hai bên hơn hẳn cũng thay.** Ứng viên hơn chữ đã tự sửa ≥ 1 bit (`TypoCorrector.retroRecheckLowBits`) và riêng độ gắn hai bên (`pairScore`) hơn ≥ 3 bit (`retroRecheckPairBits`) thì thay, cạnh nấc 4 bit của GĐ14. `dddos` → "có", rồi `khoong`: "đó không"; `lamff` → "là", rồi `cachs`: "làm cách"; `ceets` → "kết", rồi `thif`: "chết thì"; `ccon` → "con", rồi `hieenj`: "còn hiện".
+- Bỏ dấu đôi (`saao` → "sao") cũng không bị đổi sang một sửa phải thêm bước nữa (`repeatPlus`), như bỏ phím lặp ở GĐ14: "học nên sao ông" không thành "sai ông". Ở nấc 4 bit phần trừ này không đổi kết quả đúng / sai ca đo nào.
+
+| Câu thật (`TypoRealTextMeasurementTests`) | đúng | sai | ca sai → đúng / đúng → sai |
+|---|---|---|---|
+| Nền (`main` `d98d724`) | 14.872 (72,6%) | 432 (2,1%) | |
+| 1,5 bit + cặp 3 bit | 14.879 | 425 | 7 / 0 |
+| 1 bit + cặp 4 bit | 14.881 | 423 | 9 / 0 |
+| **1 bit + cặp 3 bit** | **14.883** | **421** | **12 / 1** |
+| 1 bit + cặp 2,5 bit | 14.882 | 422 | 12 / 2 |
+| 0,5 bit + cặp 3 bit | 14.885 | 419 | 14 / 1 |
+
+- Ca hại duy nhất: `naanj` → "nạn", rồi `vif`: "bị hận vì". 0,5 bit gỡ thêm 2 ca nhưng gần như bỏ điều kiện tổng điểm, nên chưa lấy. keep-câu giữ 10 / 40.572. Bộ tổng hợp, bộ cụm, bộ cá nhân (tắt / bật luật trên cùng bản sao mô hình): không đổi ca nào.
+- 12 ca sửa được gồm 10 ca nhóm 85 và 2 ca khác. Còn 75 ca nhóm này, phần lớn chữ sai và đáp án ngang nhau về ngữ cảnh; cần thêm dữ liệu (cụm ba chữ, thói quen cá nhân) chứ không phải chỉnh ngưỡng.
+
 ### ✨ Sửa ngược xét lại chữ đã tự sửa (GĐ14)
 
 GĐ13 để lại 167 ca chữ vkey đã tự sửa sai lúc xuống từ mà sửa ngược không đổi. Theo xếp hạng sửa ngược (có từ sau): 106 ca vẫn xếp chữ sai lên đầu dù đáp án có trong 8 ứng viên đầu, thường vì chi phí sửa (bỏ phím lặp rẻ hơn sửa thêm một bước) chứ không vì ngữ cảnh; 38 ca đáp án không có trong 8 ứng viên đầu; 18 ca đáp án đứng đầu nhưng không thành cụm hay chưa đủ chắc nên không áp; 5 ca ứng viên đầu bảng là một chữ thứ ba.

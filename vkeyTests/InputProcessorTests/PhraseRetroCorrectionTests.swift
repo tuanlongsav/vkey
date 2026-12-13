@@ -481,6 +481,32 @@ final class PhraseRetroCorrectionTests: SpellResetTestCase {
     XCTAssertEqual(line.text, "chấp nhận cho trả ")
   }
 
+  // MARK: - Chữ đã tự sửa thua hẳn về độ gắn hai bên (GĐ15)
+
+  /// Ứng viên chỉ hơn chữ đã tự sửa ít (`TypoCorrector.retroRecheckLowBits`) nhưng gắn với hai từ
+  /// bên cạnh hơn hẳn (`retroRecheckPairBits`): sửa ngược thay (ca câu thật, trước GĐ15 thành
+  /// "có không", "là cách", "kết thì", "con hiện").
+  func testRetroReplacesAutoCorrectionThatFitsNeighboursMuchWorse() {
+    for (words, expected) in [
+      ("mowis bieets dddos khoong", "mới biết đó không "),
+      ("aays ddax lamff cachs", "ấy đã làm cách "),
+      ("con ddax ceets thif", "con đã chết thì "),
+      ("ccon hieenj", "còn hiện "),
+    ] {
+      let line = Line()
+      line.type(words)
+      XCTAssertEqual(line.text, expected, words)
+    }
+  }
+
+  /// Bỏ dấu đôi không bị đổi sang một sửa thêm bước (`repeatPlus`), dù ứng viên kia gắn hai bên
+  /// hơn: "sao ông" không thành "sai ông".
+  func testRetroRecheckKeepsDoubledMarkFix() {
+    let line = Line()
+    line.type("hocj neen saao oong")
+    XCTAssertEqual(line.text, "học nên sao ông ")
+  }
+
   // MARK: - Viết tắt kỹ thuật
 
   /// `ocr` sau chữ Việt từng thành "cỏ" (đảo phím `cor`, nhật ký gõ thật 6.9); `OCR` viết hoa

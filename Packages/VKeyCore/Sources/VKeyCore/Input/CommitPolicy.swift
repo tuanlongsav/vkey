@@ -744,14 +744,22 @@ public enum CommitPolicy {
                 .filter({ c in
                   c.word != shownCandidate.word && c.word != typed.nfcLowercased
                     && !(shownCandidate.edit.isRepeatedKey && c.edit == .repeatPlus)
+                    && !(shownCandidate.edit == .dropDoubledMark && c.edit == .repeatPlus)
                 })
                 .max(by: { TypoCorrector.contextualBits($0) < TypoCorrector.contextualBits($1) }),
               TypoCorrector.contextualBits(better) - TypoCorrector.contextualBits(shownCandidate)
-                >= TypoCorrector.retroRecheckBits {
+                >= TypoCorrector.retroRecheckBits
+                || (TypoCorrector.contextualBits(better) - TypoCorrector.contextualBits(shownCandidate)
+                      >= TypoCorrector.retroRecheckLowBits
+                    && better.pairScore - shownCandidate.pairScore >= TypoCorrector.retroRecheckPairBits) {
       // Chữ vkey đã tự sửa lúc xuống từ (chưa biết từ sau) mà, có từ sau, một ứng viên khác hợp ngữ
       // cảnh hai bên hơn hẳn: thay, dù không thành cụm (`laixx` → "lại", rồi `suaats`: "lãi suất").
       // Chiều ngược của luật giữ ở trên. Bỏ phím lặp thì không đổi sang một sửa phải thêm bước nữa
       // (`chho` → "cho", rồi `trar`: không thành "chi trả") (`TypoCorrector.retroRecheckBits`, GĐ14).
+      // Hơn ít (≥ `retroRecheckLowBits`) cũng thay khi riêng độ gắn hai bên hơn ≥
+      // `retroRecheckPairBits` (`lamff` → "là", rồi `cachs`: "làm cách"). Ở cả hai nấc, bỏ dấu đôi
+      // (`saao` → "sao") cũng không đổi sang một sửa thêm bước (ở nấc 4 bit không đổi kết quả đúng / sai ca đo nào)
+      // (GĐ15).
       accepted = better
       recheckOverride = true
     }
