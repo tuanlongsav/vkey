@@ -630,6 +630,39 @@ final class PhraseRetroCorrectionTests: SpellResetTestCase {
     }
   }
 
+  // MARK: - Đảo hai phím liền nhau (GĐ19)
+
+  /// Đảo hai phím liền nhau không có bằng chứng ngữ cảnh vẫn được tự sửa khi hơn hạng nhì chỉ một
+  /// chút: hạng nhì thường là chữ bỏ phím đầu, hiếm hơn hẳn ("ám", "ào", "ôi") (`TypoCorrector.uncontestedSwapGap`;
+  /// ca câu thật, trước GĐ19 giữ nguyên phím thô). Cả đường xuôi lẫn sửa ngược khi có từ sau.
+  func testSwapGuessAppliesWithSmallLead() {
+    for (method, words, expected) in [
+      (TypingMethods.Telex, "maats atats", "mất tất "),
+      (.Telex, "dduwas anof", "đứa nào "),
+      (.Telex, "khi otoi", "khi tôi "),
+      (.VNI, "to6i lie6n tuc5 l6en", "tôi liên tục lên "),
+      (.Telex, "laij gawpj ireeng thu", "lại gặp riêng thu "),
+      (.Telex, "nhuwngx lucs wor nhaf", "những lúc ở nhà "),
+    ] {
+      let line = Line(method)
+      line.type(words)
+      XCTAssertEqual(line.text, expected, words)
+    }
+  }
+
+  /// Cách biệt đảo phím không hạ về 0: đảo phím sát nút một cách đọc khác thì vẫn giữ phím thô
+  /// (nấc 0 đổi `nya2` thành "này", `bwats` thành "bắt" — đáp án "nhà", "bất").
+  func testSwapGuessNeedsSomeLead() {
+    for (method, words, expected) in [
+      (TypingMethods.VNI, "vu7t1 rac1 kha8p1 nya2", "vứt rác khắp nya2 "),
+      (.Telex, "khoong nawmf trong bwats", "không nằm trong bwats "),
+    ] {
+      let line = Line(method)
+      line.type(words)
+      XCTAssertEqual(line.text, expected, words)
+    }
+  }
+
   // MARK: - Viết tắt kỹ thuật
 
   /// `ocr` sau chữ Việt từng thành "cỏ" (đảo phím `cor`, nhật ký gõ thật 6.9); `OCR` viết hoa

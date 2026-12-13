@@ -4,6 +4,32 @@
 
 ## [Chưa phát hành]
 
+### ✨ Tự sửa đảo hai phím liền nhau khi hơn hạng nhì một chút (GĐ19)
+
+Sau GĐ18, nhóm sai lớn nhất vẫn là lỗi kép (`dupPlus` 126, `retro-dupPlus` 82), nhưng phần lớn chỉ khác dấu với đáp án mà ngữ cảnh không phân xử (GĐ11, GĐ17, GĐ18 đều đã thử). Vết xếp hạng các nhóm lỗi đơn cho thấy chỗ lợi hơn: đảo hai phím (`swap`) bỏ sót 492 ca, trong đó 263 ca đáp án đứng đầu xếp hạng mà vkey vẫn giữ phím thô, vì hạng nhì (199 ca là bỏ phím) sát điểm. Đảo phím phạt −2,0, bỏ phím chỉ −1,5, nên sau "đứa" `anof` có "nào" hơn "ào" chưa tới `uncontestedGuessGap` (1,5), dù "ào" hiếm hơn hẳn.
+
+- **Đảo hai phím có cách biệt riêng** `TypoCorrector.uncontestedSwapGap` (0,25) trong `markingUncontested` thay cho 1,5: sửa phỏng đoán đảo phím không có bằng chứng ngữ cảnh được tự áp khi hơn hạng nhì ≥ 0,25 điểm (các điều kiện khác của `uncontestedGuess` giữ nguyên). `maats` + `atats` → "mất tất", `dduwas` + `anof` → "đứa nào", `khi` + `otoi` → "khi tôi", VNI `l6en` → "lên"; sửa ngược `ireeng` + `thu` → "riêng thu", `wor` + `nhaf` → "ở nhà".
+
+| Câu thật (`TypoRealTextMeasurementTests`) | đúng | sai | bỏ sót → đúng | → sai |
+|---|---|---|---|---|
+| Nền (`main` `544e5da`) | 15.001 (73,2%) | 357 (1,7%) | | |
+| đảo phím 1 | 15.068 | 357 | 67 | 0 |
+| đảo phím 0,75 | 15.105 | 357 | 104 | 0 |
+| đảo phím 0,5 | 15.156 | 356 | 154 | 0 |
+| **đảo phím 0,25** | **15.203 (74,2%)** | **357 (1,7%)** | **201** | **1** |
+| đảo phím 0 | 15.254 | 359 | 252 | 3 |
+| bỏ phím 1,25 (thay vì 1,5) | 15.043 | 359 | 42 | 2 |
+| bỏ phím 1 | 15.090 | 371 | 90 | 14 |
+| chèn phím 0,75 (thay vì 1) | 15.142 | 360 | 141 | 3 |
+| chèn phím 0,5 | 15.270 | 376 | 270 | 19 |
+| đảo phím 0,25 + chèn phím 0,75 | 15.344 | 360 | 342 | 4 |
+
+- Nấc chọn: `swap` đúng 559 → 666, `retro-swap` 722 → 815, sai 17 → 16 (`gaanf giar` + `alr` + `cuwowif`: "lả cười", trước là "ả cười"); thêm 2 ca `dupPlus`. Một ca bỏ sót thành sai: `ohas` + `hown` thành "hoá hơn" (đáp án "khá hơn"). Không ca đúng nào thành sai. Nấc 0 đổi `nya2` (sau "vứt rác khắp") thành "này", `bwats` (sau "không nằm trong") thành "bắt".
+- Không chọn hạ cách biệt chèn phím / bỏ phím: chèn phím 0,75 gỡ thêm 141 ca nhưng đổi VNI `lam1`, Telex `lams` (đáp án "lắm") thành "làm"; bỏ phím làm sai tăng ngay. Thử thêm cách đọc đảo phím làm đối thủ cho bỏ phím lặp (như phím kề, GĐ9): 15.001 / 356, gần như không đổi, bỏ.
+- keep-câu giữ 10 / 40.572. Bộ tổng hợp và bộ cụm: tệp ca giống hệt nền (bộ tổng hợp sai 32; `dup-lạc-cụm`, keep-phrase, tiếng Anh, viết tắt không đổi).
+- Bộ cá nhân (`main` / GĐ19 trên cùng bản sao mô hình): tắt thói quen 31 ca bỏ sót thành đúng, bật 19; không ca nào đổi theo hướng khác; sai giữ nguyên, keep-cụm 0.
+- Tốc độ (xen kẽ ABBA với `main`, 4 vòng, máy tải ≈ 9,5): `typoRanking` ba tầng nhanh nhất 3,51 / 3,44 ms, trung vị 3,80 / 4,04 ms (`main` / GĐ19), trong nhiễu; luật chỉ đổi một ngưỡng so sánh, không thêm phép tính.
+
 ### ✨ Sửa ngược lỗi kép: chữ đã tự sửa và từ sau (GĐ18)
 
 Sau GĐ17, nhóm sai lớn thứ hai là sửa ngược lỗi kép `retro-dupPlus` (103 ca). Theo vết xếp hạng sửa ngược, cả 103 ca đều có đáp án trong 12 ứng viên đầu: 72 ca vkey đã tự sửa sai lúc xuống từ mà sửa ngược giữ nguyên, 31 ca sửa ngược chọn sai (16 trên chữ đã tự sửa, 15 trên chữ thô). Trong 72 ca kia, phần lớn chỉ khác dấu với đáp án (`nnam` "nam" / "năm", `ccon` "con" / "còn") mà độ gắn hai bên không phân xử: mô phỏng hạ ngưỡng nâng bản thêm dấu (`retroHalfFixUpgradeBits`) ở mọi nấc đều làm hỏng nhiều ca hơn sửa được. Hai luật dưới nhắm vào phần còn lại.

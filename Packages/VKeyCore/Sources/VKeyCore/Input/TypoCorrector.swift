@@ -523,6 +523,14 @@ public enum TypoCorrector {
   /// 1,5 / 0,5 → 67,2 / 680 · 1,25 / 1 → 67,0 / 667 · 1 / 1 → 67,4 / 676 (viết tắt bị đổi 13 → 16).
   public static let uncontestedGuessGap = 1.5
   public static let uncontestedInsertGap = 1.0
+  /// Cách biệt riêng cho đảo hai phím liền nhau (`anof` → "nào", `otoi` → "tôi"): hạng nhì của một
+  /// chữ đảo phím thường là chữ bỏ phím đầu ("ào", "ôi"), hiếm hơn hẳn mà vẫn sát điểm vì bỏ phím
+  /// phạt nhẹ hơn đảo phím. GĐ19, câu thật (nền đúng / sai 15.001 / 357; ca bỏ sót thành đúng, ca
+  /// thành sai): 1 → 15.068 / 357, 67, 0 · 0,75 → 15.105 / 357, 104, 0 · 0,5 → 15.156 / 356, 154,
+  /// 0 · **0,25 → 15.203 / 357, 201, 1** · 0 → 15.254 / 359, 252, 3. Bộ tổng hợp, bộ cụm, keep-câu
+  /// không đổi ở mọi nấc. Bỏ phím (`dropKey`) giữ `uncontestedGuessGap`: 1,25 → 15.043 / 359, 1 →
+  /// 15.090 / 371.
+  public static let uncontestedSwapGap = 0.25
   /// Cách biệt cho lỗi kép `repeatPlus` có phím lặp ở phụ âm đầu (`markingUncontested(allowsRepeatPlus:)`):
   /// phím lặp chắc chắn là lỗi, câu hỏi chỉ còn là bước sửa thứ hai, nên so như chèn phím dấu.
   public static let uncontestedDoubledInitialGap = 1.0
@@ -553,7 +561,8 @@ public enum TypoCorrector {
       let gap = top.edit == .repeatPlus
         ? uncontestedDoubledInitialGap
         : (top.edit.requiresContext || top.edit == .dropAdjacentExtra
-          ? uncontestedInsertGap : uncontestedGuessGap)
+          ? uncontestedInsertGap
+          : (top.edit == .swapAdjacent ? uncontestedSwapGap : uncontestedGuessGap))
       guard uncontestedScore(top) - uncontestedScore(r.candidates[1]) >= gap else { return nil }
     } else {
       guard top.zipf >= uncontestedSoleMinZipf else { return nil }
