@@ -536,10 +536,10 @@ public enum CommitPolicy {
   /// hoặc phím số dấu, `l7p1` → "lớp") và không dạng viết tắt, `staged` (lựa chọn của các tầng
   /// trước) không chắc một chữ khác bằng một sửa tự áp được (sửa an toàn, có bằng chứng; một sửa
   /// phỏng đoán không bằng chứng thì không: `khac` → "khác", không phải "kha"), và chữ sửa có dấu
-  /// hoặc phím thô từ `uncontestedUnmarkedMinKeys` phím (`lol` không thành "lo"). Phím lặp ở phụ
-  /// âm đầu (`KeySpaceCorrector.hasDoubledInitialConsonant`) chắc chắn là lỗi nên lỗi kép
-  /// `repeatPlus` cũng được xét như sửa phỏng đoán (`thiếu` + `khhach` → "khách": bỏ phím lặp ra
-  /// "khach" không phải chữ, chỉ còn bước quên dấu).
+  /// hoặc phím thô từ `uncontestedUnmarkedMinKeys` phím (`lol` không thành "lo"). Phím lặp chắc
+  /// chắn là lỗi nên lỗi kép `repeatPlus` mà bước hai chỉ thêm dấu cũng được xét như sửa phỏng đoán
+  /// (`thiếu` + `khhach` → "khách": bỏ phím lặp ra "khach" không phải chữ, chỉ còn bước quên dấu;
+  /// GĐ21: mọi vị trí phím lặp, `đâu` + `bietts` → "biết").
   static func uncontestedGuess(
     _ full: TypoCorrector.Result,
     staged: TypoCorrector.Result,
@@ -550,14 +550,13 @@ public enum CommitPolicy {
     halfFixes: [String] = []
   ) -> TypoCorrector.Result? {
     guard rawInput.count <= KeySpaceCorrector.maxInsertKeyKeys else { return nil }
-    // Lỗi kép phím lặp ở phụ âm đầu: chỉ khi bước thứ hai chỉ THÊM dấu vào chữ bỏ phím lặp
-    // (`halfFixes`, chữ gõ ra từ các bản bỏ phím lặp, có thể không có thật): `khhach` ("khach")
-    // → "khách"; `nggy` ("ngy") không thành "ngu" — đổi chữ cái (phím kề) mà gõ sót một chữ
-    // ("ngay") thì lỗi kép không gõ lại được.
-    let repeatPlusAllowed = KeySpaceCorrector.hasDoubledInitialConsonant(rawInput, method: method)
-      && full.best.map { top in
-        halfFixes.contains { $0.nfcLowercased.vietnameseFolded == top.word.vietnameseFolded }
-      } == true
+    // Lỗi kép gõ lặp phím: chỉ khi bước thứ hai chỉ THÊM dấu vào chữ bỏ phím lặp (`halfFixes`, chữ
+    // gõ ra từ các bản bỏ phím lặp, có thể không có thật): `khhach` ("khach") → "khách", `bietts`
+    // ("biets") → "biết"; `nggy` ("ngy") không thành "ngu" — đổi chữ cái (phím kề) mà gõ sót một
+    // chữ ("ngay") thì lỗi kép không gõ lại được. Trước GĐ21 chỉ khi phím lặp ở phụ âm đầu.
+    let repeatPlusAllowed = full.best.map { top in
+      halfFixes.contains { $0.nfcLowercased.vietnameseFolded == top.word.vietnameseFolded }
+    } == true
     if staged.isConfident, let s = staged.best, s.word != full.best?.word, s.isAutoApplicable {
       return nil
     }
@@ -752,6 +751,12 @@ public enum CommitPolicy {
       accepted = uncontestedGuess(
         ranked, staged: .empty, rawInput: raw, method: method, env: replayEnv, original: typed,
         halfFixes: variants.filter { $0.edit.isRepeatedKey }.map(\.word))?.best
+      // Lỗi kép không đối thủ trùng chữ vkey đã tự sửa lúc xuống từ (cùng luật, chưa có từ sau):
+      // không phải cách sửa mới, coi như chưa nhận gì để các luật xét lại dưới đây còn đổi được
+      // (`moiss` → "mọi", rồi `bieets`: "mới biết"; VNI `caa` → "cả", rồi `cua3`: "cha của") (GĐ21).
+      if let a = accepted, a.edit == .repeatPlus, a.word == previous.shown.nfcLowercased {
+        accepted = nil
+      }
     }
     // Sửa ngược trên chữ thô chọn được cụm từ điển, nhưng một ứng viên khác hợp ngữ cảnh hai bên
     // hơn hẳn nhờ gắn với chính hai từ bên cạnh (không chỉ nhờ phổ biến): lấy ứng viên đó. Cụm

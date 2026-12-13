@@ -542,9 +542,23 @@ public enum TypoCorrector {
   /// không đổi ở mọi nấc. Bỏ phím (`dropKey`) giữ `uncontestedGuessGap`: 1,25 → 15.043 / 359, 1 →
   /// 15.090 / 371.
   public static let uncontestedSwapGap = 0.25
-  /// Cách biệt cho lỗi kép `repeatPlus` có phím lặp ở phụ âm đầu (`markingUncontested(allowsRepeatPlus:)`):
-  /// phím lặp chắc chắn là lỗi, câu hỏi chỉ còn là bước sửa thứ hai, nên so như chèn phím dấu.
-  public static let uncontestedDoubledInitialGap = 1.0
+  /// Cách biệt cho lỗi kép `repeatPlus` mà bước thứ hai chỉ THÊM dấu vào chữ bỏ phím lặp
+  /// (`markingUncontested(allowsRepeatPlus:)`, điều kiện ở `CommitPolicy.uncontestedGuess`): phím
+  /// lặp là lỗi chắc chắn, câu hỏi chỉ còn là bước quên dấu, nên so như chèn phím dấu. GĐ10 chỉ cho
+  /// phím lặp ở phụ âm đầu (`khhach` → "khách"); GĐ21 cho mọi vị trí (`bietts` → "biết", VNI
+  /// `cacch` → "cách", `nhieuff` → "nhiều"). Câu thật (nền 15.338 / 358; ca bỏ sót thành đúng, ca
+  /// đúng thành sai): 1 → 15.405 / 360, 69, 2 · 0,75 → 15.418 / 362, 84, 4 · 0,5 → 15.424 / 363, 91, 5;
+  /// hai ca hại của nấc 1 qua sửa ngược, gỡ ở `CommitPolicy.retroCorrection` (chữ không đối thủ
+  /// trùng chữ đang hiện, đo khi chỉ áp cho lỗi kép không ở phụ âm đầu): **1 → 15.407 / 358, 69,
+  /// 0** · 0,75 → 2 ca hại còn lại (`hanngx` → "hàng", `veeef` → "vé"; đáp án "hãng", "về"). Áp cho
+  /// mọi lỗi kép, cùng `uncontestedAdjacentExtraGap`: 15.438 / 357, thêm 1 ca sai thành đúng.
+  public static let uncontestedRepeatMarkGap = 1.0
+  /// Cách biệt cho bỏ phím thừa kề phím dấu thanh vừa gõ (`dropAdjacentExtra`: `bansd` → "bán",
+  /// `thaayfd` → "thầy"): ngón trượt sau phím dấu là lỗi rõ hơn chèn phím. Trước GĐ21 dùng
+  /// `uncontestedInsertGap`. Câu thật (nền 15.338 / 358): 0,5 → 15.362 / 358, 24 ca bỏ sót thành
+  /// đúng · **0,25 → 15.368 / 358, 30**, không ca nào thành sai; mô phỏng dưới 0,25 thêm `chủ` +
+  /// `aswn` → "án" (đáp án "ăn"). Đổi thanh đã gõ vẫn cần `uncontestedToneChangeGap`.
+  public static let uncontestedAdjacentExtraGap = 0.25
   /// Ứng viên duy nhất (không có đối thủ nào) phải phổ biến tối thiểu chừng này (Zipf). Nấc 2,5
   /// không thêm ca nào, nấc 4 mất 22 ca đúng.
   public static let uncontestedSoleMinZipf = 3.0
@@ -572,8 +586,8 @@ public enum TypoCorrector {
   /// `r` với ứng viên đầu đánh dấu `uncontested` và chắc chắn, khi nó là sửa phỏng đoán một bước
   /// (`KeySpaceCorrector.Edit.isGuessEdit`) không có bằng chứng ngữ cảnh, không ứng viên nào có bằng chứng,
   /// và hơn hạng nhì ít nhất cách biệt của loại sửa (ứng viên duy nhất: đủ phổ biến). `nil` nếu không.
-  /// `allowsRepeatPlus`: cả lỗi kép `repeatPlus` khi phím lặp nằm ở phụ âm đầu
-  /// (`KeySpaceCorrector.hasDoubledInitialConsonant`: `khhach` → "khách"), xem
+  /// `allowsRepeatPlus`: cả lỗi kép `repeatPlus` khi bước thứ hai chỉ thêm dấu vào chữ bỏ phím lặp
+  /// (`khhach` → "khách", `bietts` → "biết"), cách biệt `uncontestedRepeatMarkGap`, xem
   /// `CommitPolicy.uncontestedGuess`.
   /// `original`: chữ người gõ thấy trước khi sửa, để so thanh (`uncontestedToneChangeGap`).
   static func markingUncontested(
@@ -584,12 +598,13 @@ public enum TypoCorrector {
           !r.candidates.contains(where: \.hasContextEvidence)
     else { return nil }
     if r.candidates.count >= 2 {
-      // Gõ trượt sau phím dấu (`donjk` → "dọn") hay gặp như quên phím dấu: cùng cách biệt.
+      // Gõ trượt sau phím dấu (`donjk` → "dọn"): cách biệt riêng, nhỏ hơn chèn phím (GĐ21).
       let gap = top.edit == .repeatPlus
-        ? uncontestedDoubledInitialGap
+        ? uncontestedRepeatMarkGap
         : (top.edit.requiresContext || top.edit == .dropAdjacentExtra
           ? (changesTypedTone(top.word, original: original)
-            ? uncontestedToneChangeGap : uncontestedInsertGap)
+            ? uncontestedToneChangeGap
+            : (top.edit == .dropAdjacentExtra ? uncontestedAdjacentExtraGap : uncontestedInsertGap))
           : (top.edit == .swapAdjacent ? uncontestedSwapGap : uncontestedGuessGap))
       guard uncontestedScore(top) - uncontestedScore(r.candidates[1]) >= gap else { return nil }
     } else {

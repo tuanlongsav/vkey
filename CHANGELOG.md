@@ -4,6 +4,33 @@
 
 ## [Chưa phát hành]
 
+### ✨ Tự sửa gõ lặp phím kèm quên dấu ở mọi vị trí, phím thừa kề phím dấu (GĐ21)
+
+Sau GĐ20, nhóm bỏ sót lớn nhất là lỗi kép gõ lặp phím (`dupPlus` 726, `retro-dupPlus` 590). Vết xếp hạng ba tầng của mọi ca câu thật cho thấy một phần đáp án đã đứng đầu mà vkey vẫn giữ phím thô: lỗi kép `repeatPlus` mà bước hai chỉ THÊM dấu vào chữ bỏ phím lặp (`bietts`: bỏ `t` ra "biết" thiếu dấu, `cacch`, `nhieuff`) chỉ được tự áp như sửa không đối thủ khi phím lặp nằm ở phụ âm đầu (GĐ10, `khhach` → "khách"). Mô phỏng trên vết: hơn hạng nhì ≥ 0,75 điểm có 70 ca bỏ sót đáp án đứng đầu, không ca nào hại. Cùng vết, bỏ phím thừa kề phím dấu (`dropAdjacentExtra`) hơn hạng nhì 0,25–0,75 điểm có 43 ca đúng, 1 ca hại.
+
+- **Lỗi kép chỉ thêm dấu được tự áp ở mọi vị trí phím lặp** (`TypoCorrector.uncontestedRepeatMarkGap`, 1,0, như phụ âm đầu trước đây), các điều kiện khác của `uncontestedGuess` giữ nguyên. `lúc đó đâu` + `bietts` → "biết", VNI `tình hình` + `cacch` → "cách", `khơi dậy` + `nhieuff` → "nhiều", `nhận` + `nguuoon` → "nguồn"; sửa ngược `giiuwa` + `truwowngf` → "giữa trường". Bước hai đổi chữ cái (phím kề, chèn chữ) vẫn không tự áp.
+- **Sửa ngược vẫn xét lại chữ lỗi kép đã tự sửa.** Sửa ngược cũng gọi `uncontestedGuess`; với luật trên, nó "nhận" đúng chữ vkey vừa tự sửa lúc xuống từ, nên các luật xét lại GĐ14 không còn chạy: `moiss` → "mọi" rồi `bieets` ra "mọi biết" (trước là "mới biết"), VNI `caa` + `cua3` ra "cả của" (trước "cha của"). Nay một `repeatPlus` không đối thủ trùng chữ đang hiện không tính là cách sửa đã nhận (`CommitPolicy.retroCorrection`). Dùng ngưỡng giữ 4 bit (`retroKeepCorrectionBits`) cho chữ lỗi kép đã tự sửa thì hỏng 5 ca GĐ18 ("của mình" thành "cha mình"…) mà không gỡ 2 ca này; bỏ chữ trùng chữ đang hiện cho MỌI loại sửa thì xáo 11 ca nhóm khác (6 sai → đúng, 5 đúng → sai).
+- **Phím thừa kề phím dấu thanh cần hơn hạng nhì 0,25 điểm** (`TypoCorrector.uncontestedAdjacentExtraGap`) thay vì 0,75 của chèn phím: `người` + `bansd` → "bán", `của` + `caatsd` → "cất", `học` + `duwjn` → "dự", `một` + `thaayfd` → "thầy". Đổi thanh đã gõ vẫn cần `uncontestedToneChangeGap`; dưới 0,25 thì `chủ` + `aswn` thành "án" (đáp án "ăn").
+
+| Câu thật (`TypoRealTextMeasurementTests`) | đúng | sai | bỏ sót → đúng | đúng → sai |
+|---|---|---|---|---|
+| Nền (`main` `74e5d65`) | 15.338 (74,8%) | 358 (1,7%) | | |
+| lỗi kép 1 | 15.405 | 360 | 69 | 2 |
+| lỗi kép 0,75 | 15.418 | 362 | 84 | 4 |
+| lỗi kép 0,5 | 15.424 | 363 | 91 | 5 |
+| lỗi kép 1 + giữ 4 bit cho lỗi kép đã tự sửa | 15.401 | 364 | 69 (+1 sai → đúng) | 7 |
+| lỗi kép 1 + bỏ chữ trùng chữ đang hiện, mọi loại sửa | 15.408 | 357 | 69 (+6 sai → đúng) | 5 |
+| lỗi kép 1 + bỏ chữ trùng, chỉ lỗi kép không ở phụ âm đầu | 15.407 | 358 | 69 | 0 |
+| phím thừa kề phím dấu 0,5 | 15.362 | 358 | 24 | 0 |
+| phím thừa kề phím dấu 0,25 | 15.368 | 358 | 30 | 0 |
+| lỗi kép 0,75 + bỏ chữ trùng (hẹp) + phím thừa 0,25 | 15.450 | 360 | 114 | 2 |
+| **lỗi kép 1 + bỏ chữ trùng (mọi lỗi kép) + phím thừa 0,25** | **15.438 (75,3%)** | **357 (1,7%)** | **99 (+1 sai → đúng)** | **0** |
+
+- Nấc chọn: `dupPlus` đúng 889 → 918, `retro-dupPlus` 1.084 → 1.125 (sai 82 → 81: `goij ddieenj` + `cco` + `anh` thành "cho anh", trước là "cơ anh"), `extraMark` 1.010 → 1.030, `retro-extraMark` 1.034 → 1.044; các nhóm khác không đổi một ca. Lỗi kép 0,75 thêm 2 ca hại ở `retro-dup`: `hanngx` thành "hàng" (đáp án "hãng"), `veeef` thành "vé" (đáp án "về").
+- keep-câu giữ 10 / 40.572. Bộ tổng hợp và bộ cụm: tệp ca giống hệt nền ở mọi nấc (bộ tổng hợp sai 32; `dup-lạc-cụm`, keep-phrase, tiếng Anh, viết tắt không đổi).
+- Bộ cá nhân (`main` / GĐ21 trên cùng bản sao mô hình): tắt thói quen 13 ca bỏ sót thành đúng, bật 5; không ca nào đổi theo hướng khác; sai giữ nguyên (62 / 36), keep-cụm 0.
+- Tốc độ (xen kẽ ABBA với `main`, 4 vòng, máy tải ≈ 8–9,5): `typoRanking` ba tầng nhanh nhất 2,79 / 2,80 ms, trung vị 2,90 / 2,98 ms (`main` / GĐ21), trong nhiễu; luật chỉ đổi điều kiện và ngưỡng, không thêm phép xếp hạng.
+
 ### ✨ Tự sửa chèn phím khi hơn hạng nhì ít hơn, trừ khi đổi thanh đã gõ (GĐ20)
 
 Sửa phỏng đoán chèn phím dấu / phím kề / chèn chữ không có bằng chứng ngữ cảnh cần hơn hạng nhì `uncontestedInsertGap` (1,0, đo GĐ8). Ở GĐ19, hạ xuống 0,75 gỡ thêm 141 ca câu thật nhưng làm 3 ca thành sai, hai trong đó là VNI `lam1`, Telex `lams` (sau "đau", "kinh hãi", đáp án "lắm" quên `w`) thành "làm": chèn thêm phím thanh `f` / `2` thay mất thanh sắc người gõ đã gõ.

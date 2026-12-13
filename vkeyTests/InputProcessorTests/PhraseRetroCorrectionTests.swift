@@ -694,6 +694,76 @@ final class PhraseRetroCorrectionTests: SpellResetTestCase {
     }
   }
 
+  // MARK: - Gõ lặp phím kèm quên dấu, mọi vị trí; phím thừa kề phím dấu (GĐ21)
+
+  /// Lỗi kép gõ lặp phím mà bước hai chỉ thêm dấu vào chữ bỏ phím lặp được tự áp như sửa không đối
+  /// thủ ở mọi vị trí phím lặp, không chỉ phụ âm đầu (`TypoCorrector.uncontestedRepeatMarkGap`; ca
+  /// câu thật, trước GĐ21 giữ phím thô). Cả đường xuôi lẫn sửa ngược khi có từ sau.
+  func testRepeatMarkGuessAppliesAtAnyRepeatPosition() {
+    for (method, words, expected) in [
+      (TypingMethods.Telex, "lucs ddos ddaau bietts", "lúc đó đâu biết "),
+      (.VNI, "tinh2 hinh2 cacch", "tình hình cách "),
+      (.Telex, "vaf khowi daayj nhieuff", "và khơi dậy nhiều "),
+      (.Telex, "cungx nhaanj nguuoon", "cũng nhận nguồn "),
+      (.Telex, "hatj gaoj giiuwa truwowngf", "hạt gạo giữa trường "),
+    ] {
+      let line = Line(method)
+      line.type(words)
+      XCTAssertEqual(line.text, expected, words)
+    }
+  }
+
+  /// Chữ lỗi kép vkey đã tự sửa lúc xuống từ theo luật trên vẫn được luật xét lại của sửa ngược đổi
+  /// khi từ sau cho thấy cách đọc khác hợp hơn hẳn ("mới biết", "cha của"): sửa ngược không coi chính
+  /// chữ đang hiện là một cách sửa đã nhận.
+  func testRepeatMarkGuessYieldsToRetroRecheck() {
+    for (method, words, expected) in [
+      (TypingMethods.Telex, "nayf tooi moiss bieets", "này tôi mới biết "),
+      (.VNI, "cao ma2 caa cua3", "cao mà cha của "),
+    ] {
+      let line = Line(method)
+      line.type(words)
+      XCTAssertEqual(line.text, expected, words)
+    }
+  }
+
+  /// Lỗi kép chỉ thêm dấu mà sát nút một cách đọc khác thì vẫn giữ phím thô: `mauxx` "màu" / "mẫu"
+  /// (hơn 0,15 điểm), `vacch` "vạch" / "vách" (0,06) — đáp án là chữ thứ hai.
+  func testRepeatMarkGuessNeedsLead() {
+    for (words, expected) in [
+      ("lucs thif vieets mauxx", "lúc thì viết maux "),
+      ("sanf vacch", "sàn vacch "),
+    ] {
+      let line = Line()
+      line.type(words)
+      XCTAssertEqual(line.text, expected, words)
+    }
+  }
+
+  /// Phím thừa kề phím dấu thanh vừa gõ (`dropAdjacentExtra`) không có bằng chứng ngữ cảnh được tự
+  /// áp khi hơn hạng nhì 0,25 điểm (`TypoCorrector.uncontestedAdjacentExtraGap`; trước GĐ21 cần
+  /// 0,75 như chèn phím).
+  func testAdjacentExtraGuessAppliesWithSmallLead() {
+    for (words, expected) in [
+      ("cuar caatsd", "của cất "),
+      ("nguwowif bansd", "người bán "),
+      ("hocj duwjn", "học dự "),
+      ("anh laf mootj thaayfd", "anh là một thầy "),
+    ] {
+      let line = Line()
+      line.type(words)
+      XCTAssertEqual(line.text, expected, words)
+    }
+  }
+
+  /// Phím thừa kề phím dấu sát nút cách đọc khác (`aswn`: "án" hơn "ăn" 0,22 điểm, đáp án "ăn"):
+  /// cách biệt không hạ dưới 0,25, giữ phím thô.
+  func testAdjacentExtraGuessNeedsSomeLead() {
+    let line = Line()
+    line.type("chur aswn")
+    XCTAssertEqual(line.text, "chủ aswn ")
+  }
+
   // MARK: - Viết tắt kỹ thuật
 
   /// `ocr` sau chữ Việt từng thành "cỏ" (đảo phím `cor`, nhật ký gõ thật 6.9); `OCR` viết hoa
