@@ -41,6 +41,11 @@ Lỗi kép (một phím lặp cùng một lỗi khác trong cùng chữ) chiếm
 - **Ghi ca bỏ sót:** chữ hỏng vkey để nguyên, bạn ⌫ (sửa một phần hoặc xoá cả chữ) rồi gõ lại thành chữ có thật cách 1–2 phím. **Ghi ca sửa sai:** ⌫ hoàn tác rồi gõ thành chữ khác chữ vkey đã sửa (chỉ giữ chữ thô thì vẫn là "từ chối" như trên).
 - **Cặp đã xác nhận ≥ 3 lần** (vkey sửa hoặc bạn tự sửa, trong đó ít nhất một lần bạn tự gõ lại — vkey tự sửa suông thì chưa đủ, vì lần sửa sai có thể bị bạn sửa tay muộn thay vì ⌫) mà chưa bị hoàn tác thì được sửa ngay khi chữ đang gõ không có thật, kể cả khi không có ngữ cảnh. Một lần hoàn tác là thôi tin tới khi phai hết (khoảng 8 tuần).
 
+### ✨ Bớt sửa sai chính tả phụ âm đầu (GĐ12)
+
+- **`k`/`c`/`g` đầu chữ gõ trượt không còn bị "sửa chính tả" thành chữ lạc ngữ cảnh**: `cuar ddiaj ddaoj kaf` ra "của địa đạo cà" (định gõ "là"), VNI `sang d9a6y kam2` ra "càm" ("làm"), `bij kux` ra "bị cũ" ("lũ"), `thieeus kachs` ra "thiếu cách" ("khách"). Khi sửa chính tả phụ âm đầu (`k/c g/gh ng/ngh`) không có bằng chứng ngữ cảnh mà một phím kề, một chữ bị sót hay một phím thừa kề phím dấu cho chữ hợp ngữ cảnh gần bằng hoặc hơn (kém không quá 3 bit), vkey để nguyên chữ thô; từ sau vẫn sửa ngược được (`thoj kamf owr` → "thọ làm ở"). Sửa chính tả không có cách đọc nào cạnh tranh vẫn như cũ (`kais` → "cái", `tôi` + `koong` → "không").
+- Đo trên câu thật (nền `main` `836b9b6`, chẩn đoán GĐ11): nhánh này ra 14 ca sai, 0 ca đúng ở chiều xuôi. Sau luật: **sai 533 → 503** (2,6% → 2,5%), **đúng giữ 14.801 ca (72,2%)**, keep-câu giữ 10 / 40.572 âm tiết. Thiếu chữ (xuôi) sai 26 → 23, phím kề (xuôi) 27 → 16, thiếu chữ (ngược) 17 → 13, phím kề (ngược) 43 → 31. Ngưỡng 1 bit cho 506 ca sai; ngưỡng 3 bit chặn thêm `kaanf` → "cần" ("lần"), `koong` → "công" ("không"), `kacs` → "các" ("khác"), không mất ca đúng nào. Bộ tổng hợp và bộ cụm không đổi ca nào (keep-phrase 0, tiếng Anh 253, viết tắt 13, `dup-lạc-cụm` 803). Bộ cá nhân: sai 74 → 71 (thói quen tắt), 50 → 48 (thói quen bật), số đúng giữ, keep-cụm 0.
+
 ### 🛠 Robot đo không làm bẩn thống kê
 
 - `Tools/probe/keyprobe` (lệnh `t4`, `count`, `order`, `type`) tắt `statistics-enabled` của vkey trong lúc gõ rồi trả lại khi thoát, kể cả khi bị ngắt; `--keep-stats` để giữ. Trước đây robot bơm hàng nghìn chữ vào thống kê và mô hình thói quen (`lmaf` → "làm" 1.056 lần, cụm "tiếng việt" 579 lần).

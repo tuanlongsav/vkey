@@ -309,6 +309,18 @@ final class ExtendedTypoEditTests: SpellResetTestCase {
     XCTAssertFalse(isReplace(action("naanj", after: ["aays", "khoong", "dams"])), "dám nhận")
   }
 
+  /// Chính tả phụ âm đầu không bằng chứng ngữ cảnh mà phím kề / chữ bị sót cho chữ hợp ngữ cảnh
+  /// gần bằng hoặc hơn: bỏ dở, không sửa thành chữ chính tả lạc ngữ cảnh (GĐ12, ca câu thật).
+  func testInitialSpellingYieldsToAnAdjacentKeyOrMissingLetterReading() {
+    XCTAssertFalse(isReplace(action("kaf", after: ["cuar", "ddiaj", "ddaoj"])), "địa đạo là, không phải cà")
+    XCTAssertFalse(isReplace(action("kam2", after: ["may2", "sang", "d9a6y"], .VNI)), "sang đây làm, không phải càm")
+    XCTAssertFalse(isReplace(action("kux", after: ["ddoongf", "baof", "bij"])), "bị lũ, không phải cũ")
+    XCTAssertFalse(isReplace(action("kachs", after: ["thieeus"])), "thiếu khách, không phải cách")
+    // Không có cách đọc nào khác gần bằng: vẫn sửa chính tả như cũ.
+    XCTAssertEqual(action("kais"), .replace("cái"))
+    XCTAssertEqual(action("koong", after: ["tooi"]), .replace("không"))
+  }
+
   /// Bản thêm dấu đã thắng sửa một nửa thì không bị đối thủ không bằng chứng mà kém hợp ngữ cảnh
   /// hơn ≥ 2 bit chặn (`noii` → "nói", không phải "nơi"); phím thô 3 phím vẫn không đủ chắc.
   func testDominantMarkedWordOverrulesWeakRivals() {

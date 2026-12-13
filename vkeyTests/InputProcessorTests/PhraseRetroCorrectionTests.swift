@@ -165,6 +165,16 @@ final class PhraseRetroCorrectionTests: SpellResetTestCase {
     XCTAssertEqual(abstained.text, "dân tộc ")
   }
 
+  /// Chính tả phụ âm đầu bỏ dở vì phím kề cho chữ hợp ngữ cảnh hơn (`kamf`: "càm" / "làm",
+  /// GĐ12): chữ thô để nguyên, từ sau sửa ngược.
+  func testRetroFixesInitialSpellingLeftAsTyped() {
+    let line = Line()
+    line.type("thoj kamf")
+    XCTAssertEqual(line.text, "thọ kamf ", "không sửa thành \"càm\"")
+    line.type("owr")
+    XCTAssertEqual(line.text, "thọ làm ở ")
+  }
+
   /// Chữ vkey tự sửa ra trùng từ tiếng Anh ("mann" → "man") vẫn được xét lại: người gõ không
   /// gõ chữ tiếng Anh. (`mayy` đầu câu nay để nguyên vì "máy" phổ biến hơn "may", GĐ9.)
   func testRetroRevisesAutocorrectionThatHappensToBeEnglish() {

@@ -361,6 +361,11 @@ public enum TypoCorrector {
   /// `naanj` → "nạn") nhường cho ứng viên có bằng chứng ngữ cảnh ("mình không", "dám nhận") khi
   /// cặp âm tiết với từ trước của ứng viên đó hơn ít nhất chừng này bit.
   public static let cheapFixOverruleGapBits = 1.0
+  /// Chính tả phụ âm đầu không bằng chứng ngữ cảnh (`kaf` → "cà") bị bỏ dở khi một phím kề / chữ
+  /// bị sót / phím thừa kề phím dấu cho chữ kém hợp ngữ cảnh (`contextualBits`) không quá chừng này
+  /// bit ("là") (`CommitPolicy.tieredRanking`, GĐ12). Câu thật: 1 / 3 bit cho sai 533 → 506 / 503,
+  /// không mất ca đúng nào; chữ thô bị bỏ dở vẫn được sửa ngược theo từ sau.
+  public static let initialSpellingRivalBits = 3.0
   /// Sửa lặp phím không dấu / ít dấu, không có bằng chứng ngữ cảnh ("cũng" + `noii` → "noi"),
   /// mà bản thêm dấu ("nói") phổ biến hơn ít nhất chừng này (Zipf): bỏ dở thay vì sửa một nửa.
   /// Đo trên câu thật: 2,0 / 1,5 / 1,0 cho sai chung 7,0 / 6,2 / 5,5% và mất 1 / 3 / 10 ca gõ lặp

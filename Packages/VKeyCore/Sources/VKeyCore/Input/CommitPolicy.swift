@@ -475,6 +475,19 @@ public enum CommitPolicy {
          halfFixes: basicVariants.filter { $0.edit.isRepeatedKey }.map(\.word)) {
       return u
     }
+    // Chính tả phụ âm đầu không bằng chứng ngữ cảnh (`kaf` → "cà", `kam2` → "càm") mà một phím kề,
+    // một chữ bị sót hay một phím thừa kề phím dấu cho chữ hợp ngữ cảnh gần bằng hoặc hơn ("là",
+    // "làm"; `kachs`: "khách"): phím `k`/`c`/`g` ở đầu nhiều khi là gõ trượt, không phải sai chính
+    // tả. Bỏ dở, chữ thô còn lại để từ sau sửa ngược (GĐ12).
+    if let s = staged.best, staged.isConfident, s.edit == .initialSpelling, !s.hasContextEvidence,
+       full.candidates.contains(where: { r in
+         r.word != s.word
+           && (r.edit == .adjacentKey || r.edit == .insertKey || r.edit == .dropAdjacentExtra)
+           && TypoCorrector.contextualBits(r) - TypoCorrector.contextualBits(s)
+             >= -TypoCorrector.initialSpellingRivalBits
+       }) {
+      return TypoCorrector.abstaining(full)
+    }
     return staged
   }
 
