@@ -207,6 +207,10 @@ enum UserDataMigration {
     }
     mergeStringList(.typoCorrectionExceptions, exceptions,
                     replace: replaceLists, label: "Chữ không tự sửa", into: &changes)
+    if Defaults[.typoCorrectionExceptions].count > TypoCorrectionExceptions.maxCount {
+      Defaults[.typoCorrectionExceptions] = Array(
+        Defaults[.typoCorrectionExceptions].suffix(TypoCorrectionExceptions.maxCount))
+    }
     mergeStringList(.typoUndoOnce, undoOnce,
                     replace: replaceLists, label: "Chữ mới hoàn tác một lần", into: &changes)
     if Defaults[.typoUndoOnce].count > TypoCorrectionExceptions.maxUndoOnceCount {
@@ -290,19 +294,21 @@ enum UserDataMigration {
       if replaceLists {
         UsageStatistics.shared.clearAll()
       }
-      let restored = UsageStatistics.shared.restoreFromBackup(stats)
+      let restored = UsageStatistics.shared.restoreFromBackup(stats, replace: replaceLists)
       if restored > 0 {
         let mode = replaceLists ? "(ghi đè)" : "(gộp)"
         changes.append("Thống kê: khôi phục \(restored) tuần \(mode)")
       }
     }
     if let model = export.meaningfulUsage, !(model.words.isEmpty && model.phrases.isEmpty) {
-      UsageStatistics.shared.restoreMeaningfulUsage(model)
-      changes.append("Cụm từ hay dùng: \(model.phrases.count) cụm, \(model.words.count) âm tiết")
+      UsageStatistics.shared.restoreMeaningfulUsage(model, replace: replaceLists)
+      let mode = replaceLists ? "(ghi đè)" : "(gộp)"
+      changes.append("Cụm từ hay dùng: \(model.phrases.count) cụm, \(model.words.count) âm tiết \(mode)")
     }
     if let book = export.typoBook, !book.entries.isEmpty {
-      UsageStatistics.shared.restoreTypoBook(book)
-      changes.append("Sổ lỗi gõ: \(book.entries.count) cặp")
+      UsageStatistics.shared.restoreTypoBook(book, replace: replaceLists)
+      let mode = replaceLists ? "(ghi đè)" : "(gộp)"
+      changes.append("Sổ lỗi gõ: \(book.entries.count) cặp \(mode)")
     }
 
     os_log("UserDataMigration: applied import with %d changes",
@@ -316,8 +322,6 @@ enum UserDataMigration {
   static func handleVersionChange(
     previousVersion: String = Defaults[.currentVersion]
   ) -> Bool {
-    StartupMigrations.removeObsoleteStoredValues()
-
     let persisted = previousVersion
     let running = Bundle.main.appVersionLong
     guard persisted != "0.1", persisted != running else {

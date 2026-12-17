@@ -73,8 +73,9 @@ final class ToggleHUDWindow {
 
     let titleFont = hudTitleNSFont(17)
     let subtitleFont = NSFont.systemFont(ofSize: 12, weight: .regular)
-    let viSubtitle = "\(typingMethod.rawValue) · \(newStyleTonePlacement ? "Kiểu mới" : "Kiểu cũ")"
-    let enSubtitle = "vkey tạm tắt"
+    let viSubtitle = InputStatusFormatting.vietnameseSubtitle(
+      typingMethod: typingMethod, newStyleTonePlacement: newStyleTonePlacement)
+    let enSubtitle = InputStatusFormatting.hudDisabledSubtitle
 
     let textColumnWidth = max(
       FloatingHUDPanel<ToggleHUDView>.measureText("Tiếng Việt", font: titleFont).width,

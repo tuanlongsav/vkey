@@ -30,62 +30,32 @@ struct PermissionStepView: View {
       .padding(.horizontal, 48)
       .padding(.top, 24)
 
-      Image("PermissionGuide")
-        .resizable()
-        .aspectRatio(contentMode: .fit)
-        .frame(maxHeight: 260)
-        .cornerRadius(8)
-        .shadow(color: .black.opacity(0.15), radius: 8, x: 0, y: 4)
-        .padding(.horizontal, 20)
-
-      VStack(alignment: .leading, spacing: 14) {
-        NumberedStepRow(
-          number: 1, text: "Bấm nút bên dưới để mở Cài đặt",
-          isCompleted: hasRequestedPermission)
-        NumberedStepRow(
-          number: 2, text: "Bật công tắc bên cạnh \"vkey\"",
-          isCompleted: viewModel.permissionGranted)
-        NumberedStepRow(
-          number: 3, text: "Xác thực bằng vân tay hoặc mật khẩu",
-          isCompleted: viewModel.permissionGranted)
-      }
-      .padding(.horizontal, 48)
-
-      Spacer()
-
-      if viewModel.permissionGranted {
-        HStack(spacing: 8) {
-          Image(systemName: "checkmark.circle.fill")
-            .foregroundColor(VK.Color.success)
-          Text("Đã cấp quyền thành công!")
-            .foregroundColor(VK.Color.success)
+      AccessibilityPermissionGuideSection(
+        imageMaxHeight: 260,
+        steps: [
+          AccessibilityPermissionGuideStep(
+            number: 1, text: "Bấm nút bên dưới để mở Cài đặt",
+            isCompleted: hasRequestedPermission),
+          AccessibilityPermissionGuideStep(
+            number: 2, text: "Bật công tắc bên cạnh \"vkey\"",
+            isCompleted: viewModel.permissionGranted),
+          AccessibilityPermissionGuideStep(
+            number: 3, text: "Xác thực bằng vân tay hoặc mật khẩu",
+            isCompleted: viewModel.permissionGranted),
+        ],
+        stepSpacing: 14,
+        stepHorizontalPadding: 48,
+        stepStyle: .regular,
+        permissionGranted: viewModel.permissionGranted,
+        hasRequestedPermission: hasRequestedPermission,
+        openButtonWidth: 280,
+        waitingFontSize: 14,
+        onOpenSettings: {
+          AccessibilityPermissionPane.openSettings()
+          hasRequestedPermission = true
         }
-        .font(VK.Font.sans(16, .medium))
-      } else {
-        VStack(spacing: 10) {
-          Button {
-            AccessibilityPermissionPane.openSettings()
-            hasRequestedPermission = true
-          } label: {
-            HStack {
-              Image(systemName: "gear")
-              Text("Mở Cài đặt \(AccessibilityPermissionPane.names().vi)")
-            }
-            .frame(width: 280)
-          }
-          .buttonStyle(.borderedProminent)
-          .controlSize(.large)
-
-          if hasRequestedPermission {
-            HStack(spacing: 8) {
-              ProgressView()
-                .scaleEffect(0.7)
-              Text("Đang chờ cấp quyền...")
-                .font(VK.Font.sans(14))
-                .foregroundColor(VK.Color.fg2)
-            }
-          }
-        }
+      ) {
+        AccessibilityPermissionSuccessBadge()
       }
 
       Spacer().frame(height: 16)

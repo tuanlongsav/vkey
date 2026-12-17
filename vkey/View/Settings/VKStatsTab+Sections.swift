@@ -9,7 +9,7 @@ import SwiftUI
 
 extension VKStatsTab {
   private struct StatTile: Identifiable {
-    let id = UUID()
+    var id: String { label }
     let label: String
     let value: Int
     let color: Color

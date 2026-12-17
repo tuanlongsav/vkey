@@ -7,12 +7,7 @@ import Foundation
 /// the desired behavior for Telex/VNI, whose rules (s, f, r, x, j, w…) are
 /// defined relative to the US QWERTY positions.
 public class KeyboardUS {
-  private let keyMap: [Int64: (ascii: Character, shiftAscii: Character)]
-  private let taskMap: [Int64: TaskKey]
-
-  public init() {
-    // Initialize the key map with US keyboard layout
-    keyMap = [
+  private static let keyMap: [Int64: (ascii: Character, shiftAscii: Character)] = [
       // Numbers
       29: ("0", ")"),  // 0 key
       18: ("1", "!"),  // 1 key
@@ -89,7 +84,7 @@ public class KeyboardUS {
       81: ("=", "="),  // 0x51 KeypadEquals
     ]
 
-    taskMap = [
+  private static let taskMap: [Int64: TaskKey] = [
       36: .Enter,  // 0x24 kVK_Return
       // 0x34: KHÔNG có trong Events.h — mã Enter của bàn phím PowerBook đời cũ,
       // thừa kế từ các bảng keycode cộng đồng. Giữ vì vô hại (chỉ `newWord()`),
@@ -145,27 +140,32 @@ public class KeyboardUS {
       103: .F11,
       111: .F12,
     ]
-  }
+
+  private static let numberKeyCodes: Set<Int64> = [
+    29, 18, 19, 20, 21, 23, 22, 26, 28, 25,
+    82, 83, 84, 85, 86, 87, 88, 89, 91, 92,
+  ]
+
+  public init() {}
 
   public func mapText(keyCode: Int64, withShift shift: Bool) -> Character? {
-    guard let key = keyMap[keyCode] else { return nil }
+    guard let key = Self.keyMap[keyCode] else { return nil }
     return shift ? key.shiftAscii : key.ascii
   }
 
   public func mapTask(keyCode: Int64) -> TaskKey? {
-    guard let key = taskMap[keyCode] else { return nil }
+    guard let key = Self.taskMap[keyCode] else { return nil }
     return key
   }
 
   public func isNumberKey(keyCode: Int64) -> Bool {
     // Number keys: 0-9 and Keypad 0-9
-    return [29, 18, 19, 20, 21, 23, 22, 26, 28, 25,
-            82, 83, 84, 85, 86, 87, 88, 89, 91, 92].contains(keyCode)
+    Self.numberKeyCodes.contains(keyCode)
   }
 
   /// Caps Lock chỉ ảnh hưởng phím chữ cái — số, keypad, dấu câu giữ nguyên.
   public func isLetterKey(keyCode: Int64) -> Bool {
-    guard let key = keyMap[keyCode] else { return false }
+    guard let key = Self.keyMap[keyCode] else { return false }
     return key.ascii.isLetter
   }
 }

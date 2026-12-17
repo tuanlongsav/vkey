@@ -90,7 +90,7 @@ final class UsageStatistics {
     guard !normalized.isEmpty else { return false }
     let lexicon = LexiconManager.shared
     let personal = lexicon.personalDictionary()
-    if Defaults[.personalDictionaryEnabled], personal.deny.contains(normalized) { return false }
+    if LexiconManager.isPersonalDictionaryEnabled, personal.isDenied(normalized) { return false }
     switch category {
     case .meaningfulPhrase:
       return true
@@ -100,9 +100,8 @@ final class UsageStatistics {
       }
       return lexicon.isMeaningfulVietnameseSyllable(normalized)
         || lexicon.shouldKeepVietnamese(normalized)
-        || (Defaults[.personalDictionaryEnabled]
-            && personal.allow.contains(normalized)
-            && VietnameseText.hasDiacritic(normalized))
+        || (LexiconManager.isPersonalDictionaryEnabled
+            && personal.allowsVietnameseWithDiacritic(normalized))
     case .english, .englishPhrase:
       guard normalized.count >= 2 else { return false }
       if lexicon.hasFullEnglishDictionary {
@@ -133,15 +132,10 @@ final class UsageStatistics {
   ) -> Bool {
     guard !token.isEmpty, !token.contains(" ") else { return false }
     let lexicon = LexiconManager.shared
-    let usePersonal = Defaults[.personalDictionaryEnabled]
+    let usePersonal = LexiconManager.isPersonalDictionaryEnabled
     let personal = usePersonal ? lexicon.personalDictionary() : nil
-    if let personal {
-      if personal.deny.contains(token) { return false }
-      if VietnameseText.hasDiacritic(token),
-         let canonical = VietnameseSyllableKey.canonicalKey(token),
-         personal.denyCanonical.contains(canonical) {
-        return false
-      }
+    if let personal, personal.isDenied(token) {
+      return false
     }
     if prevalidatedMeaningful ?? lexicon.isMeaningfulVietnameseSyllable(token) {
       return true
@@ -149,9 +143,7 @@ final class UsageStatistics {
     if lexicon.shouldKeepVietnamese(token) {
       return true
     }
-    if let personal,
-       personal.allow.contains(token),
-       VietnameseText.hasDiacritic(token) {
+    if let personal, personal.allowsVietnameseWithDiacritic(token) {
       return true
     }
     return false
@@ -169,7 +161,7 @@ final class UsageStatistics {
     correctedTo: String? = nil,
     keepsPhraseContext: Bool = true
   ) {
-    guard Defaults[.statisticsEnabled] else { return }
+    guard HotPathFlags.current.statisticsEnabled else { return }
     guard !isSecureInput() else { return }
     setHasActivePhraseContext(keepsPhraseContext)
     queue.async { [weak self] in
@@ -196,7 +188,7 @@ final class UsageStatistics {
     hasVietnameseLeftContext: Bool,
     keepsPhraseContext: Bool = true
   ) {
-    guard Defaults[.statisticsEnabled] else { return }
+    guard HotPathFlags.current.statisticsEnabled else { return }
     guard !isSecureInput() else { return }
     setHasActivePhraseContext(keepsPhraseContext)
     queue.async { [weak self] in
@@ -212,7 +204,7 @@ final class UsageStatistics {
   /// Cắt chuỗi cụm đang mở (dấu câu, Enter/Tab, click chuột, đổi app, phím di chuyển, macro,
   /// ⌫ lùi qua ranh giới từ) để chữ cuối câu/app trước không ghép nhầm với chữ đầu câu/app sau.
   func breakPhraseContext() {
-    guard Defaults[.statisticsEnabled] else { return }
+    guard HotPathFlags.current.statisticsEnabled else { return }
     let active: Bool = phraseContextLock.withLock { flag in
       let wasActive = flag
       flag = false
@@ -291,49 +283,124 @@ final class UsageStatistics {
     }
   }
 
+  struct DashboardSnapshot {
+    let summary: UsageSummary
+    let historical: [UsageSummary]
+    let meaningfulPhrases: [WordCount]
+    let typoLog: [TypoBookEntry]
+    let topVNPhrases: [WordCount]
+    let topENPhrases: [WordCount]
+  }
+
+  /// Tải toàn bộ dữ liệu tab Thống kê trong một lượt bất đồng bộ trên `queue`, trả về main thread.
+  func loadDashboardSnapshot(completion: @escaping (DashboardSnapshot) -> Void) {
+    queue.async { [weak self] in
+      guard let self else { return }
+      self.rotateIfNeeded()
+      let summary = self.counters.summary(promotedAllow: [], promotedKeep: [])
+      let historical = self.store.historicalSummaries()
+      let meaningfulPhrases = self.meaningfulSnapshotWithPendingClause()
+        .topPhrases(minScore: 2, limit: 100)
+        .map { WordCount(word: $0.phrase, count: Int($0.score.rounded())) }
+      let typoLog = self.typoBook.topEntries(limit: 15).map { item in
+        TypoBookEntry(
+          raw: item.raw, word: item.word,
+          applied: Int(item.entry.applied.rounded()),
+          missed: Int(item.entry.missed.rounded()),
+          undone: Int(item.entry.undone.rounded()),
+          trusted: item.entry.isTrusted)
+      }
+      let topVNPhrases = PhraseTracker.aggregatedVietnamesePhrases(
+        from: self.counters, minWords: 2, maxWords: 3, threshold: 3, excludePureFunction: true)
+      let topENPhrases = PhraseTracker.aggregatedEnglishPhrases(
+        from: self.counters, minWords: 2, maxWords: 3, threshold: 3, excludePureFunction: true)
+      let snapshot = DashboardSnapshot(
+        summary: summary,
+        historical: historical,
+        meaningfulPhrases: meaningfulPhrases,
+        typoLog: typoLog,
+        topVNPhrases: topVNPhrases,
+        topENPhrases: topENPhrases
+      )
+      DispatchQueue.main.async {
+        completion(snapshot)
+      }
+    }
+  }
+
   @discardableResult
   func performWeeklyFeedback() -> UsageSummary {
     queue.sync {
-      rotateIfNeeded()
-      let suggestions = PersonalDictMiner.computePendingSuggestions(
-        enRestoreStreak: counters.enRestoreStreak,
-        vnKeepStreak: counters.vnKeepStreak,
-        personal: LexiconManager.shared.personalDictionary(),
-        threshold: promotionThreshold
-      )
+      let (summary, suggestions) = computeWeeklyFeedbackOnQueue()
       appendToPendingSuggestions(suggestions)
-      let summary = counters.summary(promotedAllow: [], promotedKeep: [])
-      flushNow()
       return summary
     }
   }
 
-  // MARK: - Deletion & Lifecycle
-
-  func removeTopEntry(word: String, category: StatCategory) {
-    removeFromCurrentWeek(word: word, category: category)
-    guard category == .english else { return }
-    let norm = word.normalizedDictionaryToken
-    var deny = Defaults[.userDenyWords]
-    guard !deny.contains(where: { $0.normalizedDictionaryToken == norm }) else { return }
-    deny.append(norm)
-    Defaults[.userDenyWords] = deny
+  /// Chạy phản hồi từ điển cá nhân bất đồng bộ trên `queue` (không chặn main thread),
+  /// gộp đề xuất vào `Defaults[.pendingDictSuggestions]` trên main rồi gọi `completion`.
+  func performWeeklyFeedbackAsync(
+    completion: @escaping (_ summary: UsageSummary, _ pendingCount: Int) -> Void
+  ) {
+    queue.async { [weak self] in
+      guard let self else { return }
+      let (summary, suggestions) = self.computeWeeklyFeedbackOnQueue()
+      self.appendToPendingSuggestions(suggestions) { totalPending in
+        completion(summary, totalPending)
+      }
+    }
   }
 
-  func removeFromCurrentWeek(word: String, category: StatCategory) {
+  private func computeWeeklyFeedbackOnQueue() -> (summary: UsageSummary, suggestions: [PendingDictSuggestion]) {
+    rotateIfNeeded()
+    let suggestions = PersonalDictMiner.computePendingSuggestions(
+      enRestoreStreak: counters.enRestoreStreak,
+      vnKeepStreak: counters.vnKeepStreak,
+      personal: LexiconManager.shared.personalDictionary(),
+      threshold: promotionThreshold
+    )
+    let summary = counters.summary(promotedAllow: [], promotedKeep: [])
+    flushNow()
+    return (summary, suggestions)
+  }
+
+  // MARK: - Deletion & Lifecycle
+
+  func removeTopEntry(
+    word: String, category: StatCategory, completion: (() -> Void)? = nil
+  ) {
+    if category == .english {
+      let norm = word.normalizedDictionaryToken
+      var deny = Defaults[.userDenyWords]
+      if !deny.contains(where: { $0.normalizedDictionaryToken == norm }) {
+        deny.append(norm)
+        Defaults[.userDenyWords] = deny
+      }
+    }
+    removeFromCurrentWeek(word: word, category: category, completion: completion)
+  }
+
+  func removeFromCurrentWeek(
+    word: String, category: StatCategory, completion: (() -> Void)? = nil
+  ) {
     queue.async { [weak self] in
       guard let self else { return }
       self.rotateIfNeeded()
+      let normalized = word.nfcDictionaryToken
       switch category {
       case .vietnamese:
         self.commitPendingMeaningfulClause()
         self.counters.vnWordCounts.removeValue(forKey: word)
+        self.counters.vnWordCounts.removeValue(forKey: normalized)
         self.counters.vnKeepStreak.removeValue(forKey: word)
-        self.meaningful.remove(word)
+        self.counters.vnKeepStreak.removeValue(forKey: normalized)
+        self.meaningful.remove(normalized)
         self.rebuildPersonalUsage()
       case .english:
         self.counters.enWordCounts.removeValue(forKey: word)
+        self.counters.enWordCounts.removeValue(forKey: normalized)
         self.counters.enRestoreStreak.removeValue(forKey: word)
+        self.counters.enRestoreStreak.removeValue(forKey: normalized)
       case .app:
         self.counters.appCounts.removeValue(forKey: word)
       case .vietnamesePhrase:
@@ -346,6 +413,9 @@ final class UsageStatistics {
         self.rebuildPersonalUsage()
       }
       self.scheduleFlush()
+      if let completion {
+        DispatchQueue.main.async(execute: completion)
+      }
     }
   }
 
@@ -358,7 +428,7 @@ final class UsageStatistics {
       pendingFlushItem?.cancel()
       pendingFlushItem = nil
       store.clearAllFiles()
-      counters = WeekBucket(weekId: counters.weekId, weekEnd: counters.weekEnd)
+      counters = WeekBucket()
       phraseTracker.resetAll()
       meaningful = MeaningfulUsageModel(decayedWeekId: counters.weekId)
       meaningfulClause.removeAll()
@@ -547,8 +617,9 @@ final class UsageStatistics {
       counters.typoCorrectionsApplied += 1
       if let correctedTo, !rawInput.isEmpty {
         counters.typoCorrectionLog[Self.typoLogKey(raw: rawInput, corrected: correctedTo), default: 0] += 1
-        typoBook.recordApplied(raw: rawInput, word: correctedTo)
-        refreshTrustedTypos()
+        if typoBook.recordApplied(raw: rawInput, word: correctedTo) {
+          refreshTrustedTypos()
+        }
       }
     }
     if let app = appBundleId, !app.isEmpty {
@@ -564,28 +635,32 @@ final class UsageStatistics {
       case .suggest:
         break
       }
-      let today = Calendar(identifier: .iso8601).component(.weekday, from: Date())
+      let today = WeekId.isoWeekday()
       var days = counters.appLanguageDays[app] ?? []
       if !days.contains(today) { days.append(today) }
       counters.appLanguageDays[app] = days
     }
 
+    trimCurrentCounters()
+
+    scheduleFlush()
+  }
+
+  func trimCurrentCounters() {
     trimDict(&counters.vnWordCounts, max: 500)
     trimDict(&counters.enWordCounts, max: 500)
+    trimDict(&counters.vnKeepStreak, max: 500)
+    trimDict(&counters.enRestoreStreak, max: 500)
     trimDict(&counters.vnPhraseCounts2, max: 300)
     trimDict(&counters.vnPhraseCounts3, max: 300)
     trimDict(&counters.vnPhraseCounts4, max: 200)
     trimDict(&counters.enPhraseCounts2, max: 300)
     trimDict(&counters.enPhraseCounts3, max: 300)
     trimDict(&counters.typoCorrectionLog, max: 300)
-
-    scheduleFlush()
   }
 
   private func trimDict(_ dict: inout [String: Int], max: Int) {
-    guard dict.count > max + max / 4 else { return }
-    let keepers = dict.sorted { $0.value > $1.value }.prefix(max)
-    dict = Dictionary(uniqueKeysWithValues: keepers.map { ($0.key, $0.value) })
+    dict.trimTop(to: max) { $0.value > $1.value }
   }
 
   func scheduleFlush() {
@@ -607,7 +682,10 @@ final class UsageStatistics {
     store.saveModel(typoBook, name: Self.typoBookModelName)
   }
 
-  private func appendToPendingSuggestions(_ new: [PendingDictSuggestion]) {
+  private func appendToPendingSuggestions(
+    _ new: [PendingDictSuggestion],
+    completion: ((Int) -> Void)? = nil
+  ) {
     DispatchQueue.main.async {
       var pending = Defaults[.pendingDictSuggestions]
       let existingIds = Set(pending.map { $0.id })
@@ -615,6 +693,7 @@ final class UsageStatistics {
         pending.append(s)
       }
       Defaults[.pendingDictSuggestions] = pending
+      completion?(pending.count)
     }
   }
 }

@@ -13,15 +13,7 @@ struct MacroSuggestionSheet: View {
   @Environment(\.dismiss) private var dismiss
   @Default(.macros) private var macros
 
-  private struct Suggestion: Identifiable {
-    let id: String
-    let word: String
-    let count: Int
-    var from: String
-    var added: Bool = false
-  }
-
-  @State private var suggestions: [Suggestion] = []
+  @State private var suggestions: [MacroSuggestionItem] = []
 
   var body: some View {
     VKSheetScaffold(
@@ -77,43 +69,16 @@ struct MacroSuggestionSheet: View {
   private func load() {
     let words = UsageStatistics.shared.aggregatedTopVietnameseWords(threshold: 10)
     let phrases = UsageStatistics.shared.aggregatedTopVietnamesePhrases(threshold: 10)
-    let aggregated = phrases + words
-    let existingTo = Set(macros.map { $0.to.lowercased() })
-    var existingFrom = Set(macros.map { $0.from.lowercased() })
-
-    suggestions = aggregated.compactMap { wc in
-      guard !existingTo.contains(wc.word.lowercased()) else { return nil }
-      let suggested = uniqueShortcut(for: wc.word, taken: &existingFrom)
-      return Suggestion(id: wc.word, word: wc.word, count: wc.count, from: suggested)
-    }
+    suggestions = MacroShortcutGenerator.generateSuggestions(
+      phrases: phrases, words: words, existingMacros: macros)
   }
 
-  private func uniqueShortcut(for word: String, taken: inout Set<String>) -> String {
-    let tokens = word
-      .lowercased()
-      .folding(options: .diacriticInsensitive, locale: .current)
-      .split(separator: " ")
-    let prefix = tokens
-      .compactMap { $0.first.map(String.init) }
-      .joined()
-    let base = String(prefix.prefix(5))
-    guard !base.isEmpty else { return "" }
-    var candidate = base
-    var suffix = 1
-    while taken.contains(candidate) {
-      candidate = "\(base)\(suffix)"
-      suffix += 1
-      if suffix > 99 { break }
-    }
-    taken.insert(candidate)
-    return candidate
-  }
-
-  private func addMacro(_ suggestion: Suggestion) {
+  private func addMacro(_ suggestion: MacroSuggestionItem) {
     guard let idx = suggestions.firstIndex(where: { $0.id == suggestion.id }) else { return }
-    let from = suggestions[idx].from.trimmingCharacters(in: .whitespaces)
-    guard !from.isEmpty, !macros.contains(where: { $0.from == from }) else { return }
-    macros.insert(Macro(from: from, to: suggestion.word), at: 0)
+    guard let macro = MacroShortcutGenerator.makeMacro(
+      from: suggestions[idx].from, word: suggestion.word, existingMacros: macros)
+    else { return }
+    macros.insert(macro, at: 0)
     suggestions[idx].added = true
   }
 

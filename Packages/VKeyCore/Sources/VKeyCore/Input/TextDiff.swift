@@ -11,19 +11,16 @@ public enum TextDiff {
   /// Diff theo cụm grapheme (NFC): dùng cho field lưu NFC và xoá theo grapheme
   /// (Apple native, Office native, native editors, trình duyệt).
   public static func calcKeyStrokes(from: String, to: String) -> (Int, [Character]) {
-    let fromChars = Array(from)
-    let toChars = Array(to)
-    var commonPrefixLength = 0
-    let minLength = min(fromChars.count, toChars.count)
+    var fi = from.startIndex
+    var ti = to.startIndex
 
-    while commonPrefixLength < minLength
-      && fromChars[commonPrefixLength] == toChars[commonPrefixLength]
-    {
-      commonPrefixLength += 1
+    while fi < from.endIndex && ti < to.endIndex && from[fi] == to[ti] {
+      from.formIndex(after: &fi)
+      to.formIndex(after: &ti)
     }
 
-    let backspaceCount = fromChars.count - commonPrefixLength
-    let diffChars = Array(toChars.dropFirst(commonPrefixLength))
+    let backspaceCount = from.distance(from: fi, to: from.endIndex)
+    let diffChars = ti < to.endIndex ? Array(to[ti...]) : []
 
     return (backspaceCount, diffChars)
   }

@@ -162,16 +162,40 @@ public struct WeekBucket: Codable {
       wordsSuggested: summary.wordsSuggested,
       smartSwitchFires: summary.smartSwitchFires,
       typoCorrectionsApplied: summary.typoCorrectionsApplied,
-      vnWordCounts: Dictionary(uniqueKeysWithValues: summary.topVietnameseWords.map { ($0.word, $0.count) }),
-      enWordCounts: Dictionary(uniqueKeysWithValues: summary.topEnglishWords.map { ($0.word, $0.count) }),
-      appCounts: Dictionary(uniqueKeysWithValues: summary.topApps.map { ($0.word, $0.count) })
+      vnWordCounts: Dictionary(
+        summary.topVietnameseWords.map { ($0.word, $0.count) }, uniquingKeysWith: +),
+      enWordCounts: Dictionary(
+        summary.topEnglishWords.map { ($0.word, $0.count) }, uniquingKeysWith: +),
+      appCounts: Dictionary(
+        summary.topApps.map { ($0.word, $0.count) }, uniquingKeysWith: +)
     )
+  }
+
+  /// Khoá đặc trưng chỉ có ở `UsageSummary` (không có ở `WeekBucket`).
+  private enum LegacySummaryKeys: String, CodingKey {
+    case topVietnameseWords, topEnglishWords, topApps
   }
 
   public init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
-    let rawWeekId = try c.decodeIfPresent(String.self, forKey: .weekId) ?? ""
-    self.weekId = rawWeekId.isEmpty ? WeekId.current() : rawWeekId
+    let legacy = try decoder.container(keyedBy: LegacySummaryKeys.self)
+    // Không nuốt JSON `UsageSummary` dưới vỏ bọc `WeekBucket` với các bảng từ rỗng.
+    if legacy.contains(.topVietnameseWords) && !c.contains(.vnWordCounts) {
+      throw DecodingError.typeMismatch(
+        WeekBucket.self,
+        DecodingError.Context(
+          codingPath: decoder.codingPath,
+          debugDescription: "JSON là UsageSummary, không phải WeekBucket."
+        )
+      )
+    }
+    let rawWeekId = try c.decode(String.self, forKey: .weekId)
+    guard !rawWeekId.isEmpty else {
+      throw DecodingError.dataCorruptedError(
+        forKey: .weekId, in: c, debugDescription: "weekId không được rỗng."
+      )
+    }
+    self.weekId = rawWeekId
     self.weekEnd = try c.decodeIfPresent(Date.self, forKey: .weekEnd) ?? WeekId.endOfWeek()
     self.wordsTotal = try c.decodeIfPresent(Int.self, forKey: .wordsTotal) ?? 0
     self.wordsKeptVietnamese = try c.decodeIfPresent(Int.self, forKey: .wordsKeptVietnamese) ?? 0
@@ -194,6 +218,37 @@ public struct WeekBucket: Codable {
     self.appLanguageVnCounts = try c.decodeIfPresent([String: Int].self, forKey: .appLanguageVnCounts) ?? [:]
     self.appLanguageEnCounts = try c.decodeIfPresent([String: Int].self, forKey: .appLanguageEnCounts) ?? [:]
     self.appLanguageDays = try c.decodeIfPresent([String: [Int]].self, forKey: .appLanguageDays) ?? [:]
+  }
+
+  /// Gộp dữ liệu của một bản sao lưu cùng tuần vào bucket hiện tại (dùng khi nhập chế độ Gộp).
+  mutating func merge(_ other: WeekBucket) {
+    if other.weekEnd > weekEnd { weekEnd = other.weekEnd }
+    wordsTotal += other.wordsTotal
+    wordsKeptVietnamese += other.wordsKeptVietnamese
+    wordsRestoredEnglish += other.wordsRestoredEnglish
+    wordsKeptRaw += other.wordsKeptRaw
+    wordsSuggested += other.wordsSuggested
+    smartSwitchFires += other.smartSwitchFires
+    typoCorrectionsApplied += other.typoCorrectionsApplied
+
+    vnWordCounts.merge(other.vnWordCounts, uniquingKeysWith: +)
+    enWordCounts.merge(other.enWordCounts, uniquingKeysWith: +)
+    appCounts.merge(other.appCounts, uniquingKeysWith: +)
+    vnKeepStreak.merge(other.vnKeepStreak, uniquingKeysWith: +)
+    enRestoreStreak.merge(other.enRestoreStreak, uniquingKeysWith: +)
+    vnPhraseCounts2.merge(other.vnPhraseCounts2, uniquingKeysWith: +)
+    vnPhraseCounts3.merge(other.vnPhraseCounts3, uniquingKeysWith: +)
+    vnPhraseCounts4.merge(other.vnPhraseCounts4, uniquingKeysWith: +)
+    enPhraseCounts2.merge(other.enPhraseCounts2, uniquingKeysWith: +)
+    enPhraseCounts3.merge(other.enPhraseCounts3, uniquingKeysWith: +)
+    typoCorrectionLog.merge(other.typoCorrectionLog, uniquingKeysWith: +)
+    appLanguageVnCounts.merge(other.appLanguageVnCounts, uniquingKeysWith: +)
+    appLanguageEnCounts.merge(other.appLanguageEnCounts, uniquingKeysWith: +)
+    for (app, days) in other.appLanguageDays {
+      var existing = appLanguageDays[app] ?? []
+      for d in days where !existing.contains(d) { existing.append(d) }
+      appLanguageDays[app] = existing
+    }
   }
 
   func summary(promotedAllow: [String], promotedKeep: [String]) -> UsageSummary {
@@ -246,4 +301,21 @@ extension JSONDecoder {
     d.dateDecodingStrategy = .iso8601
     return d
   }()
+}
+
+// MARK: - Shared Dictionary Trimming
+
+extension Dictionary where Key == String {
+  /// Cắt gọn bảng đếm khi vượt quá `maxCount` (mặc định có biên +25% để tránh sort liên tục;
+  /// `force: true` cắt ngay khi vượt `maxCount`), giữ lại `maxCount` mục đứng đầu theo thứ tự cho trước.
+  mutating func trimTop(
+    to maxCount: Int,
+    force: Bool = false,
+    by areInIncreasingOrder: (Element, Element) -> Bool
+  ) {
+    let threshold = force ? maxCount : maxCount + maxCount / 4
+    guard count > threshold else { return }
+    let keepers = sorted(by: areInIncreasingOrder).prefix(maxCount)
+    self = Dictionary(uniqueKeysWithValues: keepers.map { ($0.key, $0.value) })
+  }
 }

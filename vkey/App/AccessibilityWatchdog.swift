@@ -91,7 +91,7 @@ final class AccessibilityWatchdog {
       if !trusted && wasTrusted {
         self.onTrustStatusChanged(false)
         appState.eventHook.suspendAfterRevocation()
-        appState.setEnabled(set: false)
+        appState.setEnabledWithoutPersist(false)
       } else if trusted && !wasTrusted {
         self.onBecameTrusted()
       } else if trusted, let tap = appState.eventHook.eventTap,

@@ -150,7 +150,9 @@ final class TypoCorrectorTests: SpellResetTestCase {
     for keys in ["hoocj", "laamf", "tooi", "nguwowif"] {
       if case .replace(let w) = action(keys) { XCTFail("'\(keys)' bị sửa thành '\(w)'") }
     }
-    if case .replace(let w) = action("trro73", .VNI) { XCTFail("'trro73' (đã là 'trở') bị sửa thành '\(w)'") }
+    for keys in ["coong3", "d9u7o7ng2"] {
+      if case .replace(let w) = action(keys, .VNI) { XCTFail("'\(keys)' đã là âm tiết thật nhưng bị sửa thành '\(w)'") }
+    }
   }
 
   func testDoesNotTouchCamelCaseOrDigitsOrProperNouns() {

@@ -162,7 +162,7 @@ class EventHook {
 
     tapSetupRetries = 0
     let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, eventTap, 0)
-    CFRunLoopAddSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
+    CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
     CGEvent.tapEnable(tap: eventTap, enable: true)
     self.eventTap = eventTap
     self.runLoopSource = runLoopSource
@@ -174,7 +174,7 @@ class EventHook {
   func unregisterEventTap(_ eventTap: CFMachPort) {
     resetModifierGestures()
     if let source = self.runLoopSource {
-      CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source, .commonModes)
+      CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
     }
     self.runLoopSource = nil
     self.eventTap = nil
@@ -404,9 +404,11 @@ private func handleTapEvent(
     {
       keySnapshot = HotPathMeter.timeFocus { appState.syncFocusedContextForKeystroke() }
     }
+    EventSimulator.focusedBundleForCurrentKey = (type == .keyDown) ? keySnapshot?.bundleId : nil
 
     let isInputInteraction =
       type == .keyDown || type == .leftMouseDown || type == .rightMouseDown
+    var resolvedFromFocused: (raw: String, canonical: String)?
     if isInputInteraction {
       let targetPID = pid_t(event.getIntegerValueField(.eventTargetUnixProcessID))
       if targetPID > 0 {
@@ -416,6 +418,8 @@ private func handleTapEvent(
           eventHook.lastEventTargetBundleId =
             NSRunningApplication(processIdentifier: targetPID)?.bundleIdentifier
         }
+      } else {
+        EventSimulator.axTargetPID = 0
       }
 
       var focusedBid = appState.currentFocusedBundleId ?? eventHook.lastEventTargetBundleId
@@ -430,6 +434,7 @@ private func handleTapEvent(
       if let focusedBid {
         let resolved = AppCompatibilityRegistry.canonicalAppBundle(
           focused: focusedBid, frontmost: frontmostBundle)
+        resolvedFromFocused = (focusedBid, resolved)
         if resolved != input.activeApp {
           input.changeActiveApp(resolved)
           appState.noteFocusedBundleId(resolved)
@@ -462,10 +467,16 @@ private func handleTapEvent(
     if flags.smartSwitchEnabled, isInputInteraction,
        let rawFocusedBundleId = appState.currentFocusedBundleId
     {
-      appState.applySmartSwitchIfNeeded(
-        forFocusedBundle: rawFocusedBundleId,
-        frontmostBundle: frontmostBundle
-      )
+      if let pair = resolvedFromFocused,
+         rawFocusedBundleId == pair.raw || rawFocusedBundleId == pair.canonical
+      {
+        appState.applySmartSwitchIfNeeded(forCanonicalBundle: pair.canonical)
+      } else {
+        appState.applySmartSwitchIfNeeded(
+          forFocusedBundle: rawFocusedBundleId,
+          frontmostBundle: frontmostBundle
+        )
+      }
     }
   }
 

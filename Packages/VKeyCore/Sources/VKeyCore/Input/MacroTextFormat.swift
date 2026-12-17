@@ -52,7 +52,12 @@ public enum MacroTextFormat {
   // MARK: - Đọc
 
   public static func decode(_ data: Data) throws -> String {
-    let bytes = [UInt8](data.prefix(3))
+    let bytes = [UInt8](data.prefix(4))
+    // Từ chối rõ BOM UTF-32 LE (`FF FE 00 00`) và UTF-32 BE (`00 00 FE FF`) trước khi kiểm
+    // UTF-16 LE (`FF FE`) để không giải mã nhầm thành chuỗi đầy ký tự NUL.
+    if bytes.starts(with: [0xFF, 0xFE, 0x00, 0x00]) || bytes.starts(with: [0x00, 0x00, 0xFE, 0xFF]) {
+      throw ParseError.unreadableEncoding
+    }
     if bytes.starts(with: [0xEF, 0xBB, 0xBF]) {
       guard let s = String(data: data.dropFirst(3), encoding: .utf8) else {
         throw ParseError.unreadableEncoding
@@ -104,11 +109,15 @@ public enum MacroTextFormat {
         invalidLines += 1
         continue
       }
+      let to = String(line[line.index(after: colon)...])
+      guard !to.isEmpty else {
+        invalidLines += 1
+        continue
+      }
       guard seen.insert(from.lowercased()).inserted else {
         duplicateLines += 1
         continue
       }
-      let to = String(line[line.index(after: colon)...])
       macros.append(Macro(from: from, to: to))
     }
     return ParseResult(
@@ -130,7 +139,8 @@ public enum MacroTextFormat {
   public struct ExportResult {
     public var data: Data
     public var written: Int
-    /// Macro không ghi được: phần tắt rỗng / chứa `:` / xuống dòng, hoặc phần đầy đủ có xuống dòng.
+    /// Macro không ghi được: phần tắt rỗng / bắt đầu bằng `;` / chứa `:` / xuống dòng,
+    /// hoặc phần đầy đủ rỗng / có xuống dòng.
     public var skipped: Int
   }
 
@@ -140,7 +150,9 @@ public enum MacroTextFormat {
     for m in macros {
       let from = m.from.trimmingCharacters(in: .whitespaces)
       let breaksLine: (String) -> Bool = { $0.contains(where: \.isNewline) }
-      guard !from.isEmpty, !from.contains(":"), !breaksLine(from), !breaksLine(m.to) else {
+      guard !from.isEmpty, !m.to.isEmpty, !from.hasPrefix(";"),
+            !from.contains(":"), !breaksLine(from), !breaksLine(m.to)
+      else {
         skipped += 1
         continue
       }
@@ -163,7 +175,7 @@ public enum MacroTextFormat {
     var duplicates = 0
     var invalid = 0
     for m in imported {
-      guard !m.from.isEmpty else {
+      guard !m.from.isEmpty, !m.to.isEmpty else {
         invalid += 1
         continue
       }

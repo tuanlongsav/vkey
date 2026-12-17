@@ -23,7 +23,6 @@
 //
 
 import Foundation
-import os
 import VKeyCore
 
 /// Read-mostly bidirectional dictionary. Loads are infrequent (on app
@@ -43,10 +42,10 @@ final class EnVnReference {
     }
   }
 
-  private let snapshotLock = OSAllocatedUnfairLock<ReferenceSnapshot>(initialState: .empty)
+  private let snapshotBox = LockedSnapshot<ReferenceSnapshot>(.empty)
 
   private var currentSnapshot: ReferenceSnapshot {
-    snapshotLock.withLock { $0 }
+    snapshotBox.value
   }
 
   /// English → Vietnamese candidate translations.
@@ -86,7 +85,7 @@ final class EnVnReference {
       }
     }
     let nextSnapshot = ReferenceSnapshot(enToVn: enToVn, vnToEn: vnToEn)
-    snapshotLock.withLock { $0 = nextSnapshot }
+    snapshotBox.replace(with: nextSnapshot)
   }
 
   /// English word → Vietnamese candidates, or nil if not present.

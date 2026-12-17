@@ -92,3 +92,43 @@ struct AppSmartSwitchConfig: Codable, Hashable, Defaults.Serializable {
     self.lastModified = lastModified
   }
 }
+
+// MARK: - Input Status Subtitle Formatting
+
+/// Định dạng thống nhất dòng phụ đề trạng thái VI/EN dùng chung giữa
+/// `ToggleHUDWindow` (đo kích thước), `ToggleHUDView` và `VKMenuPanel`.
+enum InputStatusFormatting {
+  static let hudDisabledSubtitle = "vkey tạm tắt"
+  static let menuDisabledSubtitle = "Bộ gõ tạm tắt"
+  static let remoteDesktopStandAsideSubtitle = "Đứng ngoài · máy kia lo việc gõ"
+
+  static func vietnameseSubtitle(
+    typingMethod: TypingMethods,
+    newStyleTonePlacement: Bool
+  ) -> String {
+    let style = newStyleTonePlacement ? "Kiểu mới" : "Kiểu cũ"
+    return "\(typingMethod.rawValue) · \(style)"
+  }
+
+  static func hudSubtitle(
+    isEnabled: Bool,
+    typingMethod: TypingMethods,
+    newStyleTonePlacement: Bool
+  ) -> String {
+    isEnabled
+      ? vietnameseSubtitle(typingMethod: typingMethod, newStyleTonePlacement: newStyleTonePlacement)
+      : hudDisabledSubtitle
+  }
+
+  static func menuSubtitle(
+    isEnabled: Bool,
+    remoteDesktopStandAside: Bool,
+    typingMethod: TypingMethods,
+    newStyleTonePlacement: Bool
+  ) -> String {
+    if remoteDesktopStandAside { return remoteDesktopStandAsideSubtitle }
+    return isEnabled
+      ? vietnameseSubtitle(typingMethod: typingMethod, newStyleTonePlacement: newStyleTonePlacement)
+      : menuDisabledSubtitle
+  }
+}

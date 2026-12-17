@@ -47,13 +47,8 @@ enum AXDirectInjector {
   /// 2. app-element của `targetPID` (chụp đồng bộ lúc vào `sendReplacement`),
   /// 3. duyệt overlay đã biết (Spotlight / SystemUIServer / Dock).
   static func axFocusedElement(targetPID: pid_t) -> AXUIElement? {
-    let systemWide = AXUIElementCreateSystemWide()
-    var focusedRef: CFTypeRef?
-    if AXUIElementCopyAttributeValue(
-      systemWide, kAXFocusedUIElementAttribute as CFString, &focusedRef) == .success,
-      let ref = focusedRef, CFGetTypeID(ref) == AXUIElementGetTypeID()
-    {
-      return (ref as! AXUIElement)
+    if let el = Focused.element(), AXHelpers.isEditableTextElement(el) {
+      return el
     }
 
     if targetPID > 0,
@@ -92,14 +87,12 @@ enum AXDirectInjector {
       return false
     }
 
-    var valueRef: CFTypeRef?
-    guard
-      AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &valueRef) == .success
-    else {
+    let valueRead = element.copyAttributeValue(property: kAXValueAttribute)
+    guard valueRead.success else {
       os_log("axDirect: AXValue unreadable", log: axLog, type: .default)
       return false
     }
-    let valueStr = (valueRef as? String) ?? ""
+    let valueStr = (valueRead.value as? String) ?? ""
     let valueNS = valueStr as NSString
     let valueLength = valueNS.length
 
@@ -149,7 +142,7 @@ enum AXDirectInjector {
       }
     }
 
-    guard backspaceCount > 0 else { return true }
+    guard backspaceCount > 0 || !insertNFC.isEmpty else { return true }
     var got = written.value
     for attempt in 0..<2 {
       if attempt > 0 {
@@ -170,10 +163,7 @@ enum AXDirectInjector {
   private static func axReadValueAndSelection(
     _ element: AXUIElement
   ) -> (value: String?, selection: CFRange?) {
-    var valueRef: CFTypeRef?
-    let value = AXUIElementCopyAttributeValue(
-      element, kAXValueAttribute as CFString, &valueRef) == .success
-      ? (valueRef as? String) : nil
+    let value: String? = element.getAttribute(property: kAXValueAttribute)
     return (value, element.selectedTextRange())
   }
 

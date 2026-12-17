@@ -23,9 +23,11 @@ extension UsageStatistics {
   }
 
   @discardableResult
-  func restoreFromBackup(_ buckets: [WeekBucketExport]) -> Int {
+  func restoreFromBackup(_ buckets: [WeekBucketExport], replace: Bool = true) -> Int {
     queue.sync {
+      rotateIfNeeded()
       var restored = 0
+      var wroteClosedWeek = false
       let currentId = WeekId.current()
       for bucket in buckets {
         guard WeekId.isValid(bucket.weekId) else {
@@ -34,12 +36,29 @@ extension UsageStatistics {
           continue
         }
         if bucket.weekId == currentId {
-          counters = bucket
+          if replace {
+            counters = bucket
+          } else {
+            counters.merge(bucket)
+          }
+          trimCurrentCounters()
           flushNow()
           restored += 1
-        } else if store.writeClosedWeekBucket(bucket) {
-          restored += 1
+        } else {
+          var toWrite = bucket
+          if !replace, let existing = store.readClosedWeekBucket(weekId: bucket.weekId) {
+            var merged = existing
+            merged.merge(bucket)
+            toWrite = merged
+          }
+          if store.writeClosedWeekBucket(toWrite) {
+            wroteClosedWeek = true
+            restored += 1
+          }
         }
+      }
+      if wroteClosedWeek {
+        store.pruneOldWeeks()
       }
       return restored
     }

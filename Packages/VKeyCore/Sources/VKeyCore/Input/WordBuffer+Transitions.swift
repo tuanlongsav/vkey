@@ -36,9 +36,11 @@ extension WordBuffer {
 
   /// State thô: từng phím nối thẳng vào `TiengVietState`, không qua engine.
   static func rawState(for keys: [Character], options: EngineOptions) -> TiengVietState {
+    var rawOptions = options
+    rawOptions.autoTypoCorrection = false
     var state = TiengVietState.empty
     for k in keys {
-      state = state.push(k, options: options)
+      state = state.push(k, options: rawOptions)
     }
     return state
   }
@@ -113,13 +115,24 @@ extension WordBuffer {
     return !env.canReachSyllable(transformed)
   }
 
-  /// 1.9.7: anywhere-dd toggle trong recovery state.
+  /// 1.9.7: anywhere-dd toggle trong recovery state (CHỈ Telex; VNI dùng phím `9`).
   /// Trả `true` nếu ký tự đã được tiêu thụ bởi cơ chế toggle `dd` ↔ `đ`.
-  private mutating func applyRecoveryDDToggle(char: Character, options: EngineOptions) -> Bool {
+  private mutating func applyRecoveryDDToggle(
+    char: Character,
+    engine: TypingMethod,
+    options: EngineOptions
+  ) -> Bool {
+    guard engine.methodKind == .Telex else { return false }
     if char == "d" || char == "D" {
       switch ddToggleStage {
       case 0:
         if let last = transformed.last, last == "d" || last == "D" {
+          // Chặn toggle thành `"dđ"` khi chuỗi đã kết thúc bằng `dd` (vd sau huỷ `ddd` → `dd`,
+          // gõ tiếp `d` thứ tư ra `ddd` như `aaaa` → `aaa`, không biến thành `dđ`).
+          let secondLast = transformed.count >= 2 ? transformed.dropLast().last : nil
+          if secondLast == "d" || secondLast == "D" {
+            return false
+          }
           let lastIsUpper = last == "D"
           transformed.removeLast()
           transformed.append(lastIsUpper ? "Đ" : "đ")
@@ -172,21 +185,23 @@ extension WordBuffer {
   // MARK: - Push (New Character)
 
   public mutating func push(char: Character, engine: TypingMethod, env: TypingEnvironment) {
-    let options = env.options
-    let snapshot = Snapshot(
+    var options = env.options
+    options.typingMethod = engine.methodKind
+    // Rollback chỉ về một state chưa recovery: tránh dựng Snapshot trên đường recovery thuần.
+    let rollback: Snapshot? = stopProcessing ? nil : Snapshot(
       wordState: wordState,
       keys: keys,
       transformed: transformed,
       stopProcessing: stopProcessing,
-      stoppedByEnglishWord: stoppedByEnglishWord
+      stoppedByEnglishWord: stoppedByEnglishWord,
+      ddToggleStage: ddToggleStage
     )
-    // Rollback chỉ về một state chưa recovery.
-    let rollback: Snapshot? = snapshot.stopProcessing ? nil : snapshot
 
     keys.append(char)
     lastTransformed = transformed
 
-    if (char == "d" || char == "D"),
+    if engine.methodKind == .Telex,
+       (char == "d" || char == "D"),
        ddToggleStage == 0,
        transformed.count >= 2,
        let lastChar = transformed.last,
@@ -207,13 +222,23 @@ extension WordBuffer {
       return
     }
 
+    // Đường nhanh recovery thuần (không phải khoá tiếng Anh): bỏ dựng `String(keys)` và `lowercased()`.
+    if stopProcessing && !stoppedByEnglishWord {
+      if applyRecoveryDDToggle(char: char, engine: engine, options: options) {
+        return
+      }
+      transformed.append(char)
+      wordState = wordState.push(char, options: options)
+      return
+    }
+
     let rawKeys = String(keys)
     let keysStr = rawKeys.lowercased()
     let wasOnlyEnglishRestored = stopProcessing && stoppedByEnglishWord
       && !Telex.doubledToneSuffixes.contains { keysStr.contains($0) }
 
     if stopProcessing && !wasOnlyEnglishRestored {
-      if applyRecoveryDDToggle(char: char, options: options) {
+      if applyRecoveryDDToggle(char: char, engine: engine, options: options) {
         return
       }
       transformed.append(char)
@@ -222,58 +247,14 @@ extension WordBuffer {
     }
 
     if wasOnlyEnglishRestored {
-      stopProcessing = false
-      stoppedByEnglishWord = false
-      wordState = .empty
-      var replayValid = true
-      var lastKeyRemovedMark = false
-      for i in keys.indices {
-        let before = wordState
-        let result = engine.push(char: keys[i], state: wordState, options: options)
-        wordState = result.state
-        if wordState.needsRecovery(options: options)
-          || Self.removesNonAdjacentMark(
-            from: before, to: wordState, appliedMark: result.appliedMark, keys: keys[...i])
-        {
-          replayValid = false
-          break
-        }
-        lastKeyRemovedMark = result.appliedMark
-          && (Self.removesMark(from: before, to: wordState) || (before.gachD && !wordState.gachD))
-      }
-      if replayValid, lastKeyRemovedMark {
-        // Phím huỷ dấu gõ đúp (`toto` + `o`, `see` + `e`, `data` + `a`): vòng phát lại đọc
-        // phím trước là phím dấu ("tôt"), nhưng màn hình đang hiện phím thô, chưa từng có
-        // dấu đó để huỷ. `stopOnEngineCancel` so chữ đã huỷ ("tot") với chữ thô đang hiện
-        // ("toto"), khác độ dài nên không nối phím huỷ: mất phím (`totoo` → "tot"). Nối
-        // phím thô như cặp phím thanh gõ đúp (`off`, `tests` + `s`) vẫn làm; các phím sau
-        // nối thô (không phát lại nữa), ⌫ về lại chữ tiếng Anh.
-        lockToRaw(rawKeys, englishWord: false, pushing: nil, rollback: nil, options: options)
-        wordState = Self.rawState(for: keys, options: options)
-        return
-      }
-      if replayValid && !wordState.needsRecovery(options: options) {
-        transformed = wordState.transformed(options: options)
-        lastValidSnapshot = nil
-        stopOnEngineCancel(
-          keyStr: rawKeys, char: char, previousTransformed: lastTransformed,
-          engine: engine, options: options)
-        let lastKeyIsToneKey = keys.last.map { TiengViet.TelexToneKeyChars.contains($0) } ?? false
-        if env.isInstantRestoreEnglish(keysStr),
-           !(lastKeyIsToneKey && wordState.dauThanh != .bang
-             && transformed.count >= 2
-             && env.isVietnameseWord(transformed)) {
-          // Cố ý không đặt `stoppedByEnglishWord` (giữ hành vi cũ).
-          lockToRaw(rawKeys, englishWord: false, pushing: nil, rollback: rollback, options: options)
-        }
-      } else {
-        lockToRaw(rawKeys, englishWord: false, pushing: nil, rollback: nil, options: options)
-        wordState = Self.rawState(for: keys, options: options)
-      }
+      replayAfterEnglishRestore(
+        rawKeys: rawKeys, keysStr: keysStr, char: char,
+        rollback: rollback, engine: engine, env: env)
       return
     }
 
-    let isPossibleToneCancel = wordState.dauThanh != .bang && TiengViet.TelexToneKeyChars.contains(char)
+    let isPossibleToneCancel = wordState.dauThanh != .bang
+      && TiengViet.toneForKey(char, method: engine.methodKind) != nil
 
     if !isPossibleToneCancel, env.isInstantRestoreEnglish(keysStr),
        (Telex.doubledToneSuffixes.contains { keysStr.contains($0) }
@@ -322,6 +303,73 @@ extension WordBuffer {
       engine: engine, options: options)
   }
 
+  /// Phát lại toàn bộ `keys` khi người dùng gõ thêm sau một từ vừa bị khoá tiếng Anh
+  /// (`wasOnlyEnglishRestored`): nếu ghép thành âm tiết Việt hợp lệ thì mở khoá, ngược lại
+  /// khoá về phím thô.
+  private mutating func replayAfterEnglishRestore(
+    rawKeys: String,
+    keysStr: String,
+    char: Character,
+    rollback: Snapshot?,
+    engine: TypingMethod,
+    env: TypingEnvironment
+  ) {
+    var options = env.options
+    options.typingMethod = engine.methodKind
+    stopProcessing = false
+    stoppedByEnglishWord = false
+    wordState = .empty
+    var replayValid = true
+    var lastKeyRemovedMark = false
+    for i in keys.indices {
+      let before = wordState
+      let result = engine.push(char: keys[i], state: wordState, options: options)
+      wordState = result.state
+      if wordState.needsRecovery(options: options)
+        || Self.removesNonAdjacentMark(
+          from: before, to: wordState, appliedMark: result.appliedMark, keys: keys[...i])
+      {
+        replayValid = false
+        break
+      }
+      lastKeyRemovedMark = result.appliedMark
+        && (Self.removesMark(from: before, to: wordState) || (before.gachD && !wordState.gachD))
+    }
+    if replayValid, lastKeyRemovedMark {
+      // Phím huỷ dấu gõ đúp (`toto` + `o`, `see` + `e`, `data` + `a`): vòng phát lại đọc
+      // phím trước là phím dấu ("tôt"), nhưng màn hình đang hiện phím thô, chưa từng có
+      // dấu đó để huỷ. `stopOnEngineCancel` so chữ đã huỷ ("tot") với chữ thô đang hiện
+      // ("toto"), khác độ dài nên không nối phím huỷ: mất phím (`totoo` → "tot"). Nối
+      // phím thô như cặp phím thanh gõ đúp (`off`, `tests` + `s`) vẫn làm; các phím sau
+      // nối thô (không phát lại nữa), ⌫ về lại chữ tiếng Anh.
+      lockToRaw(rawKeys, englishWord: false, pushing: nil, rollback: nil, options: options)
+      wordState = Self.rawState(for: keys, options: options)
+      return
+    }
+    if replayValid && !wordState.needsRecovery(options: options) {
+      transformed = wordState.transformed(options: options)
+      lastValidSnapshot = nil
+      stopOnEngineCancel(
+        keyStr: rawKeys, char: char, previousTransformed: lastTransformed,
+        engine: engine, options: options)
+      let lastKeyIsToneKey = keys.last.map {
+        TiengViet.toneForKey($0, method: engine.methodKind) != nil
+      } ?? false
+      if env.isInstantRestoreEnglish(keysStr),
+         !(lastKeyIsToneKey && wordState.dauThanh != .bang
+           && transformed.count >= 2
+           && env.isVietnameseWord(transformed)) {
+        // Cố ý không đặt `stoppedByEnglishWord` (giữ hành vi cũ), nhưng phải đồng bộ lại
+        // `wordState` về phím thô để không còn giữ dấu ma từ vòng replay.
+        lockToRaw(rawKeys, englishWord: false, pushing: nil, rollback: rollback, options: options)
+        wordState = Self.rawState(for: keys, options: options)
+      }
+    } else {
+      lockToRaw(rawKeys, englishWord: false, pushing: nil, rollback: nil, options: options)
+      wordState = Self.rawState(for: keys, options: options)
+    }
+  }
+
   /// 2.0.2 (J2): quyết định có append raw key vào `transformed` không sau khi
   /// `engine.shouldStopProcessing(...)` return true.
   public static func shouldAppendRawKey(newTransformed: String, oldTransformed: String) -> Bool {
@@ -363,10 +411,12 @@ extension WordBuffer {
     engine: TypingMethod,
     env: TypingEnvironment
   ) -> Bool {
-    guard TiengViet.TelexToneKeyChars.contains(char) else { return false }
-    let result = engine.push(char: char, state: state, options: env.options)
-    guard !result.state.needsRecovery(options: env.options) else { return false }
-    let word = result.state.transformed(options: env.options)
+    guard TiengViet.toneForKey(char, method: engine.methodKind) != nil else { return false }
+    var options = env.options
+    options.typingMethod = engine.methodKind
+    let result = engine.push(char: char, state: state, options: options)
+    guard !result.state.needsRecovery(options: options) else { return false }
+    let word = result.state.transformed(options: options)
     return word.count >= 2 && env.isVietnameseWord(word)
   }
 }

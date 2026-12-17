@@ -28,6 +28,9 @@ private func makeVNIEngine() -> TypingMethod { VNI() }
 
 /// TypingMethod - Protocol cho các phương thức gõ tiếng Việt
 public protocol TypingMethod {
+  /// Kiểu gõ tương ứng (`.Telex` hoặc `.VNI`).
+  var methodKind: TypingMethods { get }
+
   /// Kiểm tra có nên dừng xử lý không (ví dụ: gõ đúp để hủy dấu)
   func shouldStopProcessing(keyStr: String) -> Bool
 
@@ -43,16 +46,24 @@ public protocol TypingMethod {
 }
 
 extension TypingMethod {
+  public var methodKind: TypingMethods { .Telex }
+
   public func push(char: Character, state: TiengVietState) -> (state: TiengVietState, appliedMark: Bool) {
-    push(char: char, state: state, options: .default)
+    var opts = EngineOptions.default
+    opts.typingMethod = methodKind
+    return push(char: char, state: state, options: opts)
   }
 
   public func pop(state: TiengVietState, options: EngineOptions) -> TiengVietState {
-    state.pop(options: options)
+    var opts = options
+    opts.typingMethod = methodKind
+    return state.pop(options: opts)
   }
 
   public func pop(state: TiengVietState) -> TiengVietState {
-    pop(state: state, options: .default)
+    var opts = EngineOptions.default
+    opts.typingMethod = methodKind
+    return pop(state: state, options: opts)
   }
 
   /// Tiền xử lý dùng chung cho Telex và VNI:
@@ -84,5 +95,42 @@ extension TypingMethod {
     }
 
     return nil
+  }
+
+  /// Khung `shouldStopProcessing` dùng chung giữa Telex và VNI:
+  /// - khớp hậu tố huỷ trực tiếp (`simpleCancelSuffixes`);
+  /// - tuỳ chọn dừng khi kết thúc bằng chữ số (Telex);
+  /// - hậu tố huỷ `đ` (`dd` / `99`) khi tiền tố mở đầu bằng `"d"`;
+  /// - hậu tố huỷ mũ đúp khi tiền tố chứa nguyên âm tương ứng.
+  func matchesStopPattern(
+    keyStr: String,
+    simpleCancelSuffixes: [String],
+    stopOnTrailingNumber: Bool = false,
+    dCancelSuffix: String,
+    circumflexCancelRules: [(suffix: String, requiredAny: [Character])]
+  ) -> Bool {
+    let lower = keyStr.lowercased()
+    if simpleCancelSuffixes.contains(where: { lower.hasSuffix($0) }) {
+      return true
+    }
+    if stopOnTrailingNumber, let last = lower.last, last.isNumber {
+      return true
+    }
+    for rule in circumflexCancelRules where lower.hasSuffix(rule.suffix) {
+      let prefix = lower.dropLast(rule.suffix.count)
+      return rule.requiredAny.contains { prefix.contains($0) }
+    }
+    if lower.hasSuffix(dCancelSuffix) {
+      return lower.dropLast(dCancelSuffix.count).hasPrefix("d")
+    }
+    return false
+  }
+
+  /// Áp dấu móc (`w` Telex / `7` VNI) kèm luật giữ móc trên `uo`.
+  func applyHornMark(to state: TiengVietState) -> (state: TiengVietState, appliedMark: Bool) {
+    if let giuNguyen = state.giuMuMocTrenUO() {
+      return (giuNguyen, true)
+    }
+    return (state.withMu(.muMoc), true)
   }
 }

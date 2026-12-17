@@ -15,6 +15,10 @@ public struct TiengVietState {
   public let gachD: Bool
   public let daGoPhimDauThanh: Bool
   public let viTriGoDauThanh: Int
+  /// Số ký tự của `chuKhongDau` tại thời điểm đặt/xác nhận `dauMu` gần nhất (`-1` khi không mũ).
+  /// Dùng để phân biệt gõ móc riêng cho `u` rồi `o` (`duwow`, `d9u7o7`: `chuKhongDau.count > viTriGoDauMu`)
+  /// với gõ đúp huỷ móc trên `uo` (`tuoww`, `tuo77`: `chuKhongDau.count == viTriGoDauMu`).
+  public let viTriGoDauMu: Int
   public let nguyenAmTuSinhTuW: Bool
   private let _cachedThanhPhan: ThanhPhanTieng?
 
@@ -25,6 +29,7 @@ public struct TiengVietState {
     gachD: false,
     daGoPhimDauThanh: false,
     viTriGoDauThanh: -1,
+    viTriGoDauMu: -1,
     nguyenAmTuSinhTuW: false,
     cachedThanhPhan: ThanhPhanTieng(phuAmDau: [], nguyenAm: [], phuAmCuoi: [], conLai: [])
   )
@@ -36,6 +41,7 @@ public struct TiengVietState {
     gachD: Bool,
     daGoPhimDauThanh: Bool,
     viTriGoDauThanh: Int,
+    viTriGoDauMu: Int,
     nguyenAmTuSinhTuW: Bool,
     cachedThanhPhan: ThanhPhanTieng?
   ) {
@@ -45,6 +51,7 @@ public struct TiengVietState {
     self.gachD = gachD
     self.daGoPhimDauThanh = daGoPhimDauThanh
     self.viTriGoDauThanh = viTriGoDauThanh
+    self.viTriGoDauMu = viTriGoDauMu
     self.nguyenAmTuSinhTuW = nguyenAmTuSinhTuW
     self._cachedThanhPhan = cachedThanhPhan
   }
@@ -154,6 +161,7 @@ extension TiengVietState {
     gachD: Bool? = nil,
     daGoPhimDauThanh: Bool? = nil,
     viTriGoDauThanh: Int? = nil,
+    viTriGoDauMu: Int? = nil,
     nguyenAmTuSinhTuW: Bool? = nil,
     cachedThanhPhan: ThanhPhanTieng?
   ) -> TiengVietState {
@@ -164,6 +172,7 @@ extension TiengVietState {
       gachD: gachD ?? self.gachD,
       daGoPhimDauThanh: daGoPhimDauThanh ?? self.daGoPhimDauThanh,
       viTriGoDauThanh: viTriGoDauThanh ?? self.viTriGoDauThanh,
+      viTriGoDauMu: viTriGoDauMu ?? self.viTriGoDauMu,
       nguyenAmTuSinhTuW: nguyenAmTuSinhTuW ?? self.nguyenAmTuSinhTuW,
       cachedThanhPhan: cachedThanhPhan
     )
@@ -181,7 +190,8 @@ extension TiengVietState {
       cachedThanhPhan: TiengVietParser.parse(
         newChuKhongDau,
         autoTypoCorrection: options.autoTypoCorrection,
-        allowedZWJF: options.allowedZWJF
+        allowedZWJF: options.allowedZWJF,
+        typingMethod: options.typingMethod
       )
     )
   }
@@ -193,19 +203,22 @@ extension TiengVietState {
     let newThanhPhan = TiengVietParser.parse(
       newChuKhongDau,
       autoTypoCorrection: options.autoTypoCorrection,
-      allowedZWJF: options.allowedZWJF
+      allowedZWJF: options.allowedZWJF,
+      typingMethod: options.typingMethod
     )
 
     var newDauMu = dauMu
     var newDauThanh = dauThanh
     var newDaGoPhimDauThanh = daGoPhimDauThanh
     var newViTriGoDauThanh = min(viTriGoDauThanh, newChuKhongDau.count)
+    var newViTriGoDauMu = min(viTriGoDauMu, newChuKhongDau.count)
 
     if newThanhPhan.nguyenAm.isEmpty {
       newDauMu = .khongMu
       newDauThanh = .bang
       newDaGoPhimDauThanh = false
       newViTriGoDauThanh = -1
+      newViTriGoDauMu = -1
     }
 
     return copy(
@@ -214,6 +227,7 @@ extension TiengVietState {
       dauMu: newDauMu,
       daGoPhimDauThanh: newDaGoPhimDauThanh,
       viTriGoDauThanh: newViTriGoDauThanh,
+      viTriGoDauMu: newViTriGoDauMu,
       nguyenAmTuSinhTuW: false,
       cachedThanhPhan: newThanhPhan
     )
@@ -229,7 +243,12 @@ extension TiengVietState {
   }
 
   public func withMu(_ mu: DauMu) -> TiengVietState {
-    copy(dauMu: dauMu == mu ? .khongMu : mu, cachedThanhPhan: _cachedThanhPhan)
+    let nextMu: DauMu = dauMu == mu ? .khongMu : mu
+    return copy(
+      dauMu: nextMu,
+      viTriGoDauMu: nextMu == .khongMu ? -1 : chuKhongDau.count,
+      cachedThanhPhan: _cachedThanhPhan
+    )
   }
 
   public func withGachD() -> TiengVietState {
@@ -255,8 +274,13 @@ extension TiengVietState {
   }
 
   /// Phím dấu móc gõ lần thứ hai trên cụm nguyên âm "uo" (Telex `dduwow`, VNI `d9u7o7ng2`).
+  /// Chỉ giữ móc khi người gõ đã gõ thêm chữ sau lần đặt móc trước (`chuKhongDau.count > viTriGoDauMu`);
+  /// nếu gõ đúp liên tiếp ở cùng vị trí (`tuoww`, `tuo77`) trả `nil` để huỷ dấu móc bình thường.
   public func giuMuMocTrenUO() -> TiengVietState? {
-    guard dauMu == .muMoc, thanhPhanTieng.chuaNguyenAmUO else { return nil }
-    return self
+    guard dauMu == .muMoc,
+          thanhPhanTieng.chuaNguyenAmUO,
+          chuKhongDau.count > viTriGoDauMu
+    else { return nil }
+    return copy(viTriGoDauMu: chuKhongDau.count, cachedThanhPhan: _cachedThanhPhan)
   }
 }

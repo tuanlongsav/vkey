@@ -19,20 +19,21 @@ extension UsageStatistics {
   }
 
   static func typoLogKey(raw: String, corrected: String) -> String {
-    "\(raw.lowercased())\t\(corrected.lowercased())"
+    "\(raw.lowercased())\t\(corrected.nfcDictionaryToken)"
   }
 
   /// Sửa ngược từ trước theo cụm: một lần tự sửa (nhật ký + bộ đếm tuần), KHÔNG đếm thêm
   /// từ — từ đó đã được đếm lúc nó xuống. ⌫ hoàn tác bớt lại qua `recordTypoUndo`.
   func recordRetroCorrection(raw: String, corrected: String) {
-    guard Defaults[.statisticsEnabled], !raw.isEmpty else { return }
+    guard HotPathFlags.current.statisticsEnabled, !raw.isEmpty else { return }
     queue.async { [weak self] in
       guard let self else { return }
       self.rotateIfNeeded()
       self.counters.typoCorrectionsApplied += 1
       self.counters.typoCorrectionLog[Self.typoLogKey(raw: raw, corrected: corrected), default: 0] += 1
-      self.typoBook.recordApplied(raw: raw, word: corrected)
-      self.refreshTrustedTypos()
+      if self.typoBook.recordApplied(raw: raw, word: corrected) {
+        self.refreshTrustedTypos()
+      }
       self.scheduleFlush()
     }
   }
@@ -46,7 +47,7 @@ extension UsageStatistics {
     rejectedPhrase: [String]? = nil,
     intendedPhrase: [String]? = nil
   ) {
-    guard Defaults[.statisticsEnabled] else { return }
+    guard HotPathFlags.current.statisticsEnabled else { return }
     queue.async { [weak self] in
       guard let self else { return }
       self.rotateIfNeeded()
@@ -55,8 +56,9 @@ extension UsageStatistics {
         self.counters.typoCorrectionLog[key] = n > 1 ? n - 1 : nil
       }
       self.counters.typoCorrectionsApplied = max(0, self.counters.typoCorrectionsApplied - 1)
-      self.typoBook.recordUndone(raw: raw, word: corrected)
-      self.refreshTrustedTypos()
+      if self.typoBook.recordUndone(raw: raw, word: corrected) {
+        self.refreshTrustedTypos()
+      }
       if rejectedPhrase != nil || intendedPhrase != nil {
         self.commitPendingMeaningfulClause()
         self.meaningful.recordCorrectionRejected(
@@ -87,8 +89,9 @@ extension UsageStatistics {
     queue.async { [weak self] in
       guard let self else { return }
       self.counters.typoCorrectionLog.removeValue(forKey: Self.typoLogKey(raw: raw, corrected: corrected))
-      self.typoBook.remove(raw: raw, word: corrected)
-      self.refreshTrustedTypos()
+      if self.typoBook.remove(raw: raw, word: corrected) {
+        self.refreshTrustedTypos()
+      }
       self.scheduleFlush()
     }
   }

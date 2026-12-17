@@ -10,9 +10,18 @@
 import Foundation
 
 public enum WeekId {
+  /// Lịch ISO-8601 dùng chung (thứ Hai đầu tuần, bám múi giờ hiện tại) để không
+  /// khởi tạo `Calendar` mới ở mỗi từ commit.
+  private static let isoCalendar: Calendar = {
+    var cal = Calendar(identifier: .iso8601)
+    cal.firstWeekday = 2  // Monday — matches ISO
+    cal.timeZone = .autoupdatingCurrent
+    return cal
+  }()
+
   /// Mã tuần ISO của `date` ("2026-W53"), theo múi giờ hiện tại.
   public static func string(for date: Date) -> String {
-    let cal = Calendar(identifier: .iso8601)
+    let cal = isoCalendar
     let year = cal.component(.yearForWeekOfYear, from: date)
     let week = cal.component(.weekOfYear, from: date)
     return String(format: "%04d-W%02d", year, week)
@@ -22,10 +31,14 @@ public enum WeekId {
     string(for: now)
   }
 
+  /// Thứ trong tuần theo lịch ISO (`1` = Chủ nhật … `7` = Thứ bảy).
+  static func isoWeekday(for date: Date = Date()) -> Int {
+    isoCalendar.component(.weekday, from: date)
+  }
+
   /// 23:59:59 Chủ nhật cuối tuần ISO chứa `now`.
   public static func endOfWeek(containing now: Date = Date()) -> Date {
-    var cal = Calendar(identifier: .iso8601)
-    cal.firstWeekday = 2  // Monday — matches ISO
+    let cal = isoCalendar
     let comps = cal.dateComponents(
       [.yearForWeekOfYear, .weekOfYear, .weekday, .hour, .minute, .second],
       from: now
@@ -47,6 +60,7 @@ public enum WeekId {
 
   /// Số tuần ISO giữa hai mã "YYYY-Www" (b sau a); `nil` nếu không đọc được.
   public static func weeksBetween(_ a: String, _ b: String) -> Int? {
+    let cal = isoCalendar
     func date(_ id: String) -> Date? {
       let parts = id.split(separator: "-")
       guard parts.count == 2, let year = Int(parts[0]),
@@ -55,10 +69,10 @@ public enum WeekId {
       c.yearForWeekOfYear = year
       c.weekOfYear = week
       c.weekday = 2
-      return Calendar(identifier: .iso8601).date(from: c)
+      return cal.date(from: c)
     }
     guard let da = date(a), let db = date(b) else { return nil }
-    let days = Calendar(identifier: .iso8601).dateComponents([.day], from: da, to: db).day ?? 0
+    let days = cal.dateComponents([.day], from: da, to: db).day ?? 0
     return days / 7
   }
 }

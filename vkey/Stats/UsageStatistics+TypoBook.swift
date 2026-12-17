@@ -25,7 +25,7 @@ extension UsageStatistics {
   /// `TypoCorrector.Lookup`. Chỉ đọc ảnh chụp — an toàn trên luồng event tap. Tắt thống kê
   /// → rỗng.
   func trustedTypoPairs() -> TrustedTypoPairs {
-    guard Defaults[.statisticsEnabled] else { return .empty }
+    guard HotPathFlags.current.statisticsEnabled else { return .empty }
     return trustedTyposState.withLock { $0 }
   }
 
@@ -37,12 +37,13 @@ extension UsageStatistics {
 
   /// Người gõ xoá chữ hỏng vkey giữ nguyên rồi gõ lại thành `word` (bỏ sót).
   func recordTypoMissed(raw: String, word: String) {
-    guard Defaults[.statisticsEnabled], !isSecureInput() else { return }
+    guard HotPathFlags.current.statisticsEnabled, !isSecureInput() else { return }
     queue.async { [weak self] in
       guard let self else { return }
       self.rotateIfNeeded()
-      self.typoBook.recordMissed(raw: raw, word: word)
-      self.refreshTrustedTypos()
+      if self.typoBook.recordMissed(raw: raw, word: word) {
+        self.refreshTrustedTypos()
+      }
       self.scheduleFlush()
     }
   }
@@ -51,13 +52,15 @@ extension UsageStatistics {
   /// lần sửa đó sai (hoàn tác) và vkey bỏ sót chữ đúng. Không ghi "Chữ không tự sửa" — người gõ
   /// không giữ phím thô.
   func recordTypoWrongCorrection(raw: String, corrected: String, intended: String) {
-    guard Defaults[.statisticsEnabled], !isSecureInput() else { return }
+    guard HotPathFlags.current.statisticsEnabled, !isSecureInput() else { return }
     queue.async { [weak self] in
       guard let self else { return }
       self.rotateIfNeeded()
-      self.typoBook.recordUndone(raw: raw, word: corrected)
-      self.typoBook.recordMissed(raw: raw, word: intended)
-      self.refreshTrustedTypos()
+      let undoneChanged = self.typoBook.recordUndone(raw: raw, word: corrected)
+      let missedChanged = self.typoBook.recordMissed(raw: raw, word: intended)
+      if undoneChanged || missedChanged {
+        self.refreshTrustedTypos()
+      }
       self.scheduleFlush()
     }
   }
@@ -80,9 +83,11 @@ extension UsageStatistics {
   func removeTypoBookEntry(raw: String, word: String) {
     queue.async { [weak self] in
       guard let self else { return }
-      self.typoBook.remove(raw: raw, word: word)
+      let changed = self.typoBook.remove(raw: raw, word: word)
       self.counters.typoCorrectionLog.removeValue(forKey: Self.typoLogKey(raw: raw, corrected: word))
-      self.refreshTrustedTypos()
+      if changed {
+        self.refreshTrustedTypos()
+      }
       self.scheduleFlush()
     }
   }
@@ -91,10 +96,15 @@ extension UsageStatistics {
     queue.sync { typoBook }
   }
 
-  /// Gộp sổ từ bản sao lưu (lấy giá trị lớn hơn từng trường).
-  func restoreTypoBook(_ model: TypoBookModel) {
+  /// Khôi phục sổ lỗi gõ từ bản sao lưu (`replace: true` ghi đè; `false` gộp lấy giá trị lớn hơn).
+  func restoreTypoBook(_ model: TypoBookModel, replace: Bool = false) {
     queue.sync {
-      typoBook.merge(model)
+      if replace {
+        typoBook = model
+        typoBook.trimIfNeeded(force: true)
+      } else {
+        typoBook.merge(model)
+      }
       refreshTrustedTypos()
       flushNow()
     }

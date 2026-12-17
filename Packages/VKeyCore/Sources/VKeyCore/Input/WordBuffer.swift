@@ -19,6 +19,23 @@ public struct WordBuffer {
     public let transformed: String
     public let stopProcessing: Bool
     public let stoppedByEnglishWord: Bool
+    public let ddToggleStage: Int
+
+    public init(
+      wordState: TiengVietState,
+      keys: [Character],
+      transformed: String,
+      stopProcessing: Bool,
+      stoppedByEnglishWord: Bool,
+      ddToggleStage: Int = 0
+    ) {
+      self.wordState = wordState
+      self.keys = keys
+      self.transformed = transformed
+      self.stopProcessing = stopProcessing
+      self.stoppedByEnglishWord = stoppedByEnglishWord
+      self.ddToggleStage = ddToggleStage
+    }
   }
 
   public var keys: [Character] = []
@@ -32,6 +49,10 @@ public struct WordBuffer {
   /// v4.23: chuỗi phím GỐC của từ vừa commit, đi kèm `previousWordState`.
   /// Giữ cả phím dấu để lần Backspace kế tiếp replay không mất dấu.
   public var previousKeys: [Character] = []
+
+  /// Ảnh chụp đầy đủ của từ vừa commit (gồm `transformed` đúng kiểu đặt dấu cũ/mới,
+  /// cờ recovery, và `ddToggleStage`) để `pop` khi quay lại từ trước không bị lệch buffer.
+  public var previousSnapshot: Snapshot?
 
   public var wordState = TiengVietState.empty
 
@@ -130,10 +151,19 @@ public struct WordBuffer {
   public mutating func newWord(storePrevious: Bool = false) {
     previousWordState = nil
     previousKeys = []
-    if !wordState.isBlank {
+    previousSnapshot = nil
+    if !wordState.isBlank || !keys.isEmpty {
       if storePrevious {
         previousWordState = wordState
         previousKeys = keys
+        previousSnapshot = Snapshot(
+          wordState: wordState,
+          keys: keys,
+          transformed: transformed,
+          stopProcessing: stopProcessing,
+          stoppedByEnglishWord: stoppedByEnglishWord,
+          ddToggleStage: ddToggleStage
+        )
       }
       wordState = .empty
     }
@@ -181,6 +211,7 @@ public struct WordBuffer {
       transformed = valid.transformed
       stopProcessing = valid.stopProcessing
       stoppedByEnglishWord = valid.stoppedByEnglishWord
+      ddToggleStage = valid.ddToggleStage
       lastValidSnapshot = nil
       return finishPop(usesNFC: usesNFC)
     }
@@ -188,14 +219,31 @@ public struct WordBuffer {
     // Normal pop: restore previous word on empty buffer
     if keys.isEmpty {
       keepsAsTyped = false
-      if let prev = previousWordState {
+      if let prevSnap = previousSnapshot {
+        wordState = prevSnap.wordState
+        // Giữ fallback dựng từ `chuKhongDau` nếu caller chủ động xoá `previousKeys` (khoá P2).
+        keys = previousKeys.isEmpty ? Array(wordState.chuKhongDau) : previousKeys
+        transformed = prevSnap.transformed
+        lastTransformed = transformed
+        stopProcessing = prevSnap.stopProcessing
+        stoppedByEnglishWord = prevSnap.stoppedByEnglishWord
+        ddToggleStage = prevSnap.ddToggleStage
+        previousSnapshot = nil
+        previousWordState = nil
+        previousKeys = []
+        lastValidSnapshot = nil
+      } else if let prev = previousWordState {
+        var opts = env.options
+        opts.typingMethod = engine.methodKind
         wordState = prev
         previousWordState = nil
         keys = previousKeys.isEmpty ? Array(wordState.chuKhongDau) : previousKeys
         previousKeys = []
-        transformed = wordState.transformed
+        transformed = wordState.transformed(options: opts)
         lastTransformed = transformed
         stopProcessing = false
+        stoppedByEnglishWord = false
+        ddToggleStage = 0
         lastValidSnapshot = nil
       }
       return (0, [])  // Let OS handle the backspace that brought us here

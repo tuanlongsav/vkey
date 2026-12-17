@@ -20,10 +20,13 @@ struct StatisticsExportPayload: Codable {
 
   init(from decoder: Decoder) throws {
     let single = try decoder.singleValueContainer()
-    if let v2 = try? single.decode([WeekBucketExport].self) {
-      self.buckets = v2
-    } else if let v1 = try? single.decode([UsageSummary].self) {
+    // Giải mã v1 `[UsageSummary]` TRƯỚC v2 `[WeekBucketExport]`: `UsageSummary` đòi đủ
+    // `topVietnameseWords`/`topEnglishWords`/`topApps` nên không khớp v2, còn v2 có thể dùng
+    // `decodeIfPresent` trên nhiều trường tuỳ chọn.
+    if let v1 = try? single.decode([UsageSummary].self) {
       self.buckets = v1.map { WeekBucket(fromLegacySummary: $0) }
+    } else if let v2 = try? single.decode([WeekBucketExport].self) {
+      self.buckets = v2
     } else {
       throw DecodingError.dataCorrupted(
         DecodingError.Context(

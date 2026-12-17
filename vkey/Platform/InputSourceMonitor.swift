@@ -93,10 +93,7 @@ final class InputSourceMonitor {
 
     // Fallback: check type. Keyboard layout đơn thuần thường là Latin.
     if let type = property(source, kTISPropertyInputSourceType) as? String {
-      let layoutTypes: Set<String> = [
-        kTISTypeKeyboardLayout as String,
-      ]
-      if layoutTypes.contains(type) {
+      if type == (kTISTypeKeyboardLayout as String) {
         return .latin
       }
       // Mọi loại IME khác coi như non-Latin (an toàn — disable vkey).
@@ -106,6 +103,25 @@ final class InputSourceMonitor {
     return .unknown
   }
 
+  /// Latin-script languages — input methods cho các ngôn ngữ này tương thích
+  /// với cách vkey hoạt động (intercept US keyboard layout).
+  private static let latinScriptCodes: Set<String> = [
+    "en", "vi", "fr", "de", "es", "it", "pt", "nl",
+    "sv", "no", "da", "fi", "is", "pl", "cs", "sk",
+    "hu", "ro", "hr", "sl", "et", "lv", "lt", "tr",
+    "id", "ms", "tl", "sw", "ca", "gl", "eu", "cy",
+    "ga", "mt", "sq", "af",
+  ]
+
+  /// Non-Latin scripts — disable vkey để tránh xung đột với IME.
+  private static let nonLatinCodes: Set<String> = [
+    "ja", "zh", "ko", "th", "ar", "he", "fa", "ur",
+    "hi", "bn", "ta", "te", "kn", "ml", "gu", "pa",
+    "or", "as", "si", "lo", "km", "my", "el", "ru",
+    "uk", "bg", "sr", "mk", "be", "ka", "hy", "am",
+    "iw", "yi",
+  ]
+
   static func classify(languageCode: String) -> InputSourceCategory {
     // Lấy primary subtag (vd "en-US" → "en", "zh-Hans" → "zh").
     let primary = languageCode
@@ -114,28 +130,11 @@ final class InputSourceMonitor {
       .map(String.init)?
       .lowercased() ?? languageCode.lowercased()
 
-    // Latin-script languages — input methods cho các ngôn ngữ này tương thích
-    // với cách vkey hoạt động (intercept US keyboard layout).
-    let latinScriptCodes: Set<String> = [
-      "en", "vi", "fr", "de", "es", "it", "pt", "nl",
-      "sv", "no", "da", "fi", "is", "pl", "cs", "sk",
-      "hu", "ro", "hr", "sl", "et", "lv", "lt", "tr",
-      "id", "ms", "tl", "sw", "ca", "gl", "eu", "cy",
-      "ga", "mt", "sq", "af",
-    ]
-    if latinScriptCodes.contains(primary) {
+    if Self.latinScriptCodes.contains(primary) {
       return .latin
     }
 
-    // Non-Latin scripts — disable vkey để tránh xung đột với IME.
-    let nonLatinCodes: Set<String> = [
-      "ja", "zh", "ko", "th", "ar", "he", "fa", "ur",
-      "hi", "bn", "ta", "te", "kn", "ml", "gu", "pa",
-      "or", "as", "si", "lo", "km", "my", "el", "ru",
-      "uk", "bg", "sr", "mk", "be", "ka", "hy", "am",
-      "iw", "yi",
-    ]
-    if nonLatinCodes.contains(primary) {
+    if Self.nonLatinCodes.contains(primary) {
       return .nonLatin
     }
 

@@ -22,8 +22,63 @@ public struct Macro: Codable, Hashable, Identifiable {
   }
 }
 
-/// Hàm thuần; bảng macro lấy từ cài đặt (`cachedMacros`) nằm ở `App/InputSettingsBridge.swift`.
+/// Hàm thuần; bảng macro lấy từ cài đặt (`cachedMacros` / `cachedMacroIndex`) nằm ở `App/InputSettingsBridge.swift`.
 public enum MacroExpander {
+  /// Chỉ mục tra cứu O(1) dựng một lần khi danh sách macro thay đổi (tránh `filter` và cấp phát
+  /// biến thể viết hoa trên mọi phím kết từ). Giữ đúng thứ tự ưu tiên `.first(where:)` của bản mảng.
+  public struct MacroIndex: Sendable {
+    private let exact: [String: String]
+    private let autoCap: [String: String]
+
+    public var isEmpty: Bool { exact.isEmpty }
+
+    public init(macros: [Macro]) {
+      var exact: [String: String] = [:]
+      var autoCap: [String: String] = [:]
+      exact.reserveCapacity(macros.count)
+      autoCap.reserveCapacity(macros.count)
+      for m in macros where !m.from.isEmpty && !m.to.isEmpty {
+        if exact[m.from] == nil {
+          exact[m.from] = m.to
+        }
+        if let cap = MacroExpander.autoCapitalizedVariant(of: m.from), autoCap[cap] == nil {
+          autoCap[cap] = m.to
+        }
+      }
+      self.exact = exact
+      self.autoCap = autoCap
+    }
+
+    public func macroTarget(for current: String, endingChar: Character) -> String? {
+      guard !current.isEmpty, !exact.isEmpty else { return nil }
+      if let to = exact[current] {
+        return to + String(endingChar)
+      }
+      if let to = autoCap[current] {
+        return MacroExpander.matchCase(of: current, to: to) + String(endingChar)
+      }
+      return nil
+    }
+
+    public func macroTarget(
+      for current: String,
+      rawKeys: String,
+      endingChar: Character
+    ) -> String? {
+      guard !exact.isEmpty else { return nil }
+      if let target = macroTarget(for: current, endingChar: endingChar) {
+        return target
+      }
+      guard rawKeys != current, !rawKeys.isEmpty,
+            rawKeys.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return nil }
+      var raw = rawKeys
+      if current.first?.isUppercase == true, let first = raw.first, first.isLowercase {
+        raw = first.uppercased() + raw.dropFirst()
+      }
+      return macroTarget(for: raw, endingChar: endingChar)
+    }
+  }
+
   /// Tra macro khớp CHÍNH XÁC từ hiện tại, rồi tới đúng một biến thể bị
   /// auto-capitalize viết hoa chữ đầu (KHÔNG khớp ALL-CAPS có chủ ý).
   public static func macroTarget(
@@ -59,7 +114,7 @@ public enum MacroExpander {
       return target
     }
     guard rawKeys != current, !rawKeys.isEmpty,
-          rawKeys.allSatisfy({ $0.isASCII && $0.isLetter }) else { return nil }
+          rawKeys.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return nil }
     var raw = rawKeys
     if current.first?.isUppercase == true, let first = raw.first, first.isLowercase {
       raw = first.uppercased() + raw.dropFirst()

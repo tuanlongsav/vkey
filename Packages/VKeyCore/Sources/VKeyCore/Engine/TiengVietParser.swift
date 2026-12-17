@@ -1,8 +1,10 @@
 //
 //  TiengVietParser.swift
-//  vkey
+//  VKeyCore
 //
-//  Hàm thuần phân tích âm tiết tiếng Việt (Pure parsing functions)
+//  Hàm thuần phân tích âm tiết tiếng Việt (Pure parsing functions).
+//  Các luật tự sửa lỗi thứ tự phím (`applyTypoCorrections`) nằm riêng ở
+//  `TiengVietParser+TypoRepair.swift`.
 //
 
 import Foundation
@@ -18,42 +20,45 @@ enum TiengVietParser {
   static func parse(
     _ chuKhongDau: [Character],
     autoTypoCorrection: Bool = true,
-    allowedZWJF: Bool = true
+    allowedZWJF: Bool = true,
+    typingMethod: TypingMethods = .Telex
   ) -> ThanhPhanTieng {
     var result = rawParse(chuKhongDau, allowedZWJF: allowedZWJF)
     if autoTypoCorrection {
       let options = EngineOptions(
         autoTypoCorrection: autoTypoCorrection,
-        allowedZWJF: allowedZWJF
+        allowedZWJF: allowedZWJF,
+        typingMethod: typingMethod
       )
       applyTypoCorrections(to: &result, originalInput: chuKhongDau, options: options)
     }
     return result
   }
 
-  /// Phân tích chuỗi ký tự thành các thành phần âm tiết tiếng Việt (không áp dụng sửa lỗi tự động)
+  /// Phân tích chuỗi ký tự thành các thành phần âm tiết tiếng Việt (không áp dụng sửa lỗi tự động).
   static func rawParse(_ chuKhongDau: [Character], allowedZWJF: Bool = true) -> ThanhPhanTieng {
     var result = ThanhPhanTieng()
-    var remaining = String(chuKhongDau)
+    guard !chuKhongDau.isEmpty else { return result }
 
-    guard !remaining.isEmpty else { return result }
+    var remaining = chuKhongDau[...]
 
     // Bước 1: Tách phụ âm đầu bằng Trie (giữ nguyên hoa/thường đầu vào)
     let initialLen = TiengViet.phuAmDauTrie(allowedZWJF: allowedZWJF).longestPrefixLength(in: remaining)
     if initialLen > 0 {
       result.phuAmDau = Array(remaining.prefix(initialLen))
-      remaining = String(remaining.dropFirst(initialLen))
+      remaining = remaining.dropFirst(initialLen)
     }
 
     // Tiếp tục với nguyên âm, phụ âm cuối, phần dư
-    result = finishParsing(result: &result, remaining: remaining)
+    finishParsing(result: &result, remaining: remaining)
 
     // Xử lý đặc biệt cho "gi":
     // - Phụ âm "gi": gia, giá, giáng, giữ (gi + nguyên âm)
     // - Phụ âm "g" + nguyên âm "i": gì, gin, giếng, giết (g + i...)
     if result.phuAmDau.count == 2,
-       result.phuAmDau[0].lowercased() == "g",
-       result.phuAmDau[1].lowercased() == "i" {
+       equalsLowerASCII(result.phuAmDau[0], 0x67), // 'g'
+       equalsLowerASCII(result.phuAmDau[1], 0x69)  // 'i'
+    {
       let iChar = result.phuAmDau[1]
 
       switch classifyGi(
@@ -68,11 +73,16 @@ enum TiengVietParser {
         if result.nguyenAm.isEmpty {
           result.nguyenAm = [iChar]
         } else {
-          let newRemaining = String([iChar] + result.nguyenAm + result.phuAmCuoi + result.conLai)
+          var newRemaining: [Character] = []
+          newRemaining.reserveCapacity(1 + result.nguyenAm.count + result.phuAmCuoi.count + result.conLai.count)
+          newRemaining.append(iChar)
+          newRemaining.append(contentsOf: result.nguyenAm)
+          newRemaining.append(contentsOf: result.phuAmCuoi)
+          newRemaining.append(contentsOf: result.conLai)
           result.nguyenAm = []
           result.phuAmCuoi = []
           result.conLai = []
-          result = finishParsing(result: &result, remaining: newRemaining)
+          finishParsing(result: &result, remaining: newRemaining[...])
         }
 
       case .keepGi:
@@ -83,12 +93,12 @@ enum TiengVietParser {
     return result
   }
 
-  // MARK: - Hàm nội bộ
+  // MARK: - Hàm nội bộ dùng chung
 
   private static func finishParsing(
     result: inout ThanhPhanTieng,
-    remaining: String
-  ) -> ThanhPhanTieng {
+    remaining: ArraySlice<Character>
+  ) {
     var remaining = remaining
 
     // Bước 2: Tách nguyên âm bằng Trie
@@ -96,205 +106,56 @@ enum TiengVietParser {
     if vowelLen > 0 {
       result.nguyenAm = Array(remaining.prefix(vowelLen))
       result.chuaNguyenAmUO = isNguyenAmUO(result.nguyenAm)
-      remaining = String(remaining.dropFirst(vowelLen))
+      remaining = remaining.dropFirst(vowelLen)
     }
 
-    // Bước 3: Tách phụ âm cuối bằng Trie
-    let finalLen = TiengViet.PhuAmCuoiTrie.longestPrefixLength(in: remaining)
-    if finalLen > 0 {
-      result.phuAmCuoi = Array(remaining.prefix(finalLen))
-      remaining = String(remaining.dropFirst(finalLen))
-    }
-
-    // Bước 4: Phần còn lại
-    result.conLai = Array(remaining)
-    return result
+    // Bước 3–4: Tách phụ âm cuối và phần còn lại
+    parseDuoiSauNguyenAm(result: &result, remaining: remaining)
   }
 
   /// Phân tích PHẦN ĐUÔI đứng sau nguyên âm: chỉ tách phụ âm cuối + phần dư,
   /// KHÔNG tách nguyên âm (tránh ghi đè nguyên âm vừa swap).
-  private static func parseDuoiSauNguyenAm(
+  static func parseDuoiSauNguyenAm(
     result: inout ThanhPhanTieng,
-    remaining: String
-  ) -> ThanhPhanTieng {
+    remaining: ArraySlice<Character>
+  ) {
     var remaining = remaining
 
     let finalLen = TiengViet.PhuAmCuoiTrie.longestPrefixLength(in: remaining)
     if finalLen > 0 {
       result.phuAmCuoi = Array(remaining.prefix(finalLen))
-      remaining = String(remaining.dropFirst(finalLen))
+      remaining = remaining.dropFirst(finalLen)
     }
 
     result.conLai = Array(remaining)
-    return result
   }
 
-  private static func isNguyenAmUO(_ nguyenAm: [Character]) -> Bool {
-    TiengViet.NguyenAmUO.contains(String(nguyenAm).lowercased())
+  static func isNguyenAmUO(_ nguyenAm: [Character]) -> Bool {
+    guard nguyenAm.count >= 2,
+          equalsLowerASCII(nguyenAm[0], 0x75), // 'u'
+          equalsLowerASCII(nguyenAm[1], 0x6F)  // 'o'
+    else { return false }
+    if nguyenAm.count == 2 { return true }
+    if nguyenAm.count == 3 {
+      return equalsLowerASCII(nguyenAm[2], 0x69) || equalsLowerASCII(nguyenAm[2], 0x75) // uoi / uou
+    }
+    return false
   }
 
-  private static func startsWithForeignConsonant(_ phuAmDau: [Character]) -> Bool {
-    guard let first = phuAmDau.first?.lowercased().first else { return false }
-    return TiengViet.ForeignConsonants.contains(first)
+  static func startsWithForeignConsonant(_ phuAmDau: [Character]) -> Bool {
+    guard let first = phuAmDau.first else { return false }
+    if let b = first.asciiValue {
+      let lower = (b >= 65 && b <= 90) ? (b &+ 32) : b
+      return lower == 0x7A || lower == 0x77 || lower == 0x6A || lower == 0x66 // z, w, j, f
+    }
+    guard let lowered = first.lowercased().first else { return false }
+    return TiengViet.ForeignConsonants.contains(lowered)
   }
 
-  /// Helper dùng chung cho 4 rule swap nguyên âm (`ei→ie`, `ou→uo`, `aoi→oai`, `ao+C→oa+C`).
-  private static func trySwapVowel(
-    into result: inout ThanhPhanTieng,
-    swappedVowel: [Character],
-    tail: String,
-    shouldCommit: (ThanhPhanTieng) -> Bool = { $0.conLai.isEmpty }
-  ) {
-    var reparsed = ThanhPhanTieng()
-    reparsed.nguyenAm = swappedVowel
-    reparsed = parseDuoiSauNguyenAm(result: &reparsed, remaining: tail)
-    guard shouldCommit(reparsed) else { return }
-    result.nguyenAm = reparsed.nguyenAm
-    result.phuAmCuoi = reparsed.phuAmCuoi
-    result.conLai = reparsed.conLai
-    result.chuaNguyenAmUO = isNguyenAmUO(result.nguyenAm)
-  }
-
-  /// Auto-correct common adjacent-key ordering mistakes before validation.
-  private static func applyTypoCorrections(
-    to result: inout ThanhPhanTieng,
-    originalInput: [Character],
-    options: EngineOptions
-  ) {
-    // Fast path: âm tiết đã sạch và không cần recovery → không rule nào có thể fire.
-    if !result.nguyenAm.isEmpty,
-       result.conLai.isEmpty,
-       !TiengVietValidator.needsRecovery(result, options: options) {
-      return
-    }
-
-    let isForeign = startsWithForeignConsonant(result.phuAmDau)
-
-    // "veit" -> "viet"
-    if !isForeign,
-       result.nguyenAm.count == 1,
-       result.nguyenAm[0].lowercased() == "e",
-       result.phuAmCuoi.isEmpty,
-       let firstLeftover = result.conLai.first,
-       firstLeftover.lowercased() == "i"
-    {
-      trySwapVowel(
-        into: &result,
-        swappedVowel: [firstLeftover, result.nguyenAm[0]],
-        tail: String(result.conLai.dropFirst())
-      )
-    }
-
-    // "bous" -> "buos" (guard prefix EN `sou`→`source` + không nuốt phụ âm cuối như "opu")
-    if !isForeign,
-       result.nguyenAm.count == 1,
-       result.nguyenAm[0].lowercased() == "o",
-       result.phuAmCuoi.isEmpty,
-       let firstLeftover = result.conLai.first,
-       firstLeftover.lowercased() == "u"
-    {
-      let tail = String(result.conLai.dropFirst())
-      let englishOuPrefix = tail.isEmpty && TiengViet.isEnglishOuTypoInProgress(originalInput)
-      if !englishOuPrefix {
-        trySwapVowel(
-          into: &result,
-          swappedVowel: [firstLeftover, result.nguyenAm[0]],
-          tail: tail
-        )
-      }
-    }
-
-    // "haois" -> "hoais"
-    if !isForeign,
-       result.nguyenAm.count == 2,
-       result.nguyenAm[0].lowercased() == "a",
-       result.nguyenAm[1].lowercased() == "o",
-       result.phuAmCuoi.isEmpty,
-       let firstLeftover = result.conLai.first,
-       firstLeftover.lowercased() == "i"
-    {
-      trySwapVowel(
-        into: &result,
-        swappedVowel: [result.nguyenAm[1], result.nguyenAm[0], firstLeftover],
-        tail: String(result.conLai.dropFirst())
-      )
-    }
-
-    // "haoc" -> "hoac" (chặn camelCase "DaoTao" bằng guard hoa/thường ở phụ âm cuối)
-    if !isForeign,
-       result.nguyenAm.count == 2,
-       result.nguyenAm[0].lowercased() == "a",
-       result.nguyenAm[1].lowercased() == "o",
-       (!result.phuAmCuoi.isEmpty || !result.conLai.isEmpty)
-    {
-      let oChar = result.nguyenAm[1]
-      trySwapVowel(
-        into: &result,
-        swappedVowel: [oChar, result.nguyenAm[0]],
-        tail: String(result.phuAmCuoi + result.conLai)
-      ) { reparsed in
-        let capitalBoundary = (reparsed.phuAmCuoi.first?.isUppercase ?? false) && oChar.isLowercase
-        return !reparsed.phuAmCuoi.isEmpty && reparsed.conLai.isEmpty && !capitalBoundary
-      }
-    }
-
-    // "phuowgn" -> "phuong"
-    if result.phuAmCuoi.isEmpty,
-       result.conLai.count >= 2,
-       result.conLai[0].lowercased() == "g",
-       result.conLai[1].lowercased() == "n"
-    {
-      let gChar = result.conLai[0]
-      let nChar = result.conLai[1]
-      result.phuAmCuoi = [
-        nChar.isUppercase ? "N" : "n",
-        gChar.isUppercase ? "G" : "g",
-      ]
-      result.conLai = Array(result.conLai.dropFirst(2))
-    }
-
-    // Rule 5: Misplaced tone-mark auto-correction (e.g. "thfi" -> "thì", "trfong" -> "trồng")
-    if result.nguyenAm.isEmpty || !result.conLai.isEmpty
-      || TiengVietValidator.needsRecovery(result, options: options)
-    {
-      let inputStr = String(originalInput)
-      let initialLen = TiengViet.phuAmDauTrie(allowedZWJF: options.allowedZWJF)
-        .longestPrefixLength(in: inputStr)
-      let matchedInitial = initialLen > 0 ? Array(inputStr.prefix(initialLen)) : []
-      let doDaiPhuAmDau = startsWithForeignConsonant(matchedInitial) ? 0 : initialLen
-
-      var toneIndex: Int? = nil
-      if doDaiPhuAmDau < originalInput.count {
-        for i in doDaiPhuAmDau..<originalInput.count {
-          if TiengViet.toneForKey(originalInput[i]) != nil {
-            toneIndex = i
-            break
-          }
-        }
-      }
-
-      if let index = toneIndex, index > 0, index < originalInput.count - 1 {
-        let foundTone = TiengViet.toneForKey(originalInput[index])
-        var strippedChars = originalInput
-        strippedChars.remove(at: index)
-
-        if let tone = foundTone, !strippedChars.isEmpty {
-          let tempResult = rawParse(strippedChars, allowedZWJF: options.allowedZWJF)
-          if !tempResult.nguyenAm.isEmpty && tempResult.conLai.isEmpty
-            && !TiengVietValidator.needsRecovery(tempResult, options: options)
-          {
-            result.phuAmDau = tempResult.phuAmDau
-            result.nguyenAm = tempResult.nguyenAm
-            result.phuAmCuoi = tempResult.phuAmCuoi
-            result.conLai = tempResult.conLai
-            result.chuaNguyenAmUO = tempResult.chuaNguyenAmUO
-            result.viTriDauMu = tempResult.viTriDauMu
-            result.viTriDauThanh = tempResult.viTriDauThanh
-            result.uuTienDauThanh = tone
-          }
-        }
-      }
-    }
+  @inline(__always)
+  static func equalsLowerASCII(_ ch: Character, _ targetLowerASCII: UInt8) -> Bool {
+    guard let b = ch.asciiValue else { return false }
+    return ((b >= 65 && b <= 90) ? (b &+ 32) : b) == targetLowerASCII
   }
 
   // MARK: - Phân loại "gi"
@@ -314,9 +175,15 @@ enum TiengVietParser {
     if originalVowel.isEmpty { return .splitG }
     if originalFinal.isEmpty { return .keepGi }
 
-    let candidate = String([iChar] + originalVowel + originalFinal + originalLeftover)
+    var candidate: [Character] = []
+    candidate.reserveCapacity(1 + originalVowel.count + originalFinal.count + originalLeftover.count)
+    candidate.append(iChar)
+    candidate.append(contentsOf: originalVowel)
+    candidate.append(contentsOf: originalFinal)
+    candidate.append(contentsOf: originalLeftover)
+
     var probe = ThanhPhanTieng()
-    probe = finishParsing(result: &probe, remaining: candidate)
+    finishParsing(result: &probe, remaining: candidate[...])
 
     let opts = EngineOptions(allowedZWJF: allowedZWJF)
     if !probe.phuAmCuoi.isEmpty && !TiengVietValidator.needsRecovery(probe, options: opts) {

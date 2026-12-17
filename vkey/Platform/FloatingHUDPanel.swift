@@ -15,6 +15,14 @@ final class FloatingHUDPanel<Content: View> {
   private var panel: NSPanel?
   private var hostingController: NSHostingController<Content>?
   private var hideTimer: Timer?
+  /// Generation tăng ở mọi lần `present`/`hideImmediately` để animation fade-out cũ
+  /// hoàn tất muộn không bao giờ gọi `orderOut` ẩn mất HUD vừa hiện lại.
+  private(set) var presentationGeneration: UInt64 = 0
+
+  /// Kiểm tra một callback ẩn thuộc `generation` có còn hợp lệ ở thời điểm hiện tại không.
+  func shouldApplyHide(forGeneration generation: UInt64) -> Bool {
+    presentationGeneration == generation
+  }
 
   /// Kẹp `hudOpacityPercent` về [30, 100] rồi quy về [0.3, 1.0].
   nonisolated static func clampedBackgroundStrength(_ percent: Int) -> Double {
@@ -46,6 +54,8 @@ final class FloatingHUDPanel<Content: View> {
     fadeOutDuration: TimeInterval = 0
   ) {
     hideTimer?.invalidate()
+    presentationGeneration &+= 1
+    let currentGeneration = presentationGeneration
 
     let margin = HUDMetrics.shadowMargin
     let windowSize = CGSize(
@@ -85,28 +95,33 @@ final class FloatingHUDPanel<Content: View> {
 
     hideTimer = Timer.scheduledTimer(withTimeInterval: duration, repeats: false) { [weak self] _ in
       Task { @MainActor in
+        guard let self, self.shouldApplyHide(forGeneration: currentGeneration) else { return }
         if fadeOutDuration > 0 {
-          self?.hideWithFade(duration: fadeOutDuration)
+          self.hideWithFade(duration: fadeOutDuration, generation: currentGeneration)
         } else {
-          self?.hideImmediately()
+          self.hideImmediately()
         }
       }
     }
   }
 
   func hideImmediately() {
+    presentationGeneration &+= 1
     hideTimer?.invalidate()
     hideTimer = nil
     panel?.orderOut(nil)
   }
 
-  private func hideWithFade(duration: TimeInterval) {
-    guard let panel else { return }
+  private func hideWithFade(duration: TimeInterval, generation: UInt64) {
+    guard let panel, shouldApplyHide(forGeneration: generation) else { return }
     NSAnimationContext.runAnimationGroup({ context in
       context.duration = duration
       panel.animator().alphaValue = 0
     }, completionHandler: { [weak self] in
-      Task { @MainActor in self?.panel?.orderOut(nil) }
+      Task { @MainActor in
+        guard let self, self.shouldApplyHide(forGeneration: generation) else { return }
+        self.panel?.orderOut(nil)
+      }
     })
   }
 

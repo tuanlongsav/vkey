@@ -356,11 +356,10 @@ extension InputProcessor {
     guard HotPathFlags.current.macroEnabled, !wordBuffer.keepsAsTyped else { return false }
     let current = wordBuffer.transformed
     guard
-      let target = MacroExpander.macroTarget(
+      let target = MacroExpander.cachedMacroIndex.macroTarget(
         for: current,
         rawKeys: String(wordBuffer.keys),
-        endingChar: endingChar,
-        macros: MacroExpander.cachedMacros
+        endingChar: endingChar
       )
     else {
       return false

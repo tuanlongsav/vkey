@@ -115,11 +115,11 @@ struct VKMenuPanel: View {
   private var statusHeader: some View {
     VKStatusHeaderRow(
       isVietnamese: appState.enabled,
-      subtitle: appState.remoteDesktopStandAside
-        ? "Đứng ngoài · máy kia lo việc gõ"
-        : appState.enabled
-          ? "\(appState.typingMethod.rawValue) · \(newStyleTonePlacement ? "Kiểu mới" : "Kiểu cũ")"
-          : "Bộ gõ tạm tắt",
+      subtitle: InputStatusFormatting.menuSubtitle(
+        isEnabled: appState.enabled,
+        remoteDesktopStandAside: appState.remoteDesktopStandAside,
+        typingMethod: appState.typingMethod,
+        newStyleTonePlacement: newStyleTonePlacement),
       action: { appState.setEnabledByUser(!appState.enabled) }
     )
   }

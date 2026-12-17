@@ -15,7 +15,7 @@ extension UsageStatistics {
   /// sửa; không đọc từ điển cá nhân. Trả ngay ảnh chụp đang có (có thể rỗng), dựng lại ở
   /// nền khi đã cũ — an toàn gọi trên luồng event tap. Tắt thống kê → rỗng.
   func personalUsage(now: Date = Date()) -> PersonalUsage {
-    guard Defaults[.statisticsEnabled] else { return .empty }
+    guard HotPathFlags.current.statisticsEnabled else { return .empty }
     let (snapshot, stale): (PersonalUsage, Bool) = personalUsageState.withLock { state in
       let neverBuilt = state.builtAt == .distantPast
       let needsRebuild = neverBuilt
@@ -103,10 +103,16 @@ extension UsageStatistics {
     }
   }
 
-  /// Gộp mô hình từ bản sao lưu (lấy điểm lớn hơn từng mục).
-  func restoreMeaningfulUsage(_ model: MeaningfulUsageModel) {
+  /// Khôi phục mô hình từ bản sao lưu (`replace: true` ghi đè; `false` gộp lấy điểm lớn hơn).
+  func restoreMeaningfulUsage(_ model: MeaningfulUsageModel, replace: Bool = false) {
     queue.sync {
-      meaningful.merge(model)
+      if replace {
+        meaningfulClause.removeAll()
+        meaningful = model
+        meaningful.trimIfNeeded(force: true)
+      } else {
+        meaningful.merge(model)
+      }
       rebuildPersonalUsage()
       flushNow()
     }

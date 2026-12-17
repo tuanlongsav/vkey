@@ -12,9 +12,13 @@ import SwiftUI
 
 final class WindowCoordinator {
 
-  private weak var onboardingWindow: NSWindow?
-  private weak var upgradeWindow: NSWindow?
-  private weak var donateWindow: NSWindow?
+  private var onboardingController: NSWindowController?
+  private var upgradeController: NSWindowController?
+  private var donateController: NSWindowController?
+
+  private var onboardingWindow: NSWindow? { onboardingController?.window }
+  private var upgradeWindow: NSWindow? { upgradeController?.window }
+  private var donateWindow: NSWindow? { donateController?.window }
 
   init() {
     NotificationCenter.default.addObserver(
@@ -81,8 +85,8 @@ final class WindowCoordinator {
     let contentView = OnboardingView().environmentObject(appState)
     let windowController = OnboardingWindowController()
     windowController.contentViewController = NSHostingController(rootView: contentView)
+    onboardingController = windowController
     windowController.showWindow(nil)
-    onboardingWindow = windowController.window
     NSApp.activate(ignoringOtherApps: true)
   }
 
@@ -92,8 +96,8 @@ final class WindowCoordinator {
     let contentView = UpgradeAppView().environmentObject(appState)
     let windowController = OnboardingWindowController()
     windowController.contentViewController = NSHostingController(rootView: contentView)
+    upgradeController = windowController
     windowController.showWindow(nil)
-    upgradeWindow = windowController.window
     NSApp.activate(ignoringOtherApps: true)
   }
 
@@ -112,12 +116,16 @@ final class WindowCoordinator {
     window.contentViewController = NSHostingController(rootView: contentView)
 
     let windowController = NSWindowController(window: window)
+    donateController = windowController
     windowController.showWindow(nil)
-    donateWindow = window
     NSApp.activate(ignoringOtherApps: true)
   }
 
   func closeOnboardingWindows() {
+    onboardingController?.close()
+    onboardingController = nil
+    upgradeController?.close()
+    upgradeController = nil
     NSApp.windows
       .filter { $0.title == "vkey - Cài Đặt" }
       .forEach { $0.close() }
@@ -140,6 +148,9 @@ final class WindowCoordinator {
 
   @objc private func windowWillClose(_ note: Notification) {
     guard let closing = note.object as? NSWindow else { return }
+    if onboardingController?.window === closing { onboardingController = nil }
+    if upgradeController?.window === closing { upgradeController = nil }
+    if donateController?.window === closing { donateController = nil }
     DispatchQueue.main.async {
       Self.restoreAccessoryPolicyIfNeeded(excluding: closing)
     }

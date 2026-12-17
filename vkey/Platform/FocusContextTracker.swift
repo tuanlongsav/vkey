@@ -24,14 +24,31 @@ final class FocusContextTracker {
   /// Gọi mỗi khi `currentFocusedFieldKind` thay đổi (đẩy sang `InputProcessor`).
   var onFieldKindChange: ((Focused.FieldKind) -> Void)?
 
+  private struct RefreshState {
+    var immediateQueued = false
+    /// Generation tăng ở mọi lần focus thay đổi (`noteFocusedBundleId`, `syncForKeystroke`,
+    /// `refreshAsync`) để kết quả AX nền trả về muộn không ghi đè focus mới hơn.
+    var generation: UInt64 = 0
+  }
+
   private let refreshQueue = DispatchQueue(
     label: "dev.longht.vkey.focusRefresh", qos: .userInteractive,
     autoreleaseFrequency: .workItem
   )
   private var pendingDelayedRefresh: DispatchWorkItem?
-  private let immediateRefreshQueued = OSAllocatedUnfairLock(initialState: false)
+  private let refreshState = OSAllocatedUnfairLock(initialState: RefreshState())
+  private let snapshotProvider: (Float) -> Focused.FocusSnapshot
+
+  init(
+    snapshotProvider: @escaping (Float) -> Focused.FocusSnapshot = {
+      Focused.snapshot(timeout: $0)
+    }
+  ) {
+    self.snapshotProvider = snapshotProvider
+  }
 
   func noteFocusedBundleId(_ bid: String) {
+    refreshState.withLock { $0.generation &+= 1 }
     currentFocusedBundleId = bid
   }
 
@@ -39,7 +56,8 @@ final class FocusContextTracker {
   /// Trả về chính snapshot đó để người gọi khỏi hỏi AX lần nữa (Smart Switch / overlay).
   @discardableResult
   func syncForKeystroke() -> Focused.FocusSnapshot {
-    let snap = Focused.snapshot()
+    refreshState.withLock { $0.generation &+= 1 }
+    let snap = snapshotProvider(Focused.hotPathAXTimeout)
     if let bid = snap.bundleId {
       currentFocusedBundleId = bid
     }
@@ -52,14 +70,17 @@ final class FocusContextTracker {
   /// Tab/Return/Esc/mũi tên, phím ⌘ — buộc lần chụp kế tiếp leo lại cây.
   func refreshAsync() {
     Focused.invalidateFieldKindCache()
-    let alreadyQueued = immediateRefreshQueued.withLock { queued -> Bool in
-      defer { queued = true }
-      return queued
+    let alreadyQueued = refreshState.withLock { state -> Bool in
+      state.generation &+= 1
+      let prev = state.immediateQueued
+      state.immediateQueued = true
+      return prev
     }
     if !alreadyQueued {
       refreshQueue.async { [weak self] in
-        self?.immediateRefreshQueued.withLock { $0 = false }
-        self?.performRefresh()
+        guard let self else { return }
+        self.refreshState.withLock { $0.immediateQueued = false }
+        self.performRefresh()
       }
     }
 
@@ -72,9 +93,13 @@ final class FocusContextTracker {
   }
 
   private func performRefresh() {
+    let capturedGeneration = refreshState.withLock { $0.generation }
     // Chạy trên queue nền (ngoài tap thread) → dùng ngân sách nền `defaultAXTimeout` (0,1s).
-    let snap = Focused.snapshot(timeout: Focused.defaultAXTimeout)
-    DispatchQueue.main.async {
+    let snap = snapshotProvider(Focused.defaultAXTimeout)
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      let latestGeneration = self.refreshState.withLock { $0.generation }
+      guard latestGeneration == capturedGeneration else { return }
       self.currentFocusedBundleId = snap.bundleId
       self.currentFocusedFieldKind = snap.fieldKind
     }

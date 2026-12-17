@@ -77,16 +77,24 @@ final class TelexOnlyRulesTests: SpellResetTestCase {
     return p.pendingCommitAction()
   }
 
-  func testVNIProcessorKeepsVietnameseForRealWordsWithRepeatedR() {
+  func testVNIProcessorKeepsVietnameseForRealWordsAndCorrectsRepeatedR() {
     let snapshot = DefaultsSnapshot(.statisticsEnabled, .typingMethod)
     defer { snapshot.restore() }
     Defaults[.statisticsEnabled] = false
     // Kiểu gõ đã lưu khác bộ xử lý: bộ xử lý thắng.
     Defaults[.typingMethod] = .Telex
-    for (keys, word) in [("trroi72", "trời"), ("trro73", "trở"), ("trra2", "trà")] {
+    // Từ VNI thật chứa nguyên âm lặp `oo` không bị đọc nhầm theo luật Telex:
+    for (keys, word) in [("coong3", "coỏng"), ("loong1", "loóng"), ("choong5", "choọng")] {
       let e = evaluation(keys, .VNI)
       XCTAssertEqual(e?.decision, .keepVietnamese, "\(keys) → \(word)")
       XCTAssertEqual(e?.action, CommitAction.none, keys)
+    }
+    // Từ VNI gõ lặp phụ âm `r` không còn bị nhầm phím thanh hỏi Telex lúc đang gõ,
+    // và ở lúc xuống từ được bộ tự sửa sửa đúng thay vì bị luật `rr` Telex ép `.keepRaw`:
+    for (keys, word) in [("trroi72", "trời"), ("trro73", "trở"), ("trra2", "trà")] {
+      let e = evaluation(keys, .VNI)
+      XCTAssertEqual(e?.decision, .correctTypo(word), "\(keys) → \(word)")
+      XCTAssertEqual(e?.action, .replace(word), keys)
     }
   }
 }

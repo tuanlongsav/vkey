@@ -15,26 +15,22 @@ public class Telex: TypingMethod {
   public static let doubledToneSuffixes = ["ss", "ff", "rr", "xx", "jj"]
   private static let simpleCancelSuffixes = doubledToneSuffixes + ["ww"]
 
+  private static let circumflexCancelRules: [(suffix: String, requiredAny: [Character])] = [
+    ("aa", ["a"]), ("oo", ["o"]), ("ee", ["e"]),
+  ]
+
+  public var methodKind: TypingMethods { .Telex }
+
   // MARK: - TypingMethod Protocol
 
   public func shouldStopProcessing(keyStr: String) -> Bool {
-    let lowerKeyStr = keyStr.lowercased()
-
-    if Self.simpleCancelSuffixes.contains(where: { lowerKeyStr.hasSuffix($0) }) {
-      return true
-    }
-
-    if let lastChar = lowerKeyStr.last, lastChar.isNumber {
-      return true
-    }
-
-    // "aa", "oo", "ee", "dd" -> Cancel mark if the character exists before
-    if lowerKeyStr.hasSuffix("aa") { return lowerKeyStr.dropLast(2).contains("a") }
-    if lowerKeyStr.hasSuffix("oo") { return lowerKeyStr.dropLast(2).contains("o") }
-    if lowerKeyStr.hasSuffix("ee") { return lowerKeyStr.dropLast(2).contains("e") }
-    if lowerKeyStr.hasSuffix("dd") { return lowerKeyStr.dropLast(2).hasPrefix("d") }
-
-    return false
+    matchesStopPattern(
+      keyStr: keyStr,
+      simpleCancelSuffixes: Self.simpleCancelSuffixes,
+      stopOnTrailingNumber: true,
+      dCancelSuffix: "dd",
+      circumflexCancelRules: Self.circumflexCancelRules
+    )
   }
 
   public func push(
@@ -42,6 +38,8 @@ public class Telex: TypingMethod {
     state: TiengVietState,
     options: EngineOptions
   ) -> (state: TiengVietState, appliedMark: Bool) {
+    var options = options
+    options.typingMethod = .Telex
     var state = state
     // Gõ tắt kiểu UniKey (tắt mặc định) — trước mọi nhánh khác: "f"/"j" đứng đầu có thể đang
     // nằm ở `conLai` (công tắc z/w/j/f tắt) và `tryCommonPushPrefix` sẽ đẩy thô ngay.
@@ -100,10 +98,7 @@ public class Telex: TypingMethod {
           break
         }
         if thanhPhan.nguyenAmChua1KyTu(mangKyTu: ["u", "U"]) {
-          if let giuNguyen = state.giuMuMocTrenUO() {
-            return (giuNguyen, true)
-          }
-          return (state.withMu(.muMoc), true)
+          return applyHornMark(to: state)
         } else if thanhPhan.nguyenAmChua1KyTu(mangKyTu: ["a", "A"]) {
           return (state.withMu(.muNgua), true)
         } else if thanhPhan.nguyenAmChua1KyTu(mangKyTu: ["o", "O"]) {

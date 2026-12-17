@@ -8,6 +8,7 @@ import Defaults
 import SwiftUI
 
 struct VKStatsTab: View {
+  @EnvironmentObject var appState: AppState
   @Default(.autoBackupOnUpgrade) var autoBackup
   @Default(.statisticsEnabled) var statsEnabled
 
@@ -15,10 +16,12 @@ struct VKStatsTab: View {
   @State var historical: [UsageSummary] = []
   @State var meaningfulPhrases: [WordCount] = []
   @State var typoLog: [UsageStatistics.TypoBookEntry] = []
+  @State var topVNPhrases: [WordCount] = []
   @State var topENPhrases: [WordCount] = []
   @State var backupStatus = ""
   @State var diagnosticStatus = ""
   @State var detailCategory: TopWordsDetailCategory?
+  @State private var refreshGeneration = 0
   @State private var section: StatsSection = .stats
 
   private enum StatsSection: Hashable { case stats, backup }
@@ -63,8 +66,9 @@ struct VKStatsTab: View {
         category: category,
         words: detailWords(for: category),
         onDelete: { word in
-          UsageStatistics.shared.removeTopEntry(word: word, category: category.statCategory)
-          DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: refresh)
+          UsageStatistics.shared.removeTopEntry(word: word, category: category.statCategory) {
+            refresh()
+          }
         },
         onDismiss: { detailCategory = nil }
       )
@@ -74,21 +78,24 @@ struct VKStatsTab: View {
   // MARK: - Data helpers
 
   func refresh() {
-    summary = UsageStatistics.shared.currentWeekSummary()
-    historical = UsageStatistics.shared.historicalSummaries()
-    meaningfulPhrases = UsageStatistics.shared.meaningfulTopPhrases(minScore: 2, limit: 100)
-    typoLog = UsageStatistics.shared.typoBookEntries(limit: 15)
-    topENPhrases = UsageStatistics.shared.aggregatedTopEnglishPhrases(
-      minWords: 2, maxWords: 3, threshold: 3)
+    refreshGeneration &+= 1
+    let gen = refreshGeneration
+    UsageStatistics.shared.loadDashboardSnapshot { snapshot in
+      guard gen == refreshGeneration else { return }
+      summary = snapshot.summary
+      historical = snapshot.historical
+      meaningfulPhrases = snapshot.meaningfulPhrases
+      typoLog = snapshot.typoLog
+      topVNPhrases = snapshot.topVNPhrases
+      topENPhrases = snapshot.topENPhrases
+    }
   }
 
   private func detailWords(for category: TopWordsDetailCategory) -> [WordCount] {
     switch category {
     case .vietnamese:        return topVN
     case .english:           return topEN
-    case .vietnamesePhrases:
-      return UsageStatistics.shared.aggregatedTopVietnamesePhrases(
-        minWords: 2, maxWords: 3, threshold: 3)
+    case .vietnamesePhrases: return topVNPhrases
     case .meaningfulPhrases: return meaningfulPhrases
     case .englishPhrases:    return topENPhrases
     }

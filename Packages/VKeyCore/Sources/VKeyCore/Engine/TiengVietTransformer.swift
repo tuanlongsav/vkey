@@ -49,8 +49,15 @@ enum TiengVietTransformer {
     // Bước 3: Áp dụng dấu thanh
     apDungDauThanh(vaoTieng: &tieng, dauThanh: dauThanh, soNguyenAm: countNguyenAm, kieuMoi: kieuMoi)
 
-    // Ghép các thành phần thành chuỗi kết quả
-    return String(tieng.phuAmDau + tieng.nguyenAm + tieng.phuAmCuoi + tieng.conLai)
+    // Ghép các thành phần thành chuỗi kết quả (tránh nối 3 mảng `[Character]` trung gian).
+    var out = ""
+    out.reserveCapacity(
+      tieng.phuAmDau.count + tieng.nguyenAm.count + tieng.phuAmCuoi.count + tieng.conLai.count)
+    out.append(contentsOf: tieng.phuAmDau)
+    out.append(contentsOf: tieng.nguyenAm)
+    out.append(contentsOf: tieng.phuAmCuoi)
+    out.append(contentsOf: tieng.conLai)
+    return out
   }
 
   // MARK: - Áp dụng gạch ngang D
@@ -108,8 +115,8 @@ enum TiengVietTransformer {
       // Defensive check: ensure the first two vowels really are u + o regardless
       // of how chuaNguyenAmUO got set. Prevents accidental double-horn on other
       // vowel groups if a future parser bug flags them as UO.
-      && tieng.nguyenAm[0].lowercased() == "u"
-      && tieng.nguyenAm[1].lowercased() == "o"
+      && TiengVietParser.equalsLowerASCII(tieng.nguyenAm[0], 0x75) // 'u'
+      && TiengVietParser.equalsLowerASCII(tieng.nguyenAm[1], 0x6F) // 'o'
 
     // Vần MỞ hai nguyên âm là "uơ" với u TRƠN (huơ, khuơ, quơ, thuở); "ươ" chỉ
     // tồn tại khi âm tiết có phụ âm cuối (hương, được) hoặc có nguyên âm thứ ba
@@ -166,8 +173,16 @@ enum TiengVietTransformer {
       return
     }
 
-    let chuoiNguyenAm = String(tieng.nguyenAm).lowercased()
-    let kieuMoiOaOeUy = kieuMoi && (soNguyenAm == 2) && (chuoiNguyenAm == "oa" || chuoiNguyenAm == "oe" || chuoiNguyenAm == "uy")
+    let kieuMoiOaOeUy: Bool =
+      if kieuMoi && soNguyenAm == 2 {
+        (TiengVietParser.equalsLowerASCII(tieng.nguyenAm[0], 0x6F) // 'o'
+          && (TiengVietParser.equalsLowerASCII(tieng.nguyenAm[1], 0x61) // 'a'
+              || TiengVietParser.equalsLowerASCII(tieng.nguyenAm[1], 0x65))) // 'e'
+        || (TiengVietParser.equalsLowerASCII(tieng.nguyenAm[0], 0x75) // 'u'
+            && TiengVietParser.equalsLowerASCII(tieng.nguyenAm[1], 0x79)) // 'y'
+      } else {
+        false
+      }
 
     // Ưu tiên 2: Có 3 nguyên âm hoặc 2 nguyên âm + phụ âm cuối → đặt ở nguyên âm thứ 2
     if (soNguyenAm == 3 || (soNguyenAm == 2 && !tieng.phuAmCuoi.isEmpty) || kieuMoiOaOeUy)

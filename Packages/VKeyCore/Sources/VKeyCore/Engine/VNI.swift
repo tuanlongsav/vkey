@@ -13,25 +13,21 @@ public class VNI: TypingMethod {
   private static let dTriggerChars: Set<Character> = ["9"]
   private static let simpleCancelSuffixes = ["11", "22", "33", "44", "55", "77", "88"]
 
+  private static let circumflexCancelRules: [(suffix: String, requiredAny: [Character])] = [
+    ("66", ["a", "e", "o"]),
+  ]
+
+  public var methodKind: TypingMethods { .VNI }
+
   // MARK: - TypingMethod Protocol
 
   public func shouldStopProcessing(keyStr: String) -> Bool {
-    let lowerKeyStr = keyStr.lowercased()
-
-    if Self.simpleCancelSuffixes.contains(where: { lowerKeyStr.hasSuffix($0) }) {
-      return true
-    }
-
-    if lowerKeyStr.hasSuffix("66") {
-      let prefix = lowerKeyStr.dropLast(2)
-      return prefix.contains("a") || prefix.contains("e") || prefix.contains("o")
-    }
-
-    if lowerKeyStr.hasSuffix("99") {
-      return lowerKeyStr.dropLast(2).hasPrefix("d")
-    }
-
-    return false
+    matchesStopPattern(
+      keyStr: keyStr,
+      simpleCancelSuffixes: Self.simpleCancelSuffixes,
+      dCancelSuffix: "99",
+      circumflexCancelRules: Self.circumflexCancelRules
+    )
   }
 
   public func push(
@@ -39,6 +35,8 @@ public class VNI: TypingMethod {
     state: TiengVietState,
     options: EngineOptions
   ) -> (state: TiengVietState, appliedMark: Bool) {
+    var options = options
+    options.typingMethod = .VNI
     if let common = tryCommonPushPrefix(
       char: char, state: state, dTriggerChars: Self.dTriggerChars, options: options
     ) {
@@ -60,10 +58,7 @@ public class VNI: TypingMethod {
 
       case "7":
         if thanhPhan.nguyenAmChua1KyTu(mangKyTu: ["u", "o", "U", "O"]) {
-          if let giuNguyen = state.giuMuMocTrenUO() {
-            return (giuNguyen, true)
-          }
-          return (state.withMu(.muMoc), true)
+          return applyHornMark(to: state)
         }
 
       case "8":

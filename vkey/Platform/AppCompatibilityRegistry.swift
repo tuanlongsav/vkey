@@ -50,6 +50,27 @@ enum AppCompatibilityRegistry {
 
   // MARK: - Sending Strategies
 
+  /// Nguồn sự thật duy nhất cho các app terminal: vừa sinh danh sách
+  /// `terminalBundlePrefixes` (dùng bởi `SecureInputMonitor`), vừa sinh các entry
+  /// `.stepByStep` trong `appStrategies`.
+  private static let terminalSpecs: [(bundlePrefix: String, name: String)] = [
+    ("com.apple.Terminal", "Terminal"),
+    ("com.googlecode.iterm2", "iTerm2"),
+    ("net.kovidgoyal.kitty", "Kitty"),
+    ("com.mitchellh.ghostty", "Ghostty"),
+    // Warp phát hành theo kênh: bundle ID thật là "dev.warp.Warp-Stable" (-Preview).
+    ("dev.warp.Warp", "Warp"),
+    ("co.zeit.hyper", "Hyper"),
+    ("org.tabby", "Tabby"),
+    // Alacritty: giữ cả upstream "org.alacritty" và entry cũ "io.alacritty".
+    ("org.alacritty", "Alacritty"),
+    ("io.alacritty", "Alacritty (legacy id)"),
+    ("com.github.wez.wezterm", "WezTerm"),
+    ("com.raphaelamorim.rio", "Rio"),
+    // Termius: prefix rút gọn khớp cả bản DMG ("com.termius-dmg.mac") và bản App Store.
+    ("com.termius", "Termius"),
+  ]
+
   /// Per-app sending strategy configuration.
   /// Apps are checked in order — first match wins.
   /// Apps not listed fall back to `.hybrid(backspaceDelayMicroseconds: 800)`.
@@ -59,24 +80,9 @@ enum AppCompatibilityRegistry {
     AppSendingConfig(bundlePrefix: "com.microsoft.Powerpoint", strategy: .hybrid(backspaceDelayMicroseconds: 1000), name: "PowerPoint"),
     AppSendingConfig(bundlePrefix: "com.microsoft.Outlook", strategy: .hybrid(backspaceDelayMicroseconds: 1000), name: "Outlook"),
     AppSendingConfig(bundlePrefix: "com.microsoft.onenote.mac", strategy: .hybrid(backspaceDelayMicroseconds: 1000), name: "OneNote"),
-
-    AppSendingConfig(bundlePrefix: "com.apple.Terminal", strategy: .stepByStep, name: "Terminal"),
-    AppSendingConfig(bundlePrefix: "com.googlecode.iterm2", strategy: .stepByStep, name: "iTerm2"),
-    AppSendingConfig(bundlePrefix: "net.kovidgoyal.kitty", strategy: .stepByStep, name: "Kitty"),
-    AppSendingConfig(bundlePrefix: "com.mitchellh.ghostty", strategy: .stepByStep, name: "Ghostty"),
-    // Warp phát hành theo kênh: bundle ID thật là "dev.warp.Warp-Stable" (-Preview).
-    AppSendingConfig(bundlePrefix: "dev.warp.Warp", strategy: .stepByStep, name: "Warp"),
-    AppSendingConfig(bundlePrefix: "co.zeit.hyper", strategy: .stepByStep, name: "Hyper"),
-    AppSendingConfig(bundlePrefix: "org.tabby", strategy: .stepByStep, name: "Tabby"),
-    // Alacritty: giữ cả upstream "org.alacritty" và entry cũ "io.alacritty".
-    AppSendingConfig(bundlePrefix: "org.alacritty", strategy: .stepByStep, name: "Alacritty"),
-    AppSendingConfig(bundlePrefix: "io.alacritty", strategy: .stepByStep, name: "Alacritty (legacy id)"),
-    AppSendingConfig(bundlePrefix: "com.github.wez.wezterm", strategy: .stepByStep, name: "WezTerm"),
-    AppSendingConfig(bundlePrefix: "com.raphaelamorim.rio", strategy: .stepByStep, name: "Rio"),
-    // Termius: giữ entry DMG (trước) + prefix rút gọn cho bản App Store.
-    AppSendingConfig(bundlePrefix: "com.termius-dmg.mac", strategy: .stepByStep, name: "Termius"),
-    AppSendingConfig(bundlePrefix: "com.termius", strategy: .stepByStep, name: "Termius"),
-
+  ] + terminalSpecs.map {
+    AppSendingConfig(bundlePrefix: $0.bundlePrefix, strategy: .stepByStep, name: $0.name)
+  } + [
     // Electron / chat / custom text-engine apps
     AppSendingConfig(bundlePrefix: "com.anthropic.claudefordesktop", strategy: .stepByStep, name: "Claude"),
     AppSendingConfig(bundlePrefix: "com.tinyspeck.slackmacgap", strategy: .stepByStep, name: "Slack"),
@@ -146,12 +152,7 @@ enum AppCompatibilityRegistry {
 
   /// App terminal: lời nhắc mật khẩu (`sudo`, `ssh`) không lộ qua AX subrole
   /// secure nên `SecureInputMonitor` vẫn đứng ngoài khi terminal giữ secure input.
-  static let terminalBundlePrefixes: [String] = [
-    "com.apple.Terminal", "com.googlecode.iterm2", "net.kovidgoyal.kitty",
-    "com.mitchellh.ghostty", "dev.warp.Warp", "co.zeit.hyper", "org.tabby",
-    "org.alacritty", "io.alacritty", "com.github.wez.wezterm", "com.raphaelamorim.rio",
-    "com.termius",
-  ]
+  static let terminalBundlePrefixes: [String] = terminalSpecs.map(\.bundlePrefix)
 
   static func isTerminalApp(_ bundleId: String?) -> Bool {
     guard let bundleId else { return false }

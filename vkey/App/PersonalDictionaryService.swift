@@ -39,6 +39,21 @@ enum PersonalDictionaryService {
     var alreadyPresent: Int
   }
 
+  /// Chuẩn hoá một từ nhập tay ở trình quản lý từ điển cá nhân.
+  static func normalizeEditorWord(_ raw: String) -> String {
+    raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+  }
+
+  /// Tách nội dung tệp văn bản/CSV (phân tách bằng xuống dòng hoặc dấu `,`) thành danh sách
+  /// từ đã chuẩn hoá (giữ thứ tự, loại mục rỗng) để gộp vào từ điển cá nhân.
+  static func parseDelimitedWords(_ content: String) -> [String] {
+    let separators = CharacterSet.newlines.union(CharacterSet(charactersIn: ","))
+    return content
+      .components(separatedBy: separators)
+      .map(normalizeEditorWord)
+      .filter { !$0.isEmpty }
+  }
+
   /// Thêm vào `existing` các từ chưa có; trả danh sách mới và kết quả.
   static func merge(_ words: [String], into existing: [String]) -> (list: [String], result: AddResult) {
     var list = existing

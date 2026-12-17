@@ -108,6 +108,33 @@ struct StatsStore {
     }
   }
 
+  /// Giải mã tệp tuần đã đóng (`<weekId>.json`) về `UsageSummary` — hỗ trợ cả tệp
+  /// do `closeWeek` ghi (`UsageSummary`) lẫn tệp do `restoreFromBackup` ghi (`WeekBucket`).
+  func decodeClosedWeekSummary(from data: Data) -> UsageSummary? {
+    if let summary = try? JSONDecoder.statsConfigured.decode(UsageSummary.self, from: data) {
+      return summary
+    }
+    if let bucket = try? JSONDecoder.statsConfigured.decode(WeekBucket.self, from: data) {
+      return bucket.summary(promotedAllow: [], promotedKeep: [])
+    }
+    return nil
+  }
+
+  /// Giải mã tệp tuần đã đóng (`<weekId>.json`) về `WeekBucket` — thử `UsageSummary` trước
+  /// để giữ đủ `topVietnameseWords`/`topEnglishWords`/`topApps`.
+  func decodeClosedWeekBucket(from data: Data) -> WeekBucket? {
+    if let summary = try? JSONDecoder.statsConfigured.decode(UsageSummary.self, from: data) {
+      return WeekBucket(fromLegacySummary: summary)
+    }
+    return try? JSONDecoder.statsConfigured.decode(WeekBucket.self, from: data)
+  }
+
+  func readClosedWeekBucket(weekId: String) -> WeekBucket? {
+    let url = storageDir.appendingPathComponent("\(weekId).json")
+    guard let data = try? Data(contentsOf: url) else { return nil }
+    return decodeClosedWeekBucket(from: data)
+  }
+
   func historicalSummaries() -> [UsageSummary] {
     let currentWeekFile = "\(WeekId.current()).json"
     let urls = (try? FileManager.default.contentsOfDirectory(
@@ -118,7 +145,7 @@ struct StatsStore {
                          && url.lastPathComponent != "current.json"
                          && url.lastPathComponent != currentWeekFile {
       if let data = try? Data(contentsOf: url),
-         let summary = try? JSONDecoder.statsConfigured.decode(UsageSummary.self, from: data) {
+         let summary = decodeClosedWeekSummary(from: data) {
         out.append(summary)
       }
     }
@@ -135,12 +162,9 @@ struct StatsStore {
     for url in urls where url.pathExtension == "json"
                          && url.lastPathComponent != "current.json"
                          && url.lastPathComponent != currentWeekFile {
-      guard let data = try? Data(contentsOf: url) else { continue }
-      if let bucket = try? JSONDecoder.statsConfigured.decode(WeekBucket.self, from: data) {
-        out.append(bucket)
-      } else if let summary = try? JSONDecoder.statsConfigured.decode(UsageSummary.self, from: data) {
-        out.append(WeekBucket(fromLegacySummary: summary))
-      }
+      guard let data = try? Data(contentsOf: url),
+            let bucket = decodeClosedWeekBucket(from: data) else { continue }
+      out.append(bucket)
     }
     return out
   }
@@ -178,17 +202,22 @@ struct StatsStore {
     lines.append("currentWeekId(): \(WeekId.current())")
     lines.append("--- files on disk ---")
     let urls = (try? FileManager.default.contentsOfDirectory(
-      at: storageDir, includingPropertiesForKeys: [.fileSizeKey]
+      at: storageDir, includingPropertiesForKeys: [.fileSizeKey, .isDirectoryKey]
     )) ?? []
     for url in urls.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
-      let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+      let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey])
+      if values?.isDirectory == true {
+        lines.append("  \(url.lastPathComponent)/ (directory)")
+        continue
+      }
+      let size = values?.fileSize ?? 0
       var summary = "(decode failed)"
       if let data = try? Data(contentsOf: url) {
         if url.lastPathComponent == "current.json" {
           if let bucket = try? JSONDecoder.statsConfigured.decode(WeekBucket.self, from: data) {
             summary = "weekId=\(bucket.weekId), wordsTotal=\(bucket.wordsTotal), vnWords=\(bucket.vnWordCounts.count)"
           }
-        } else if let s = try? JSONDecoder.statsConfigured.decode(UsageSummary.self, from: data) {
+        } else if let s = decodeClosedWeekSummary(from: data) {
           summary = "weekId=\(s.weekId), wordsTotal=\(s.wordsTotal), vnWords=\(s.topVietnameseWords.count)"
         }
       }

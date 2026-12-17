@@ -35,7 +35,8 @@ extension VKStatsTab {
   func exportData() {
     guard let result = FileExportService.exportJSON(
       UserDataMigration.currentExport(),
-      defaultFileName: "vkey-backup.json")
+      defaultFileName: "vkey-backup.json",
+      encoder: .statsIndented)
     else { return }
     switch result {
     case .success:
@@ -48,8 +49,26 @@ extension VKStatsTab {
   func importData() {
     guard let url = FileExportService.chooseOpenURL(allowedContentTypes: [.json]) else { return }
     do {
-      _ = try UserDataMigration.loadFrom(url)
-      backupStatus = "Đã nhập dữ liệu. Khởi động lại app để áp dụng đầy đủ."
+      let exported = try UserDataMigration.loadFrom(url)
+      let alert = Alerts.make(
+        title: "Nhập dữ liệu cá nhân?",
+        message: """
+        Chọn "Gộp" để giữ danh sách hiện tại và bổ sung từ tệp, hoặc "Thay thế" để ghi đè toàn bộ \
+        cài đặt, macro, từ điển cá nhân và thống kê bằng nội dung tệp sao lưu.
+        """,
+        style: .informational,
+        buttons: ["Gộp (khuyên dùng)", "Thay thế", "Huỷ"])
+      let response = alert.runModal()
+      guard response == .alertFirstButtonReturn || response == .alertSecondButtonReturn else {
+        return
+      }
+      let replaceLists = (response == .alertSecondButtonReturn)
+      let changes = UserDataMigration.importExport(exported, replaceLists: replaceLists)
+      appState.syncFromDefaults()
+      refresh()
+      backupStatus = changes.isEmpty
+        ? "Dữ liệu trùng khớp, không có thay đổi nào."
+        : "Đã nhập dữ liệu (\(changes.count) mục thay đổi)."
     } catch {
       backupStatus = "Lỗi nhập: \(error.localizedDescription)"
     }

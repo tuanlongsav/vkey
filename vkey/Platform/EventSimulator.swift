@@ -160,6 +160,21 @@ class EventSimulator {
 
   /// Hộp thư một chiều từ tap thread cho PID đích; chụp đồng bộ lúc vào `sendReplacement`.
   nonisolated(unsafe) static var axTargetPID: pid_t = 0
+  /// Hộp thư một chiều từ tap thread cho bundle đang focus của phím hiện tại (từ `keySnapshot`).
+  /// Khi khác `nil` và không thuộc overlay, `sendReplacement` bỏ qua 4 lời gọi AX của
+  /// `AXDirectInjector.overlaySearchIsFocused()`.
+  nonisolated(unsafe) static var focusedBundleForCurrentKey: String?
+
+  static func shouldProbeOverlaySearch(
+    strategy: SendingStrategy,
+    focusedBundleForCurrentKey: String?
+  ) -> Bool {
+    if case .axDirect = strategy { return false }
+    if let bid = focusedBundleForCurrentKey {
+      return AppCompatibilityRegistry.isOverlayBundle(bid)
+    }
+    return true
+  }
 
   // MARK: - Test recording
 
@@ -431,13 +446,16 @@ class EventSimulator {
     }
 
     var effectiveStrategy = strategy
-    if case .axDirect = strategy {} else if AXDirectInjector.overlaySearchIsFocused() {
+    if Self.shouldProbeOverlaySearch(
+      strategy: strategy, focusedBundleForCurrentKey: focusedBundleForCurrentKey),
+      AXDirectInjector.overlaySearchIsFocused()
+    {
       effectiveStrategy = .axDirect
     }
 
     switch effectiveStrategy {
     case .batch:
-      let source = privateEventSource()
+      guard let source = privateEventSource() else { return }
       enqueue {
         sendBackspace(backspaceCount, source: source, delayMicroseconds: 0)
         sendString(String(diffChars), source: source)

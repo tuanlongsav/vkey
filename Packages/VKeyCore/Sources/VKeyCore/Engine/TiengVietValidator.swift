@@ -1,6 +1,6 @@
 //
 //  TiengVietValidator.swift
-//  vkey
+//  VKeyCore
 //
 //  Kiểm tra tính hợp lệ của âm tiết tiếng Việt
 //
@@ -58,18 +58,27 @@ enum TiengVietValidator {
     "ươ": ["c", "m", "n", "ng", "p", "t", "k"],
     "oa": ["c", "ch", "m", "n", "ng", "nh", "p", "t"],
     "oă": ["c", "m", "n", "ng", "p", "t"],
+    "oe": ["c", "m", "n", "ng", "p", "t"],
+    "oo": ["c", "n", "ng"],
+    "io": ["p", "t"],
+    "iô": ["t"],
     "uâ": ["n", "ng", "t"],
     "uê": ["c", "ch", "n", "nh"],
+    "ue": ["c", "ch", "n", "nh"],
     "uy": ["c", "ch", "n", "nh", "p", "t"],
     "uyê": ["n", "t"],
     "uye": ["n", "t"],
     "yê": ["m", "n", "ng", "p", "t"],
     "ye": ["m", "n", "ng", "p", "t"],
 
-    // Nguyên âm ghép KHÔNG có phụ âm cuối
+    // Nguyên âm ghép/ba KHÔNG có phụ âm cuối
     "ai": [], "ao": [], "au": [], "ay": [], "âu": [], "ây": [],
-    "eo": [], "êu": [], "ia": [], "iu": [], "oi": [], "ôi": [], "ơi": [],
-    "ua": [], "uya": [], "uơ": [], "ui": [], "ưa": [], "ưi": [], "ươi": [], "ưu": [],
+    "eo": [], "eu": [], "êu": [], "ia": [], "iu": [], "oi": [], "ôi": [], "ơi": [],
+    "ua": [], "ui": [], "uu": [], "ưa": [], "ưi": [], "ưu": [], "uơ": [],
+    "ieu": [], "iêu": [], "yeu": [], "yêu": [],
+    "oai": [], "oao": [], "oay": [], "oeo": [],
+    "uay": [], "uây": [], "uoi": [], "uôi": [], "uou": [], "ươi": [], "ươu": [],
+    "uya": [], "uyu": [],
   ]
 
   /// Nhân âm tiết (≥ 2 nguyên âm) hợp lệ SAU khi đã đặt dấu mũ/móc/trăng.
@@ -97,9 +106,13 @@ enum TiengVietValidator {
     dauThanh: DauThanh = .bang,
     options: EngineOptions = .default
   ) -> Bool {
+    // Tính một lần dùng chung cho Rule 2 và Rule 4.
+    let initial: String? = thanhPhan.phuAmDau.isEmpty
+      ? nil
+      : loweredString(thanhPhan.phuAmDau)
+
     // Rule 2: Valid Initial
-    if !thanhPhan.phuAmDau.isEmpty {
-      let initial = String(thanhPhan.phuAmDau).lowercased()
+    if let initial {
       let allowed = options.allowedZWJF ? ValidInitialsWithZWJF : ValidInitials
       if !allowed.contains(initial) {
         return true
@@ -110,7 +123,7 @@ enum TiengVietValidator {
     if !thanhPhan.conLai.isEmpty {
       // Transient trailing "g" so the next "n" can correct "gn" -> "ng".
       if thanhPhan.conLai.count == 1,
-         thanhPhan.conLai[0].lowercased() == "g",
+         TiengVietParser.equalsLowerASCII(thanhPhan.conLai[0], 0x67), // 'g'
          !thanhPhan.nguyenAm.isEmpty,
          thanhPhan.phuAmCuoi.isEmpty
       {
@@ -126,12 +139,26 @@ enum TiengVietValidator {
         return false
       }
 
-      // Transient trailing tone mark key when autoTypoCorrection is on.
+      // Phím đầu đơn lẻ chờ gõ tắt phụ âm đầu nhanh (f→ph, j→gi) khi allowedZWJF tắt:
+      // độc lập với `autoTypoCorrection` để QuickTelex không hỏng khi tắt tự sửa khi đang gõ.
+      if options.typingMethod == .Telex,
+         options.quickConsonants,
+         !options.allowedZWJF,
+         thanhPhan.phuAmDau.isEmpty,
+         thanhPhan.nguyenAm.isEmpty,
+         thanhPhan.conLai.count == 1,
+         let firstConLai = thanhPhan.conLai.first,
+         QuickTelex.isQuickInitialCandidate(firstConLai, options: options)
+      {
+        return false
+      }
+
+      // Transient trailing tone mark key when autoTypoCorrection is on (theo đúng kiểu gõ).
       if options.autoTypoCorrection,
          thanhPhan.nguyenAm.isEmpty,
          thanhPhan.conLai.count == 1,
          let firstConLai = thanhPhan.conLai.first {
-        if TiengViet.toneForKey(firstConLai) != nil {
+        if TiengViet.toneForKey(firstConLai, method: options.typingMethod) != nil {
           return false
         }
       }
@@ -140,69 +167,90 @@ enum TiengVietValidator {
     }
 
     // Rule 4: Spelling Rules
-    if !thanhPhan.phuAmDau.isEmpty && !thanhPhan.nguyenAm.isEmpty {
-      let initial = String(thanhPhan.phuAmDau).lowercased()
-      let firstVowel = String(thanhPhan.nguyenAm.first!).lowercased()
-      if initial == "c" && ["e", "i", "y"].contains(firstVowel) { return true }
-      if initial == "k" && ["a", "o", "u"].contains(firstVowel) { return true }
-      if initial == "g" && firstVowel == "e" { return true }
-      if initial == "ng" && ["e", "i"].contains(firstVowel) { return true }
-      if initial == "gh" && ["a", "o", "u"].contains(firstVowel) { return true }
-      if initial == "ngh" && ["a", "o", "u"].contains(firstVowel) { return true }
+    if let initial, let firstVowelChar = thanhPhan.nguyenAm.first {
+      let firstVowel: Character = if let b = firstVowelChar.asciiValue {
+        Character(UnicodeScalar((b >= 65 && b <= 90) ? (b &+ 32) : b))
+      } else {
+        firstVowelChar.lowercased().first ?? firstVowelChar
+      }
+      switch initial {
+      case "c":
+        if firstVowel == "e" || firstVowel == "i" || firstVowel == "y" { return true }
+      case "k", "gh", "ngh":
+        if firstVowel == "a" || firstVowel == "o" || firstVowel == "u" { return true }
+      case "g":
+        if firstVowel == "e" { return true }
+      case "ng":
+        if firstVowel == "e" || firstVowel == "i" { return true }
+      default:
+        break
+      }
+    }
+
+    // Tính `nguyenAm` (chữ thường) và `nhanSauDauMu` (lười, tối đa 1 lần) dùng chung cho Rule 5–7.
+    let nguyenAm = loweredString(thanhPhan.nguyenAm)
+    var cachedNhanSauDauMu: String?
+    func nhanSauDauMuLowered() -> String {
+      if let cachedNhanSauDauMu { return cachedNhanSauDauMu }
+      let v = dauMu == .khongMu
+        ? nguyenAm
+        : TiengVietTransformer.nhanSauDauMu(thanhPhanTieng: thanhPhan, dauMu: dauMu).lowercased()
+      cachedNhanSauDauMu = v
+      return v
     }
 
     // Rule 5: Valid Final Consonant & Vowel Ending Combination
     if !thanhPhan.phuAmCuoi.isEmpty {
-      let phuAmCuoi = String(thanhPhan.phuAmCuoi).lowercased()
+      let phuAmCuoi = loweredString(thanhPhan.phuAmCuoi)
 
       if !ValidPhuAmCuoi.contains(phuAmCuoi) {
         return true
       }
 
-      if !isValidVowelEnding(thanhPhan: thanhPhan, phuAmCuoi: phuAmCuoi, dauMu: dauMu) {
+      if !isValidVowelEnding(
+        nguyenAm: nguyenAm, transformedVowel: nhanSauDauMuLowered(), phuAmCuoi: phuAmCuoi)
+      {
         return true
       }
 
       // Rule 5b (thanh nhập)
-      if viPhamThanhNhap(thanhPhan, dauThanh: dauThanh) {
+      if PhuAmCuoiTac.contains(phuAmCuoi) && ThanhKhongDiVoiAmTac.contains(dauThanh) {
         return true
       }
     }
+
+    let dangChoDaoAO = dauMu == .muNgua && thanhPhan.phuAmCuoi.isEmpty && nguyenAm == "ao"
 
     // Rule 5c: không có vần ăi/ăo/ău/ăy
     if dauMu == .muNgua, thanhPhan.nguyenAm.count > 1,
        let nguyenAmDau = thanhPhan.nguyenAm.first,
-       String(nguyenAmDau).lowercased() == "a"
+       TiengVietParser.equalsLowerASCII(nguyenAmDau, 0x61), // 'a'
+       !dangChoDaoAO
     {
-      if !dangChoPhuAmCuoiDeDaoAO(thanhPhan, dauMu: dauMu) {
-        return true
-      }
+      return true
     }
 
     // Rule 6: Valid Vowel Pattern (Inclusion Vowel Pairs)
     if thanhPhan.nguyenAm.count > 1 {
-      let vowelChars = Array(String(thanhPhan.nguyenAm).lowercased())
-      for i in 0..<(vowelChars.count - 1) {
-        let pair = String(vowelChars[i...(i + 1)])
-        if !ValidVowelPairs.contains(pair) {
+      var idx = nguyenAm.startIndex
+      var next = nguyenAm.index(after: idx)
+      while next < nguyenAm.endIndex {
+        let end = nguyenAm.index(after: next)
+        if !ValidVowelPairs.contains(String(nguyenAm[idx..<end])) {
           return true
         }
+        idx = next
+        next = end
       }
     }
 
-    let nguyenAm = String(thanhPhan.nguyenAm).lowercased()
     if InvalidVowelCombinations.contains(nguyenAm) {
       return true
     }
 
     // Rule 7: nhân âm tiết SAU khi áp dấu mũ phải là vần có thật.
-    if dauMu != .khongMu, thanhPhan.nguyenAm.count >= 2,
-       !dangChoPhuAmCuoiDeDaoAO(thanhPhan, dauMu: dauMu)
-    {
-      let nhan = TiengVietTransformer
-        .nhanSauDauMu(thanhPhanTieng: thanhPhan, dauMu: dauMu)
-        .lowercased()
-      if !NhanCoDauMuHopLe.contains(nhan) {
+    if dauMu != .khongMu, thanhPhan.nguyenAm.count >= 2, !dangChoDaoAO {
+      if !NhanCoDauMuHopLe.contains(nhanSauDauMuLowered()) {
         return true
       }
     }
@@ -210,34 +258,20 @@ enum TiengVietValidator {
     return false
   }
 
-  /// Trạng thái trung gian "ao" + dấu trăng, chưa có phụ âm cuối (dùng chung cho Rule 5c & 7).
-  private static func dangChoPhuAmCuoiDeDaoAO(
-    _ thanhPhan: ThanhPhanTieng, dauMu: DauMu
-  ) -> Bool {
-    dauMu == .muNgua
-      && thanhPhan.phuAmCuoi.isEmpty
-      && String(thanhPhan.nguyenAm).lowercased() == "ao"
-  }
-
   /// Luật thanh nhập (Rule 5b).
   static func viPhamThanhNhap(_ thanhPhan: ThanhPhanTieng, dauThanh: DauThanh) -> Bool {
     guard !thanhPhan.phuAmCuoi.isEmpty else { return false }
-    let phuAmCuoi = String(thanhPhan.phuAmCuoi).lowercased()
+    let phuAmCuoi = loweredString(thanhPhan.phuAmCuoi)
     return PhuAmCuoiTac.contains(phuAmCuoi) && ThanhKhongDiVoiAmTac.contains(dauThanh)
   }
 
   // MARK: - Phương thức nội bộ
 
   private static func isValidVowelEnding(
-    thanhPhan: ThanhPhanTieng,
-    phuAmCuoi: String,
-    dauMu: DauMu
+    nguyenAm: String,
+    transformedVowel: String,
+    phuAmCuoi: String
   ) -> Bool {
-    let nguyenAm = String(thanhPhan.nguyenAm).lowercased()
-    let transformedVowel = dauMu == .khongMu
-      ? nguyenAm
-      : TiengVietTransformer.nhanSauDauMu(thanhPhanTieng: thanhPhan, dauMu: dauMu).lowercased()
-
     if let validEndings = ValidVowelEndings[transformedVowel] {
       return validEndings.contains(phuAmCuoi)
     }
@@ -247,5 +281,11 @@ enum TiengVietValidator {
     }
 
     return ValidPhuAmCuoi.contains(phuAmCuoi)
+  }
+
+  /// Hạ chữ thường cho `[Character]` qua stdlib đã tối ưu (không tốn vòng lặp `-Onone`).
+  @inline(__always)
+  private static func loweredString(_ chars: [Character]) -> String {
+    chars.isEmpty ? "" : String(chars).lowercased()
   }
 }

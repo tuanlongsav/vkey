@@ -10,7 +10,7 @@ import Foundation
 
 extension UsageStatistics {
   func recordSmartSwitchFire(toApp: String?) {
-    guard Defaults[.statisticsEnabled] else { return }
+    guard HotPathFlags.current.statisticsEnabled else { return }
     queue.async { [weak self] in
       guard let self else { return }
       self.rotateIfNeeded()

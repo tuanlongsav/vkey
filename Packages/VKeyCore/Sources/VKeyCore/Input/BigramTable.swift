@@ -48,6 +48,7 @@ public struct BigramTable: Sendable {
   private let values: [UInt8]
   /// Tổng số token âm tiết đã đếm.
   public let totalTokens: Double
+  private let log2TotalTokens: Double
   /// Ngưỡng đếm: cặp vắng mặt nghĩa là count < `minCount`.
   public let minCount: Int
   /// Số âm tiết trong từ vựng có khoá trùng một âm tiết trước (bị bỏ). Test kiểm = 0.
@@ -64,6 +65,7 @@ public struct BigramTable: Sendable {
     right = []
     values = []
     totalTokens = 0
+    log2TotalTokens = 0
     minCount = 1
     duplicateKeys = 0
   }
@@ -72,70 +74,90 @@ public struct BigramTable: Sendable {
   /// từ vựng một lần (~40 ms ở Debug) — gọi trong lượt nạp nền của `AutocorrectDictionary`;
   /// tra cứu sau đó không cấp phát ngoài khoá chuẩn của âm tiết.
   public init?(data: Data) {
-    let bytes = [UInt8](data)
-    func u32(_ at: Int) -> UInt32? {
-      guard at >= 0, at + 4 <= bytes.count else { return nil }
-      return UInt32(bytes[at]) | UInt32(bytes[at + 1]) << 8
-        | UInt32(bytes[at + 2]) << 16 | UInt32(bytes[at + 3]) << 24
+    struct Parsed {
+      let index: [String: Int]
+      let unigram: [UInt32]
+      let offsets: [UInt32]
+      let right: [UInt16]
+      let values: [UInt8]
+      let totalTokens: Double
+      let minCount: Int
+      let duplicateKeys: Int
     }
-    guard bytes.count >= 32, bytes[0] == 0x56, bytes[1] == 0x4B, bytes[2] == 0x42, bytes[3] == 0x47,
-          u32(4) == 1,
-          let v32 = u32(8), let p32 = u32(12), let nLo = u32(16), let nHi = u32(20),
-          let min32 = u32(24), let vocab32 = u32(28)
-    else { return nil }
-    let v = Int(v32), p = Int(p32), vocabBytes = Int(vocab32)
-    let vocabStart = 32
-    let unigramStart = vocabStart + vocabBytes
-    let offsetsStart = unigramStart + 4 * v
-    let rightStart = offsetsStart + 4 * (v + 1)
-    let valuesStart = rightStart + 2 * p
-    guard v > 0, v <= Int(UInt16.max) + 1, vocabBytes % 4 == 0, valuesStart + p == bytes.count
-    else { return nil }
-
-    var index: [String: Int] = [:]
-    index.reserveCapacity(v)
-    var duplicates = 0
-    var start = vocabStart
-    var word = 0
-    for i in vocabStart..<unigramStart where bytes[i] == 0x0A {
-      guard word < v else { return nil }
-      let syllable = String(decoding: bytes[start..<i], as: UTF8.self)
-      let key = VietnameseSyllableKey.lookupKey(syllable)
-      if !key.isEmpty, index[key] == nil {
-        index[key] = word
-      } else {
-        duplicates += 1
+    guard let parsed: Parsed = data.withUnsafeBytes({ raw -> Parsed? in
+      let bytes = raw.bindMemory(to: UInt8.self)
+      let count = bytes.count
+      func u32(_ at: Int) -> UInt32? {
+        guard at >= 0, at + 4 <= count else { return nil }
+        return UInt32(bytes[at]) | UInt32(bytes[at + 1]) << 8
+          | UInt32(bytes[at + 2]) << 16 | UInt32(bytes[at + 3]) << 24
       }
-      word += 1
-      start = i + 1
-    }
-    guard word == v else { return nil }
+      guard count >= 32, bytes[0] == 0x56, bytes[1] == 0x4B, bytes[2] == 0x42, bytes[3] == 0x47,
+            u32(4) == 1,
+            let v32 = u32(8), let p32 = u32(12), let nLo = u32(16), let nHi = u32(20),
+            let min32 = u32(24), let vocab32 = u32(28)
+      else { return nil }
+      let v = Int(v32), p = Int(p32), vocabBytes = Int(vocab32)
+      let vocabStart = 32
+      let unigramStart = vocabStart + vocabBytes
+      let offsetsStart = unigramStart + 4 * v
+      let rightStart = offsetsStart + 4 * (v + 1)
+      let valuesStart = rightStart + 2 * p
+      guard v > 0, v <= Int(UInt16.max) + 1, vocabBytes % 4 == 0, valuesStart + p == count
+      else { return nil }
 
-    var unigram = [UInt32](repeating: 0, count: v)
-    for i in 0..<v { unigram[i] = u32(unigramStart + 4 * i)! }
-    var offsets = [UInt32](repeating: 0, count: v + 1)
-    for i in 0...v { offsets[i] = u32(offsetsStart + 4 * i)! }
-    guard offsets[0] == 0, Int(offsets[v]) == p, zip(offsets, offsets.dropFirst()).allSatisfy({ $0 <= $1 })
-    else { return nil }
-    var right = [UInt16](repeating: 0, count: p)
-    for i in 0..<p {
-      right[i] = UInt16(bytes[rightStart + 2 * i]) | UInt16(bytes[rightStart + 2 * i + 1]) << 8
-    }
+      var index: [String: Int] = [:]
+      index.reserveCapacity(v)
+      var duplicates = 0
+      var start = vocabStart
+      var word = 0
+      for i in vocabStart..<unigramStart where bytes[i] == 0x0A {
+        guard word < v else { return nil }
+        let syllable = String(decoding: bytes[start..<i], as: UTF8.self)
+        let key = VietnameseSyllableKey.lookupKey(syllable)
+        if !key.isEmpty, index[key] == nil {
+          index[key] = word
+        } else {
+          duplicates += 1
+        }
+        word += 1
+        start = i + 1
+      }
+      guard word == v else { return nil }
 
-    self.index = index
-    self.unigram = unigram
-    self.offsets = offsets
-    self.right = right
-    self.values = Array(bytes[valuesStart..<(valuesStart + p)])
-    self.totalTokens = Double(UInt64(nLo) | UInt64(nHi) << 32)
-    self.minCount = max(1, Int(min32))
-    self.duplicateKeys = duplicates
+      var unigram = [UInt32](repeating: 0, count: v)
+      for i in 0..<v { unigram[i] = u32(unigramStart + 4 * i)! }
+      var offsets = [UInt32](repeating: 0, count: v + 1)
+      for i in 0...v { offsets[i] = u32(offsetsStart + 4 * i)! }
+      guard offsets[0] == 0, Int(offsets[v]) == p, zip(offsets, offsets.dropFirst()).allSatisfy({ $0 <= $1 })
+      else { return nil }
+      var right = [UInt16](repeating: 0, count: p)
+      for i in 0..<p {
+        right[i] = UInt16(bytes[rightStart + 2 * i]) | UInt16(bytes[rightStart + 2 * i + 1]) << 8
+      }
+      let values = Array(bytes[valuesStart..<(valuesStart + p)])
+      return Parsed(
+        index: index, unigram: unigram, offsets: offsets, right: right, values: values,
+        totalTokens: Double(UInt64(nLo) | UInt64(nHi) << 32),
+        minCount: max(1, Int(min32)), duplicateKeys: duplicates)
+    }) else { return nil }
+
+    self.index = parsed.index
+    self.unigram = parsed.unigram
+    self.offsets = parsed.offsets
+    self.right = parsed.right
+    self.values = parsed.values
+    self.totalTokens = parsed.totalTokens
+    self.log2TotalTokens = parsed.totalTokens > 0 ? log2(parsed.totalTokens) : 0
+    self.minCount = parsed.minCount
+    self.duplicateKeys = parsed.duplicateKeys
   }
 
   /// Số lần đếm (đã lượng tử hoá, sai số ≤ 1/16 bit) của cặp `left right`; `nil` khi vắng
   /// (count < `minCount`) hoặc một vế không có trong từ vựng.
   public func count(_ left: String, _ right: String) -> Int? {
-    guard let a = index[VietnameseSyllableKey.lookupKey(left)],
+    guard !isEmpty,
+          let a = index[VietnameseSyllableKey.lookupKey(left)],
           let b = index[VietnameseSyllableKey.lookupKey(right)],
           let q = quantized(a, b)
     else { return nil }
@@ -154,6 +176,11 @@ public struct BigramTable: Sendable {
     index[VietnameseSyllableKey.lookupKey(syllable)]
   }
 
+  /// Tra chỉ số từ vựng khi caller đã chuẩn hoá sẵn `VietnameseSyllableKey.lookupKey`.
+  func vocabularyIndex(forCanonicalKey key: String) -> Int? {
+    index[key]
+  }
+
   /// Số lần xuất hiện của âm tiết thứ `i` trong từ vựng.
   public func unigramCount(_ i: Int) -> Int {
     i >= 0 && i < unigram.count ? Int(unigram[i]) : 0
@@ -166,7 +193,7 @@ public struct BigramTable: Sendable {
     guard ca > 0, cb > 0 else { return .unknown }
     if let q = quantized(a, b) {
       let log2Count = Double(q) / 8
-      let pmi = log2Count + log2(totalTokens) - log2(ca) - log2(cb)
+      let pmi = log2Count + log2TotalTokens - log2(ca) - log2(cb)
       return .present(pmi: pmi, count: Int(exp2(log2Count).rounded()))
     }
     let expected = ca * cb / totalTokens

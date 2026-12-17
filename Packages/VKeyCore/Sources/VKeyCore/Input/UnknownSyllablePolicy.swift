@@ -47,17 +47,17 @@ enum UnknownSyllableRules {
   /// - toàn chữ cái, có ít nhất một nguyên âm (`đc`, `đg` → không);
   /// - không camelCase: sau chữ đầu chỉ có chữ thường, hoặc toàn chữ hoa;
   /// - không lặp một chữ ba lần liền (`chưaaa` → không);
-  /// - chữ hoa đầu do người gõ (Shift/CapsLock, `firstLetterAutoCapitalized == false`)
-  ///   → không (tên riêng `Krông`); chữ hoa do tự viết hoa đầu câu vẫn xét.
+  /// - chữ hoa đầu (TitleCase) do người gõ (Shift/CapsLock, `firstLetterAutoCapitalized == false`)
+  ///   → không (tên riêng `Krông`); chữ hoa do tự viết hoa đầu câu hoặc VIẾT HOA toàn từ (ALL-CAPS
+  ///   ≥ 2 chữ cái như `CUẨ`) vẫn xét.
   static func isCandidate(_ word: String, firstLetterAutoCapitalized: Bool) -> Bool {
     let chars = Array(word.precomposedStringWithCanonicalMapping)
     guard let first = chars.first, chars.allSatisfy(\.isLetter) else { return false }
-    if first.isUppercase, !firstLetterAutoCapitalized { return false }
+    let isAllUpper = chars.count > 1 && chars.allSatisfy(\.isUppercase)
+    if first.isUppercase, !firstLetterAutoCapitalized, !isAllUpper { return false }
     let tail = chars.dropFirst()
-    guard tail.allSatisfy(\.isLowercase) || chars.allSatisfy(\.isUppercase) else { return false }
-    let folded = Array(
-      word.lowercased().folding(options: .diacriticInsensitive, locale: nil))
-    guard folded.contains(where: { vowels.contains($0) }) else { return false }
+    guard tail.allSatisfy(\.isLowercase) || isAllUpper else { return false }
+    guard word.vietnameseFolded.contains(where: { vowels.contains($0) }) else { return false }
     if chars.count >= 3 {
       let lower = chars.map { Character($0.lowercased()) }
       for i in 2..<lower.count where lower[i] == lower[i - 1] && lower[i] == lower[i - 2] {

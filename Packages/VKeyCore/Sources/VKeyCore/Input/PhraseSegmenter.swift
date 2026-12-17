@@ -63,6 +63,14 @@ public enum PhraseSegmenter {
     return out.reversed()
   }
 
+  /// Hoà điểm: ưu tiên đoạn cuối dài hơn (âm tiết cuối nằm trong cụm).
+  @inline(__always)
+  fileprivate static func shouldPrefer(
+    candidate total: Double, length: Int, over best: Double, currentLength: Int
+  ) -> Bool {
+    total > best + 1e-9 || (abs(total - best) <= 1e-9 && length > currentLength)
+  }
+
   private static func solve(
     _ words: [String],
     phraseFrequency: ([String]) -> Int
@@ -78,8 +86,7 @@ public enum PhraseSegmenter {
         let frequency = phraseFrequency(Array(words[(end - length)..<end]))
         guard frequency > 0 else { continue }
         let total = score[end - length] + phraseValue(length: length, frequency: frequency)
-        // Hoà điểm: ưu tiên đoạn cuối dài hơn (âm tiết cuối nằm trong cụm).
-        if total > score[end] + 1e-9 || abs(total - score[end]) <= 1e-9 && length > lastLength[end] {
+        if shouldPrefer(candidate: total, length: length, over: score[end], currentLength: lastLength[end]) {
           score[end] = total
           lastLength[end] = length
         }
@@ -131,12 +138,12 @@ public enum PhraseSegmenter {
             let freq = phraseFrequency(Array(context[(end - length)..<end]))
             guard freq > 0 else { continue }
             let fullTotal = full[end - length] + PhraseSegmenter.phraseValue(length: length, frequency: freq)
-            if fullTotal > full[end] + 1e-9 || abs(fullTotal - full[end]) <= 1e-9 && length > lastFull {
+            if PhraseSegmenter.shouldPrefer(candidate: fullTotal, length: length, over: full[end], currentLength: lastFull) {
               full[end] = fullTotal
               lastFull = length
             }
             let floorTotal = floor[end - length] + PhraseSegmenter.phraseValue(length: length, frequency: 100)
-            if floorTotal > floor[end] + 1e-9 || abs(floorTotal - floor[end]) <= 1e-9 && length > lastFloor {
+            if PhraseSegmenter.shouldPrefer(candidate: floorTotal, length: length, over: floor[end], currentLength: lastFloor) {
               floor[end] = floorTotal
               lastFloor = length
             }
@@ -154,6 +161,44 @@ public enum PhraseSegmenter {
     ) -> (fullGain: Double, floorGain: Double, floorPhraseLength: Int) {
       let n = context.count
       guard n > 0 || !following.isEmpty else { return (0, 0, 1) }
+
+      // Đường gõ xuôi (`following.isEmpty`): chỉ cần 1 bước `end = n + 1`, không sao chép
+      // `fullPrefix` / `floorPrefix` hay nối mảng `words`.
+      if following.isEmpty {
+        var bestFull = fullPrefix[n]
+        var bestFloor = floorPrefix[n]
+        var lastFull = 1
+        var lastFloor = 1
+        let longest = min(PhraseSegmenter.maxPhraseLength, n + 1)
+        if longest >= 2 {
+          var slice: [String] = []
+          slice.reserveCapacity(longest)
+          for length in 2...longest {
+            let start = n + 1 - length
+            slice.removeAll(keepingCapacity: true)
+            for idx in start..<n { slice.append(context[idx]) }
+            slice.append(candidate)
+            let freq = phraseFrequency(slice)
+            guard freq > 0 else { continue }
+            let fullTotal = fullPrefix[start] + PhraseSegmenter.phraseValue(length: length, frequency: freq)
+            if PhraseSegmenter.shouldPrefer(candidate: fullTotal, length: length, over: bestFull, currentLength: lastFull) {
+              bestFull = fullTotal
+              lastFull = length
+            }
+            let floorTotal = floorPrefix[start] + PhraseSegmenter.phraseValue(length: length, frequency: 100)
+            if PhraseSegmenter.shouldPrefer(candidate: floorTotal, length: length, over: bestFloor, currentLength: lastFloor) {
+              bestFloor = floorTotal
+              lastFloor = length
+            }
+          }
+        }
+        return (
+          fullGain: max(0, bestFull - fullPrefix[n]),
+          floorGain: max(0, bestFloor - floorPrefix[n]),
+          floorPhraseLength: lastFloor
+        )
+      }
+
       let totalCount = n + 1 + following.count
       var words = context
       words.reserveCapacity(totalCount)
@@ -177,12 +222,12 @@ public enum PhraseSegmenter {
             let freq = phraseFrequency(Array(words[(end - length)..<end]))
             guard freq > 0 else { continue }
             let fullTotal = full[end - length] + PhraseSegmenter.phraseValue(length: length, frequency: freq)
-            if fullTotal > bestFull + 1e-9 || abs(fullTotal - bestFull) <= 1e-9 && length > lastFull {
+            if PhraseSegmenter.shouldPrefer(candidate: fullTotal, length: length, over: bestFull, currentLength: lastFull) {
               bestFull = fullTotal
               lastFull = length
             }
             let floorTotal = floor[end - length] + PhraseSegmenter.phraseValue(length: length, frequency: 100)
-            if floorTotal > bestFloor + 1e-9 || abs(floorTotal - bestFloor) <= 1e-9 && length > lastFloor {
+            if PhraseSegmenter.shouldPrefer(candidate: floorTotal, length: length, over: bestFloor, currentLength: lastFloor) {
               bestFloor = floorTotal
               lastFloor = length
             }

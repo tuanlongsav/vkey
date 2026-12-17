@@ -36,15 +36,18 @@ enum FileExportService {
   }
 
   /// Xuất đối tượng `Encodable` ra file JSON qua `NSSavePanel`. Trả `nil` nếu huỷ.
+  /// Mặc định dùng `JSONEncoder()`, cho phép truyền bộ mã hoá riêng (vd `.statsIndented`
+  /// với ISO-8601 cho bản sao lưu `UserDataExport`).
   @MainActor
   static func exportJSON<T: Encodable>(
     _ value: T,
-    defaultFileName: String
+    defaultFileName: String,
+    encoder: JSONEncoder = JSONEncoder()
   ) -> Result<URL, Error>? {
     guard let url = chooseSaveURL(defaultFileName: defaultFileName, allowedContentTypes: [.json])
     else { return nil }
     do {
-      let data = try JSONEncoder().encode(value)
+      let data = try encoder.encode(value)
       try data.write(to: url, options: .atomic)
       return .success(url)
     } catch {

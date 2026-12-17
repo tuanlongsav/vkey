@@ -229,14 +229,24 @@ struct MeaningfulUsageModel: Codable, Equatable {
   }
 
   /// Suy giảm một lần cho mỗi tuần đã qua kể từ `decayedWeekId` (tối đa 52). Lần đầu chỉ
-  /// đánh dấu tuần, không suy giảm.
+  /// đánh dấu tuần, không suy giảm. Khi đồng hồ hệ thống lùi (`weeksBetween <= 0`), giữ nguyên
+  /// điểm và không lùi `decayedWeekId`.
   mutating func decay(toWeek weekId: String) {
-    defer { decayedWeekId = weekId }
-    guard !decayedWeekId.isEmpty, decayedWeekId != weekId else { return }
-    let weeks = max(1, min(52, WeekId.weeksBetween(decayedWeekId, weekId) ?? 1))
+    if decayedWeekId.isEmpty {
+      decayedWeekId = weekId
+      return
+    }
+    guard decayedWeekId != weekId else { return }
+    guard let diff = WeekId.weeksBetween(decayedWeekId, weekId) else {
+      if WeekId.isValid(weekId) { decayedWeekId = weekId }
+      return
+    }
+    guard diff > 0 else { return }
+    let weeks = min(52, diff)
     let factor = pow(Self.weeklyDecay, Double(weeks))
     words = words.compactMapValues { v in let n = v * factor; return n >= Self.minScore ? n : nil }
     phrases = phrases.compactMapValues { v in let n = v * factor; return n >= Self.minScore ? n : nil }
+    decayedWeekId = weekId
   }
 
   /// Gộp mô hình từ bản sao lưu: lấy điểm lớn hơn cho từng mục.
@@ -286,19 +296,26 @@ struct MeaningfulUsageModel: Codable, Equatable {
       .map { ($0.key, $0.value) }
   }
 
-  private mutating func trimIfNeeded(force: Bool = false) {
-    if force ? words.count > Self.maxWords : words.count > Self.maxWords + Self.maxWords / 4 {
-      let keep = words.sorted { $0.value > $1.value }.prefix(Self.maxWords)
-      words = Dictionary(uniqueKeysWithValues: keep.map { ($0.key, $0.value) })
+  mutating func trimIfNeeded(force: Bool = false) {
+    words.trimTop(to: Self.maxWords, force: force) { $0.value > $1.value }
+    // Ưu tiên giữ cụm thực từ có nghĩa cao hơn cụm hư từ khi vượt trần bộ nhớ.
+    // Tiền tính trọng số O(N) một lần thay vì gọi `isContentPhrase` lặp trong comparator O(N log N).
+    let threshold = force ? Self.maxPhrases : Self.maxPhrases + Self.maxPhrases / 4
+    guard phrases.count > threshold else { return }
+    var scored: [(key: String, value: Double, weight: Double)] = []
+    scored.reserveCapacity(phrases.count)
+    for (k, v) in phrases {
+      let w = v * (Self.isContentPhrase(k) ? 1.15 : 1.0)
+      scored.append((k, v, w))
     }
-    if force ? phrases.count > Self.maxPhrases : phrases.count > Self.maxPhrases + Self.maxPhrases / 4 {
-      // Ưu tiên giữ cụm thực từ có nghĩa cao hơn cụm hư từ khi vượt trần bộ nhớ.
-      let keep = phrases.sorted { a, b in
-        let wa = a.value * (Self.isContentPhrase(a.key) ? 1.15 : 1.0)
-        let wb = b.value * (Self.isContentPhrase(b.key) ? 1.15 : 1.0)
-        return wa != wb ? wa > wb : a.key < b.key
-      }.prefix(Self.maxPhrases)
-      phrases = Dictionary(uniqueKeysWithValues: keep.map { ($0.key, $0.value) })
+    scored.sort { a, b in
+      a.weight != b.weight ? a.weight > b.weight : a.key < b.key
     }
+    var next: [String: Double] = [:]
+    next.reserveCapacity(Self.maxPhrases)
+    for item in scored.prefix(Self.maxPhrases) {
+      next[item.key] = item.value
+    }
+    phrases = next
   }
 }

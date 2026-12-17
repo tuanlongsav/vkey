@@ -37,7 +37,7 @@ class AppState: ObservableObject {
 
   @Published public var enabled = false {
     didSet {
-      if !skipPersistAppMode {
+      if !skipPersistAppMode && self.activeAppName != "Unknown" {
         self.appModes[self.activeAppName] = enabled
       }
       self.eventHook.setEnabled(enabled)
@@ -128,6 +128,8 @@ class AppState: ObservableObject {
       let bid = frontmost.bundleIdentifier,
       bid != bundleId
     {
+      activeAppName = bid
+      processor.changeActiveApp(bid)
       focusTracker.noteFocusedBundleId(bid)
       focusTracker.refreshAsync()
     }
@@ -154,19 +156,27 @@ class AppState: ObservableObject {
   }
 
   /// Áp một cấu hình Smart Switch đã khớp cho `bundleId`.
+  /// Nếu đang bật bộ gõ ngoài Latin (Nhật/Trung/Hàn…), KHÔNG bật lại tiếng Việt giữa chừng —
+  /// chỉ ghi nhận vào `enabledBeforeNonLatinIME` để khôi phục đúng khi quay lại bàn phím Latin.
   private func applySmartSwitchConfig(
     _ config: AppSmartSwitchConfig,
     for bundleId: String,
     recordFire: Bool
   ) {
     if !smartSwitchActive {
-      enabledBeforeSmartSwitch = enabled
+      enabledBeforeSmartSwitch = nonLatinIMEActive ? enabledBeforeNonLatinIME : enabled
       smartSwitchActive = true
       if recordFire {
         UsageStatistics.shared.recordSmartSwitchFire(toApp: bundleId)
       }
     }
-    setEnabledWithoutPersist(config.state.enablesVietnamese)
+    let desired = config.state.enablesVietnamese
+    if nonLatinIMEActive {
+      enabledBeforeNonLatinIME = desired
+      setEnabledWithoutPersist(false)
+    } else {
+      setEnabledWithoutPersist(desired)
+    }
   }
 
   /// Áp Smart Switch trong event tap cho focused bundle (đã quy chuẩn về app cha).
@@ -176,19 +186,29 @@ class AppState: ObservableObject {
   ) {
     let focusedBundleId = AppCompatibilityRegistry.canonicalAppBundle(
       focused: rawFocusedBundleId, frontmost: frontmostBundle)
+    applySmartSwitchIfNeeded(forCanonicalBundle: focusedBundleId)
+  }
+
+  /// Áp Smart Switch cho bundle ID đã được quy chuẩn về app cha bởi caller.
+  public func applySmartSwitchIfNeeded(forCanonicalBundle focusedBundleId: String) {
     guard manualModeBundleId != focusedBundleId else { return }
 
     if let config = smartSwitchConfig(for: focusedBundleId) {
       applySmartSwitchConfig(config, for: focusedBundleId, recordFire: true)
     } else if smartSwitchActive {
       smartSwitchActive = false
-      setEnabledWithoutPersist(enabledBeforeSmartSwitch)
+      if nonLatinIMEActive {
+        enabledBeforeNonLatinIME = enabledBeforeSmartSwitch
+        setEnabledWithoutPersist(false)
+      } else {
+        setEnabledWithoutPersist(enabledBeforeSmartSwitch)
+      }
     }
   }
 
   // MARK: - Input Source Monitoring
 
-  private func handleInputSourceCategoryChange(_ category: InputSourceCategory) {
+  func handleInputSourceCategoryChange(_ category: InputSourceCategory) {
     guard Defaults[.nonLatinIMEAutoDisable] else {
       if nonLatinIMEActive {
         nonLatinIMEActive = false
@@ -231,6 +251,18 @@ class AppState: ObservableObject {
     typingMethod = method
   }
 
+  /// Đồng bộ lại các thuộc tính `@Published` lưu đệm từ `Defaults` (dùng sau khi nhập bản sao lưu).
+  public func syncFromDefaults() {
+    let storedMethod = Defaults[.typingMethod]
+    if typingMethod != storedMethod {
+      typingMethod = storedMethod
+    }
+    let storedZWJF = Defaults[.allowedZWJF]
+    if allowedZWJF != storedZWJF {
+      allowedZWJF = storedZWJF
+    }
+  }
+
   public func setEnabled(set state: Bool) {
     enabled = state
   }
@@ -239,6 +271,9 @@ class AppState: ObservableObject {
   public func setEnabledByUser(_ state: Bool) {
     let app = inputProcessor.activeApp
     manualModeBundleId = app.isEmpty ? nil : app
+    if nonLatinIMEActive {
+      enabledBeforeNonLatinIME = state
+    }
     enabled = state
     Defaults[.lastUserEnabled] = state
   }
@@ -269,12 +304,20 @@ class AppState: ObservableObject {
       let shouldRestoreBeforeSmartSwitch = smartSwitchActive
       smartSwitchActive = false
 
+      let desiredEnabled: Bool
       if let appMode = appModes[activeAppName] {
-        setEnabled(set: appMode)
+        desiredEnabled = appMode
       } else if shouldRestoreBeforeSmartSwitch {
-        setEnabled(set: enabledBeforeSmartSwitch)
+        desiredEnabled = enabledBeforeSmartSwitch
       } else {
-        setEnabled(set: enabled)
+        desiredEnabled = nonLatinIMEActive ? enabledBeforeNonLatinIME : enabled
+      }
+
+      if nonLatinIMEActive {
+        enabledBeforeNonLatinIME = desiredEnabled
+        setEnabledWithoutPersist(false)
+      } else {
+        setEnabled(set: desiredEnabled)
       }
     }
   }

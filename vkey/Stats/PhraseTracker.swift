@@ -121,20 +121,15 @@ struct PhraseTracker {
   static func isMeaningfulVietnamesePhrase(_ words: [String]) -> Bool {
     guard words.count >= 2 else { return false }
     let lexicon = LexiconManager.shared
-    let usePersonal = Defaults[.personalDictionaryEnabled]
+    let usePersonal = LexiconManager.isPersonalDictionaryEnabled
     let personal = usePersonal ? lexicon.personalDictionary() : nil
     for word in words {
       let lower = word.nfcDictionaryToken
       guard lower.count >= 2 else { return false }
       if let personal {
-        if personal.deny.contains(lower) { return false }
-        if VietnameseText.hasDiacritic(lower),
-           let key = VietnameseSyllableKey.canonicalKey(lower),
-           personal.denyCanonical.contains(key) {
-          return false
-        }
+        if personal.isDenied(lower) { return false }
         if personal.keep.contains(lower) { continue }
-        if personal.allow.contains(lower), VietnameseText.hasDiacritic(lower) { continue }
+        if personal.allowsVietnameseWithDiacritic(lower) { continue }
       }
       if !lexicon.isMeaningfulVietnameseSyllable(lower) { return false }
     }
@@ -185,18 +180,26 @@ struct PhraseTracker {
   }
 
   static func removePhrase(_ phrase: String, kind: Kind, from bucket: inout WeekBucket) {
-    let key = phrase
+    let rawKey = phrase
       .split(separator: " ", omittingEmptySubsequences: true)
       .joined(separator: " ")
-    guard !key.isEmpty else { return }
-    switch kind {
-    case .vietnamese:
-      bucket.vnPhraseCounts2.removeValue(forKey: key)
-      bucket.vnPhraseCounts3.removeValue(forKey: key)
-      bucket.vnPhraseCounts4.removeValue(forKey: key)
-    case .english:
-      bucket.enPhraseCounts2.removeValue(forKey: key)
-      bucket.enPhraseCounts3.removeValue(forKey: key)
+    let normalizedKey = phrase
+      .split(separator: " ", omittingEmptySubsequences: true)
+      .map { String($0).nfcDictionaryToken }
+      .filter { !$0.isEmpty }
+      .joined(separator: " ")
+    guard !normalizedKey.isEmpty || !rawKey.isEmpty else { return }
+    let keys = rawKey == normalizedKey ? [normalizedKey] : [rawKey, normalizedKey]
+    for key in keys where !key.isEmpty {
+      switch kind {
+      case .vietnamese:
+        bucket.vnPhraseCounts2.removeValue(forKey: key)
+        bucket.vnPhraseCounts3.removeValue(forKey: key)
+        bucket.vnPhraseCounts4.removeValue(forKey: key)
+      case .english:
+        bucket.enPhraseCounts2.removeValue(forKey: key)
+        bucket.enPhraseCounts3.removeValue(forKey: key)
+      }
     }
   }
 }

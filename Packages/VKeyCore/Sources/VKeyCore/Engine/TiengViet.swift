@@ -63,9 +63,20 @@ enum TiengViet {
     "1": .sac, "2": .huyen, "3": .hoi, "4": .nga, "5": .nang,
   ]
 
+  /// Tra phím dấu thanh theo đúng kiểu gõ (`Telex` chỉ nhận `s/f/r/x/j`; `VNI` chỉ nhận `1–5`).
+  static func toneForKey(_ c: Character, method: TypingMethods) -> DauThanh? {
+    switch method {
+    case .Telex:
+      guard let lower = c.lowercased().first else { return nil }
+      return TelexToneKeys[lower]
+    case .VNI:
+      return VNIToneKeys[c]
+    }
+  }
+
   /// Tra phím dấu thanh (Telex trước, VNI sau); `c` được hạ chữ thường.
   static func toneForKey(_ c: Character) -> DauThanh? {
-    let lower = c.lowercased().first!
+    guard let lower = c.lowercased().first else { return nil }
     return TelexToneKeys[lower] ?? VNIToneKeys[lower]
   }
 

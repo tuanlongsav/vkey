@@ -149,7 +149,16 @@ extension MacroExpander {
     Defaults[.macros]
   }
 
+  /// Chỉ mục O(1) cho đường nóng phím kết từ (làm mới đồng bộ qua KVO khi `.macros` đổi).
+  private static let macroIndexCache = DefaultsDerivedCache<MacroExpander.MacroIndex>(.macros) {
+    MacroExpander.MacroIndex(macros: Defaults[.macros])
+  }
+
   static var cachedMacros: [Macro] {
     macrosCache.value
+  }
+
+  static var cachedMacroIndex: MacroExpander.MacroIndex {
+    macroIndexCache.value
   }
 }

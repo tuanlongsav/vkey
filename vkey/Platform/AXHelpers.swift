@@ -50,13 +50,19 @@ enum AXHelpers {
 }
 
 extension AXUIElement {
-  public func getAttribute<T>(property: String) -> T? {
+  /// Đọc thuộc tính AX thô, giữ phân biệt giữa lỗi AX (`success == false`) và
+  /// thuộc tính đọc thành công nhưng có giá trị rỗng/`nil` (vd ô text trống).
+  func copyAttributeValue(property: String) -> (success: Bool, value: AnyObject?) {
     var ptr: AnyObject?
     HotPathMeter.noteAXMessage()
-    if AXUIElementCopyAttributeValue(self, property as CFString, &ptr) != AXError.success {
-      return nil
-    }
-    return ptr as? T
+    let ok = AXUIElementCopyAttributeValue(self, property as CFString, &ptr) == .success
+    return (ok, ptr)
+  }
+
+  public func getAttribute<T>(property: String) -> T? {
+    let result = copyAttributeValue(property: property)
+    guard result.success else { return nil }
+    return result.value as? T
   }
 
   /// Đọc `kAXSelectedTextRangeAttribute` dưới dạng `CFRange`.

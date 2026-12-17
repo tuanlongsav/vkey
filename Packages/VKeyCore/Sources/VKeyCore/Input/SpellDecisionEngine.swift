@@ -166,11 +166,18 @@ public final class SpellDecisionEngine {
     "ông", "vào", "học", "bị", "trên", "thể", "theo", "trường",
   ]
 
+  private static let telexTripleVowels = ["ooo", "aaa", "eee", "uuu", "iii"]
+  private static let repeatMarkKeys: Set<Character> = ["a", "e", "o", "w", "d"]
+  private static let vnDoublePatterns = [
+    "dd", "aa", "oo", "ee", "uu", "ww", "uw", "ow", "aw",
+    "rr", "ss", "ff", "xx", "jj",
+  ]
+
   /// Detect Telex mũ cancellation pattern (3 identical vowels collapsed to 2, e.g. `foooter` → `footer`).
   public static func isLikelyTelexCancellation(rawInput: String, transformed: String) -> Bool {
     let raw = rawInput.lowercased()
     let trans = transformed.lowercased()
-    for triple in ["ooo", "aaa", "eee", "uuu", "iii"] where raw.contains(triple) {
+    for triple in telexTripleVowels where raw.contains(triple) {
       let doubled = String(triple.prefix(2))
       if raw.replacingOccurrences(of: triple, with: doubled) == trans {
         return true
@@ -185,7 +192,6 @@ public final class SpellDecisionEngine {
     let raw = Array(rawInput.lowercased())
     let shown = Array(transformed.lowercased())
     guard raw.count > shown.count else { return false }
-    let repeatMarkKeys: Set<Character> = ["a", "e", "o", "w", "d"]
     var matched = 0
     for (i, key) in raw.enumerated() {
       if matched < shown.count, key == shown[matched] {
@@ -207,10 +213,6 @@ public final class SpellDecisionEngine {
       return false
     }
     let lower = raw.lowercased()
-    let vnDoublePatterns = [
-      "dd", "aa", "oo", "ee", "uu", "ww", "uw", "ow", "aw",
-      "rr", "ss", "ff", "xx", "jj",
-    ]
     if vnDoublePatterns.contains(where: { lower.contains($0) }) {
       return false
     }
@@ -298,21 +300,15 @@ public final class SpellDecisionEngine {
     if cfg.englishAutoRestoreEnabled {
       if VietnameseText.hasDiacritic(transformedToken),
          !isVietnameseWord, !rawIsEnglish {
-        // Hỏng do gõ thừa phím (cần recovery), hoặc chữ lạ sinh ra từ phím lặp (`cuaar` → "cuẩ"
-        // → "của"): sửa trước khi áp chính sách "Từ lạ".
-        // Bật "Cho phép âm tiết ngoài từ điển" thì âm tiết sạch (không cần recovery) được giữ.
-        if needsRecovery || !cfg.allowsOutOfDictionarySyllables,
-           let fixed = typoDecision(
-             rawInput: rawInput, transformed: transformed, config: cfg, context: typo,
-             requireSafeEdit: !needsRecovery) {
-          return fixed
+        if !needsRecovery {
+          return diacriticNonVietnameseDecision(
+            rawInput: rawInput, transformed: transformed,
+            config: cfg, unknownSyllable: unknownSyllable, typo: typo)
         }
-        return unknownSyllableDecision(
-          transformed: transformed, needsRecovery: needsRecovery, config: cfg,
-          context: unknownSyllable) ?? .keepVietnamese
-      }
-
-      if !isVietnameseWord {
+        // `needsRecovery == true`: không khôi phục tiếng Anh ở nhánh dưới mà rơi xuống
+        // khối `if needsRecovery` để thử `typoDecision` rồi `.suggest` (như khi tắt
+        // `englishAutoRestoreEnabled`).
+      } else if !isVietnameseWord {
         if isKnownEnglish(transformed, config: cfg) {
           return .keepRaw
         }
@@ -362,35 +358,46 @@ public final class SpellDecisionEngine {
       return .suggest([SuggestionCandidate(word: word, score: 1.0)])
     }
 
-    if !cfg.englishAutoRestoreEnabled, !isVietnameseWord, !cfg.allowsOutOfDictionarySyllables,
-       VietnameseText.hasDiacritic(transformedToken),
-       let fixed = typoDecision(
-         rawInput: rawInput, transformed: transformed, config: cfg, context: typo,
-         requireSafeEdit: true)
-    {
-      return fixed
-    }
     if !cfg.englishAutoRestoreEnabled, !isVietnameseWord,
-       VietnameseText.hasDiacritic(transformedToken),
-       let unknown = unknownSyllableDecision(
-         transformed: transformed, needsRecovery: needsRecovery, config: cfg,
-         context: unknownSyllable)
-    {
-      return unknown
+       VietnameseText.hasDiacritic(transformedToken) {
+      return diacriticNonVietnameseDecision(
+        rawInput: rawInput, transformed: transformed,
+        config: cfg, unknownSyllable: unknownSyllable, typo: typo)
     }
     return .keepVietnamese
   }
 
-  /// `.unknownVietnamese` nếu `transformed` (đã biết là có dấu, không có trong từ điển từ)
-  /// là một âm tiết sạch không phải âm tiết thật và không thuộc miễn trừ; `nil` thì bên
-  /// gọi giữ quyết định cũ (`.keepVietnamese`).
+  /// Quyết định cho chữ có dấu sạch (`needsRecovery == false`) không nằm trong từ điển Việt
+  /// (nhánh bật & tắt khôi phục tiếng Anh): thử tự sửa an toàn trước khi áp chính sách "Từ lạ",
+  /// cuối cùng giữ `.keepVietnamese`.
+  private func diacriticNonVietnameseDecision(
+    rawInput: String,
+    transformed: String,
+    config cfg: SpellDecisionConfig,
+    unknownSyllable: UnknownSyllableContext?,
+    typo: TypoContext?
+  ) -> SpellDecision {
+    // Chữ lạ sinh ra từ phím lặp (`cuaar` → "cuẩ" → "của"): sửa trước khi áp chính sách "Từ lạ".
+    // Bật "Cho phép âm tiết ngoài từ điển" thì âm tiết sạch được giữ.
+    if !cfg.allowsOutOfDictionarySyllables,
+       let fixed = typoDecision(
+         rawInput: rawInput, transformed: transformed, config: cfg, context: typo,
+         requireSafeEdit: true) {
+      return fixed
+    }
+    return unknownSyllableDecision(
+      transformed: transformed, config: cfg, context: unknownSyllable) ?? .keepVietnamese
+  }
+
+  /// `.unknownVietnamese` nếu `transformed` (đã biết là có dấu, sạch, không có trong từ điển từ)
+  /// là một âm tiết không phải âm tiết thật và không thuộc miễn trừ; `nil` thì bên gọi giữ quyết
+  /// định cũ (`.keepVietnamese`).
   private func unknownSyllableDecision(
     transformed: String,
-    needsRecovery: Bool,
     config cfg: SpellDecisionConfig,
     context: UnknownSyllableContext?
   ) -> SpellDecision? {
-    guard let context, !cfg.allowsOutOfDictionarySyllables, !needsRecovery else { return nil }
+    guard let context, !cfg.allowsOutOfDictionarySyllables else { return nil }
     guard UnknownSyllableRules.isCandidate(
       transformed, firstLetterAutoCapitalized: context.firstLetterAutoCapitalized)
     else { return nil }

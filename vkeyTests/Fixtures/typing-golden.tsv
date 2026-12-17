@@ -71842,7 +71842,7 @@ vni	free-mark	y4	ỹ
 en-telex	default	about	about	abou|abo|ab|a|
 en-vni	default	about	about	abou|abo|ab|a|
 en-telex	default	address	ađress	ađres|ađre|ađr|ađ|ad|a|
-en-vni	default	address	ađress	ađres|ađre|ađr|ađ|ad|a|
+en-vni	default	address	address	addres|addre|addr|add|ad|a|
 en-telex	default	aff	af	à|a|
 en-vni	default	aff	aff	af|a|
 en-telex	default	age	age	ag|a|

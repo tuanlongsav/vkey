@@ -102,12 +102,10 @@ struct ToggleHUDView: View {
   }
 
   private var subTitle: String {
-    if viewModel.isEnabled {
-      let style = newStyleTonePlacement ? "Kiểu mới" : "Kiểu cũ"
-      return "\(typingMethod.rawValue) · \(style)"
-    } else {
-      return "vkey tạm tắt"
-    }
+    InputStatusFormatting.hudSubtitle(
+      isEnabled: viewModel.isEnabled,
+      typingMethod: typingMethod,
+      newStyleTonePlacement: newStyleTonePlacement)
   }
 
   private var hotkeyGlyphs: [String] {

@@ -28,6 +28,7 @@ struct VKSpellTab: View {
   @State private var showingDictEditor = false
   @State private var showingSuggestionSheet = false
   @State private var showingTypoExceptions = false
+  @State private var isComputingFeedback = false
   @State private var feedbackStatus = ""
 
   var body: some View {
@@ -233,8 +234,11 @@ struct VKSpellTab: View {
           hint: statsEnabled ? "Cần ≥ 5 lần gõ thống nhất cho mỗi từ." : "Cần bật thống kê (tab Thống kê)."
         ) {
           HStack(spacing: VK.Space.s2) {
-            VKButton(title: "Tính ngay", variant: .secondary, size: .sm, action: runCompute)
-              .disabled(!statsEnabled)
+            VKButton(
+              title: isComputingFeedback ? "Đang tính…" : "Tính ngay",
+              variant: .secondary, size: .sm, action: runCompute
+            )
+            .disabled(!statsEnabled || isComputingFeedback)
             VKButton(title: "Xem (\(pendingSuggestions.count))", variant: .secondary, size: .sm) {
               showingSuggestionSheet = true
             }
@@ -248,9 +252,10 @@ struct VKSpellTab: View {
   }
 
   private func runCompute() {
-    _ = UsageStatistics.shared.performWeeklyFeedback()
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-      let count = pendingSuggestions.count
+    guard !isComputingFeedback else { return }
+    isComputingFeedback = true
+    UsageStatistics.shared.performWeeklyFeedbackAsync { _, count in
+      isComputingFeedback = false
       feedbackStatus = count == 0
         ? "Chưa có đề xuất — cần ≥ 5 lần gõ thống nhất cho mỗi từ."
         : "Đã tính được \(count) đề xuất. Bấm “Xem” để chốt thêm."

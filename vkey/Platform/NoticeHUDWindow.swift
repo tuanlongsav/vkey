@@ -53,8 +53,8 @@ final class NoticeHUDWindow {
   }
 
   nonisolated static func contentSize(title: String, message: String) -> CGSize {
-    let titleFont = NSFont.systemFont(ofSize: 15, weight: .bold)
-    let bodyFont = NSFont.systemFont(ofSize: 13.5, weight: .semibold)
+    let titleFont = hudTitleNSFont(15)
+    let bodyFont = hudRoundedNSFont(13.5, weight: .semibold)
     let maxTextWidth: CGFloat = 300
     let titleSize = FloatingHUDPanel<NoticeHUDView>.measureText(
       title, font: titleFont, maxWidth: maxTextWidth)

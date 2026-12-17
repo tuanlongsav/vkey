@@ -48,7 +48,7 @@ extension EngineOptions {
 
   private static let optionsCache = DefaultsDerivedCache<EngineOptions>(
     .autoTypoCorrection, .newStyleTonePlacement, .freeMarkModeEnabled, .allowedZWJF,
-    .quickInitialDoubles, .quickConsonants
+    .quickInitialDoubles, .quickConsonants, .typingMethod
   ) {
     EngineOptions(
       autoTypoCorrection: Defaults[.autoTypoCorrection],
@@ -56,7 +56,8 @@ extension EngineOptions {
       freeMarkModeEnabled: Defaults[.freeMarkModeEnabled],
       allowedZWJF: Defaults[.allowedZWJF],
       quickInitialDoubles: Defaults[.quickInitialDoubles],
-      quickConsonants: Defaults[.quickConsonants]
+      quickConsonants: Defaults[.quickConsonants],
+      typingMethod: Defaults[.typingMethod]
     )
   }
 }

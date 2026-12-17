@@ -7,13 +7,26 @@ import Defaults
 
 final class UserDataMigrationTests: XCTestCase {
 
+  private var defaultsSnapshot: DefaultsSnapshot!
+
   override func setUp() {
     super.setUp()
+    defaultsSnapshot = DefaultsSnapshot(
+      .userAllowWords, .userKeepWords, .userDenyWords, .macros,
+      .autoUpdateEnabled, .uiTheme, .appearanceMode, .hudOpacityPercent,
+      .autoCapitalizeEnabled, .nonLatinIMEAutoDisable, .freeMarkModeEnabled
+    )
     // Baseline so the test starts from known defaults.
     Defaults.reset(.userAllowWords)
     Defaults.reset(.userKeepWords)
     Defaults.reset(.userDenyWords)
     Defaults.reset(.macros)
+  }
+
+  override func tearDown() {
+    defaultsSnapshot?.restore()
+    defaultsSnapshot = nil
+    super.tearDown()
   }
 
   func test_currentExport_capturesState() {
@@ -26,17 +39,6 @@ final class UserDataMigrationTests: XCTestCase {
     Defaults[.autoCapitalizeEnabled] = false
     Defaults[.nonLatinIMEAutoDisable] = false
     Defaults[.freeMarkModeEnabled] = true
-    defer {
-      Defaults.reset(.userAllowWords)
-      Defaults.reset(.macros)
-      Defaults.reset(.autoUpdateEnabled)
-      Defaults.reset(.uiTheme)
-      Defaults.reset(.appearanceMode)
-      Defaults.reset(.hudOpacityPercent)
-      Defaults.reset(.autoCapitalizeEnabled)
-      Defaults.reset(.nonLatinIMEAutoDisable)
-      Defaults.reset(.freeMarkModeEnabled)
-    }
 
     let export = UserDataMigration.currentExport(includeStatistics: false)
     XCTAssertEqual(export.schemaVersion, UserDataExport.currentSchemaVersion)
@@ -63,7 +65,6 @@ final class UserDataMigrationTests: XCTestCase {
 
   func test_autoUpdateEnabled_roundTrip() {
     Defaults[.autoUpdateEnabled] = false
-    defer { Defaults.reset(.autoUpdateEnabled) }
 
     let export = UserDataMigration.currentExport(includeStatistics: false)
     XCTAssertEqual(export.autoUpdateEnabled, false)
@@ -75,7 +76,6 @@ final class UserDataMigrationTests: XCTestCase {
 
   func test_importMerge_keepsExistingEntries() {
     Defaults[.userAllowWords] = ["existing"]
-    defer { Defaults.reset(.userAllowWords) }
 
     let export = UserDataExport(
       schemaVersion: 1, exportedAt: Date(),
@@ -89,7 +89,6 @@ final class UserDataMigrationTests: XCTestCase {
 
   func test_importReplace_overwritesLists() {
     Defaults[.userAllowWords] = ["existing"]
-    defer { Defaults.reset(.userAllowWords) }
 
     let export = UserDataExport(
       schemaVersion: 1, exportedAt: Date(),

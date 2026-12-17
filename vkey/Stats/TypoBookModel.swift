@@ -51,43 +51,61 @@ struct TypoBookModel: Codable, Equatable {
     return (parts[0], parts[1])
   }
 
-  mutating func recordApplied(raw: String, word: String) {
+  @discardableResult
+  mutating func recordApplied(raw: String, word: String) -> Bool {
     update(raw: raw, word: word) { $0.applied += 1 }
   }
 
-  mutating func recordMissed(raw: String, word: String) {
+  @discardableResult
+  mutating func recordMissed(raw: String, word: String) -> Bool {
     update(raw: raw, word: word) { $0.missed += 1 }
   }
 
-  mutating func recordUndone(raw: String, word: String) {
+  @discardableResult
+  mutating func recordUndone(raw: String, word: String) -> Bool {
     update(raw: raw, word: word) { $0.undone += 1 }
   }
 
-  private mutating func update(raw: String, word: String, _ change: (inout Entry) -> Void) {
-    guard !raw.isEmpty, !word.isEmpty else { return }
+  /// Trả `true` khi tập cặp được tin (`trustedPairs`) có khả năng đã thay đổi
+  /// (cờ `isTrusted` đổi, mục đang được tin đổi bằng chứng, hoặc bảng vừa bị cắt bớt).
+  private mutating func update(raw: String, word: String, _ change: (inout Entry) -> Void) -> Bool {
+    guard !raw.isEmpty, !word.isEmpty else { return false }
     let key = Self.key(raw: raw, word: word)
+    let wasTrusted = entries[key]?.isTrusted ?? false
     var entry = entries[key] ?? Entry()
     change(&entry)
     entries[key] = entry
-    trimIfNeeded()
+    let nowTrusted = entry.isTrusted
+    let trimmed = trimIfNeeded()
+    return wasTrusted != nowTrusted || nowTrusted || trimmed
   }
 
-  mutating func remove(raw: String, word: String) {
-    entries.removeValue(forKey: Self.key(raw: raw, word: word))
+  @discardableResult
+  mutating func remove(raw: String, word: String) -> Bool {
+    entries.removeValue(forKey: Self.key(raw: raw, word: word))?.isTrusted ?? false
   }
 
   /// Suy giảm một lần cho mỗi tuần đã qua kể từ `decayedWeekId` (tối đa 52). Lần đầu chỉ đánh
-  /// dấu tuần.
+  /// dấu tuần. Khi đồng hồ hệ thống lùi (`weeksBetween <= 0`), giữ nguyên sổ và không lùi mốc.
   mutating func decay(toWeek weekId: String) {
-    defer { decayedWeekId = weekId }
-    guard !decayedWeekId.isEmpty, decayedWeekId != weekId else { return }
-    let weeks = max(1, min(52, WeekId.weeksBetween(decayedWeekId, weekId) ?? 1))
+    if decayedWeekId.isEmpty {
+      decayedWeekId = weekId
+      return
+    }
+    guard decayedWeekId != weekId else { return }
+    guard let diff = WeekId.weeksBetween(decayedWeekId, weekId) else {
+      if WeekId.isValid(weekId) { decayedWeekId = weekId }
+      return
+    }
+    guard diff > 0 else { return }
+    let weeks = min(52, diff)
     let factor = pow(Self.weeklyDecay, Double(weeks))
     func scaled(_ v: Double) -> Double { let n = v * factor; return n >= Self.minScore ? n : 0 }
     entries = entries.compactMapValues { e in
       let next = Entry(applied: scaled(e.applied), missed: scaled(e.missed), undone: scaled(e.undone))
       return next.applied == 0 && next.missed == 0 && next.undone == 0 ? nil : next
     }
+    decayedWeekId = weekId
   }
 
   /// Gộp sổ từ bản sao lưu: lấy giá trị lớn hơn của từng trường.
@@ -143,14 +161,14 @@ struct TypoBookModel: Codable, Equatable {
     .map { $0 }
   }
 
-  private mutating func trimIfNeeded(force: Bool = false) {
-    let limit = force ? Self.maxEntries : Self.maxEntries + Self.maxEntries / 4
-    guard entries.count > limit else { return }
-    let keep = entries.sorted { a, b in
+  @discardableResult
+  mutating func trimIfNeeded(force: Bool = false) -> Bool {
+    let before = entries.count
+    entries.trimTop(to: Self.maxEntries, force: force) { a, b in
       let wa = a.value.evidence + a.value.undone
       let wb = b.value.evidence + b.value.undone
       return wa != wb ? wa > wb : a.key < b.key
-    }.prefix(Self.maxEntries)
-    entries = Dictionary(uniqueKeysWithValues: keep.map { ($0.key, $0.value) })
+    }
+    return entries.count < before
   }
 }

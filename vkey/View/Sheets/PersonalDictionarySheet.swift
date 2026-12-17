@@ -94,21 +94,11 @@ struct PersonalDictionaryEditorView: View {
       return
     }
 
-    let separators = CharacterSet.newlines.union(CharacterSet(charactersIn: ","))
-    let entries = content.components(separatedBy: separators)
-
-    var targetList = currentWordsList()
-    var addedCount = 0
-    for entry in entries {
-      let word = entry.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-      if !word.isEmpty && !targetList.contains(word) {
-        targetList.append(word)
-        addedCount += 1
-      }
-    }
-
+    let parsedWords = PersonalDictionaryService.parseDelimitedWords(content)
+    let merged = PersonalDictionaryService.merge(parsedWords, into: currentWordsList())
+    let addedCount = merged.result.added.count
     if addedCount > 0 {
-      setCurrentWordsList(targetList)
+      setCurrentWordsList(merged.list)
     }
     Alerts.show(
       title: "Nhập từ điển",
@@ -154,12 +144,11 @@ struct PersonalDictionaryEditorView: View {
   }
 
   private func addWord() {
-    let cleaned = newWord.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    let cleaned = PersonalDictionaryService.normalizeEditorWord(newWord)
     guard !cleaned.isEmpty else { return }
-    var list = currentWordsList()
-    if !list.contains(cleaned) {
-      list.append(cleaned)
-      setCurrentWordsList(list)
+    let merged = PersonalDictionaryService.merge([cleaned], into: currentWordsList())
+    if !merged.result.added.isEmpty {
+      setCurrentWordsList(merged.list)
     }
     newWord = ""
   }

@@ -44,10 +44,15 @@ final class LexiconManager {
     }
   }
 
-  private let snapshotLock: OSAllocatedUnfairLock<Snapshot>
-  private var currentSnapshot: Snapshot { snapshotLock.withLock { $0 } }
+  private let snapshotBox: LockedSnapshot<Snapshot>
+  private var currentSnapshot: Snapshot { snapshotBox.value }
+  /// Tuần tự hoá mọi lần `reload()` ở nền để bản nạp cũ không bao giờ ghi đè bản mới hơn.
+  private let reloadQueue = DispatchQueue(
+    label: "dev.longht.vkey.lexiconReload", qos: .userInitiated,
+    autoreleaseFrequency: .workItem
+  )
 
-  private let updatePackageURL: URL
+  private let updateClient: LexiconUpdateClient
   /// Chỉ đồng bộ `EnVnReference.shared` ở instance mặc định (`shared`), không để
   /// instance cục bộ (dùng `updatePackageURL` riêng trong test) ghi đè bảng toàn cục.
   private let updatesSharedBilingualReference: Bool
@@ -61,6 +66,23 @@ final class LexiconManager {
     let keep: Set<String>
     /// Âm tiết trong `allow` + `keep`: coi là âm tiết thật dù từ điển không có.
     var syllableIndex: SyllableIndex = .empty
+
+    /// Kiểm tra `normalizedToken` (đã chuẩn hoá `nfcDictionaryToken`) có nằm trong
+    /// `deny` hoặc `denyCanonical` (không phân biệt kiểu dấu cũ/mới) hay không.
+    func isDenied(_ normalizedToken: String) -> Bool {
+      if deny.contains(normalizedToken) { return true }
+      if VietnameseText.hasDiacritic(normalizedToken),
+         let key = VietnameseSyllableKey.canonicalKey(normalizedToken),
+         denyCanonical.contains(key) {
+        return true
+      }
+      return false
+    }
+
+    /// Kiểm tra `normalizedToken` là từ tiếng Việt có dấu được người dùng cho phép trong `allow`.
+    func allowsVietnameseWithDiacritic(_ normalizedToken: String) -> Bool {
+      allow.contains(normalizedToken) && VietnameseText.hasDiacritic(normalizedToken)
+    }
   }
 
   /// Cờ `Defaults` đọc trên đường nóng mỗi phím (`isInstantRestoreEnglish`, `isRealSyllable`,
@@ -97,7 +119,7 @@ final class LexiconManager {
       deny: deny,
       denyCanonical: denyCanonical,
       keep: keep,
-      syllableIndex: SyllableIndex(words: allow, extra: keep)
+      syllableIndex: SyllableIndex(words: allow, extra: keep, denying: deny)
     )
   }
 
@@ -146,8 +168,8 @@ final class LexiconManager {
     let initialCanonical = RuntimeEnvironment.isRunningTests
       ? Set<String>()
       : Self.canonicalKeys(for: initialVN.words)
-    self.snapshotLock = OSAllocatedUnfairLock(
-      initialState: Snapshot(
+    self.snapshotBox = LockedSnapshot(
+      Snapshot(
         vnLexicon: initialVN,
         enLexicon: initialEN,
         keepLexicon: initialKeep,
@@ -157,15 +179,7 @@ final class LexiconManager {
     )
 
     self.updatesSharedBilingualReference = (updatePackageURL == nil)
-    if let updatePackageURL {
-      self.updatePackageURL = updatePackageURL
-    } else {
-      let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-      let dir = appSupport?.appendingPathComponent("vkey/lexicon", isDirectory: true)
-        ?? URL(fileURLWithPath: "/tmp")
-      try? Self.ensureDirectory(dir)
-      self.updatePackageURL = dir.appendingPathComponent("lexicon-update.json")
-    }
+    self.updateClient = LexiconUpdateClient(updatePackageURL: updatePackageURL)
 
     reload()
   }
@@ -191,7 +205,7 @@ final class LexiconManager {
       // 1.5.0: also load the bilingual maps if the package carries them.
       var packageForBilingual: LexiconUpdatePackage?
 
-      if let package = self.loadUpdatePackage(),
+      if let package = self.updateClient.loadSavedPackage(),
         package.version > EmbeddedLexiconData.version
       {
         var vnWords = Set<String>()
@@ -230,7 +244,16 @@ final class LexiconManager {
       }
 
       let syllableIndex = SyllableIndex(words: selectedVN.words, extra: selectedKeep.words)
-      let vnCanonical = Self.canonicalKeys(for: selectedVN.words)
+      let prev = self.currentSnapshot
+      let vnCanonical: Set<String> =
+        if selectedVN.source == .embedded,
+           prev.vnLexicon.source == .embedded,
+           !prev.vnCanonicalKeys.isEmpty
+        {
+          prev.vnCanonicalKeys
+        } else {
+          Self.canonicalKeys(for: selectedVN.words)
+        }
       let nextSnapshot = Snapshot(
         vnLexicon: selectedVN,
         enLexicon: selectedEN,
@@ -239,7 +262,7 @@ final class LexiconManager {
         baseSyllableIndex: syllableIndex
       )
 
-      self.snapshotLock.withLock { $0 = nextSnapshot }
+      self.snapshotBox.replace(with: nextSnapshot)
 
       // EnVnReference is loaded outside the lexicon lock because it has its
       // own immutable snapshot and never blocks synchronous lookups here.
@@ -254,105 +277,21 @@ final class LexiconManager {
     }
 
     if RuntimeEnvironment.isRunningTests {
-      performReload()
+      reloadQueue.sync { performReload() }
     } else {
-      DispatchQueue.global(qos: .userInitiated).async {
+      reloadQueue.async {
         performReload()
       }
     }
   }
 
-  private static func ensureDirectory(_ url: URL) throws {
-    try FileManager.default.createDirectory(
-      at: url,
-      withIntermediateDirectories: true,
-      attributes: nil
-    )
-  }
-
   func setUpdatePackageData(_ data: Data) throws {
-    try Self.ensureDirectory(updatePackageURL.deletingLastPathComponent())
-    try data.write(to: updatePackageURL, options: .atomic)
+    try updateClient.writePackageData(data)
     reload()
   }
 
-  private func loadUpdatePackage() -> LexiconUpdatePackage? {
-    // File đã lưu KHÔNG được tin mù: mọi lần load đều phải qua cùng cổng kiểm tra
-    // (size + cấu trúc + chữ ký) như đường tải mạng. Nếu không, ai ghi được file
-    // này (vd vị trí world-writable, hoặc gói cũ chưa ký sau khi bật L1) sẽ bypass
-    // hoàn toàn L1/L4. Gói không đạt → trả nil → reload rơi về lexicon embedded.
-    guard FileManager.default.fileExists(atPath: updatePackageURL.path),
-          let data = try? Data(contentsOf: updatePackageURL)
-    else { return nil }
-    return validatedPackage(data)
-  }
-
-  /// Endpoint used by `checkAndPromptForDictionaryUpdate`.
-  ///
-  /// 1.6.2+: chuyển từ GitHub Contents API (`api.github.com/repos/.../contents/...`)
-  /// sang `raw.githubusercontent.com` để:
-  /// - **Bỏ giới hạn 1 MB** của Contents API (raw returns base64 cho file lớn).
-  ///   Quan trọng khi dictionary mở rộng lên hàng chục nghìn entries.
-  /// - **Không bị rate limit 60/h** của API anonymous (raw không count).
-  /// - **CDN cache 300s** thay vì 60s → nhanh hơn cho user.
-  /// - **Đơn giản hơn**: không cần Accept header đặc biệt.
-  private static let lexiconUpdateEndpoint =
-    "https://raw.githubusercontent.com/tuanlongsav/vkey/main/lexicon-update.json"
-
-  /// L2: kích thước tối đa của gói từ điển tải về (defense-in-depth chống
-  /// endpoint bị chiếm trả body khổng lồ → OOM). ~25 MB dư cho hàng chục nghìn entry.
-  private static let maxLexiconPackageBytes = 25 * 1024 * 1024
-
-  /// L1: Ed25519 public key (base64) để verify gói ĐÃ KÝ. RỖNG = tắt verify
-  /// (hành vi hiện tại, không phá kênh update đang chạy). Xem hướng dẫn bật ở
-  /// `LexiconSignatureVerifier`.
-  private static let lexiconPublicKeyBase64 = ""
-
-  /// Cổng kiểm tra an toàn CHUNG cho 1 gói từ điển — dùng cho CẢ đường tải mạng
-  /// và đường load file đã lưu: cap kích thước (L2), decode, giới hạn cấu trúc
-  /// (L4), và verify chữ ký khi đã cấu hình key (L1). Trả `nil` nếu gói không đạt.
-  private func validatedPackage(_ data: Data) -> LexiconUpdatePackage? {
-    guard data.count <= Self.maxLexiconPackageBytes,
-          let package = try? JSONDecoder().decode(LexiconUpdatePackage.self, from: data),
-          (try? package.validated()) != nil,
-          LexiconSignatureVerifier.verify(package: package, publicKeyBase64: Self.lexiconPublicKeyBase64)
-    else { return nil }
-    return package
-  }
-
-  /// Như `validatedPackage` nhưng thêm early-reject theo `Content-Length` để khỏi
-  /// buffer nguyên body khổng lồ (chỉ đường tải mạng mới có header này).
-  private func validatedDownloadedPackage(_ data: Data, expectedContentLength: Int64) -> LexiconUpdatePackage? {
-    if expectedContentLength > Int64(Self.maxLexiconPackageBytes) { return nil }
-    return validatedPackage(data)
-  }
-
-  private let downloadLock = NSLock()
-  private var inFlightDictionaryTask: URLSessionDataTask?
-  /// Giãn nhịp trong RAM khi tải thất bại (mất mạng / lỗi máy chủ): 15 phút, không khoá 24h.
-  private var lastFailedCheckDate: Date?
-  private static let failedRetryCooldown: TimeInterval = 900
-
   func cancelInFlightDownloads() {
-    downloadLock.lock()
-    let task = inFlightDictionaryTask
-    inFlightDictionaryTask = nil
-    downloadLock.unlock()
-    task?.cancel()
-  }
-
-  private func clearInFlightTask(_ task: URLSessionDataTask?) {
-    downloadLock.lock()
-    if inFlightDictionaryTask === task {
-      inFlightDictionaryTask = nil
-    }
-    downloadLock.unlock()
-  }
-
-  private func recordFailedCheck(_ date: Date = Date()) {
-    downloadLock.lock()
-    lastFailedCheckDate = date
-    downloadLock.unlock()
+    updateClient.cancelInFlightDownloads()
   }
 
   /// Auto-check & auto-apply dictionary update from GitHub.
@@ -360,68 +299,13 @@ final class LexiconManager {
   /// - Lỗi mạng chỉ giãn nhịp 15 phút trong phiên để máy mở lúc offline không bị kẹt 24h.
   /// - Khi phát hiện version mới: tự tải + apply im lặng, không hỏi user.
   func checkAndPromptForDictionaryUpdate(force: Bool = false) {
-    let now = Date()
-    if !force {
-      if let lastCheck = Defaults[.lastDictionaryCheckDate],
-         now.timeIntervalSince(lastCheck) < 86400 {
-        return
+    updateClient.checkForUpdate(
+      force: force,
+      currentVersion: { [weak self] in self?.snapshotVersions().vn ?? EmbeddedLexiconData.version },
+      onNewPackageData: { [weak self] data in
+        try self?.setUpdatePackageData(data)
       }
-      downloadLock.lock()
-      let recentlyFailed = lastFailedCheckDate.map { now.timeIntervalSince($0) < Self.failedRetryCooldown } ?? false
-      let alreadyInFlight = inFlightDictionaryTask != nil
-      downloadLock.unlock()
-      if recentlyFailed || alreadyInFlight {
-        return
-      }
-    }
-
-    guard let url = URL(string: Self.lexiconUpdateEndpoint) else {
-      return
-    }
-    var request = URLRequest(url: url)
-    request.cachePolicy = .reloadIgnoringLocalCacheData
-    // 1.6.2+: raw.githubusercontent.com trả text/plain trực tiếp, không cần
-    // Accept header tùy chỉnh.
-
-    var taskRef: URLSessionDataTask?
-    let task = URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
-      defer { self?.clearInFlightTask(taskRef) }
-      guard let self = self,
-            error == nil,
-            let httpResponse = response as? HTTPURLResponse,
-            httpResponse.statusCode == 200,
-            let data = data else {
-        self?.recordFailedCheck()
-        return
-      }
-
-      guard let package = self.validatedDownloadedPackage(
-              data, expectedContentLength: httpResponse.expectedContentLength)
-      else {
-        self.recordFailedCheck()
-        return
-      }
-      Defaults[.lastDictionaryCheckDate] = Date()
-      let currentVersion = self.snapshotVersions().vn
-      if package.version > currentVersion {
-        try? self.setUpdatePackageData(data)
-      }
-    }
-    taskRef = task
-    downloadLock.lock()
-    inFlightDictionaryTask = task
-    downloadLock.unlock()
-    task.resume()
-  }
-
-  private func isDenied(_ token: String, personal: PersonalDictionary) -> Bool {
-    if personal.deny.contains(token) { return true }
-    if VietnameseText.hasDiacritic(token),
-       let key = VietnameseSyllableKey.canonicalKey(token),
-       personal.denyCanonical.contains(key) {
-      return true
-    }
-    return false
+    )
   }
 
   private static func containsVietnameseToken(_ token: String, in snap: Snapshot) -> Bool {
@@ -442,7 +326,7 @@ final class LexiconManager {
 
     if Self.isPersonalDictionaryEnabled {
       let personal = personalDictionary()
-      if isDenied(token, personal: personal) { return false }
+      if personal.isDenied(token) { return false }
     }
 
     return Self.containsVietnameseToken(token, in: currentSnapshot)
@@ -454,7 +338,7 @@ final class LexiconManager {
 
     if Self.isPersonalDictionaryEnabled {
       let personal = personalDictionary()
-      if isDenied(token, personal: personal) {
+      if personal.isDenied(token) {
         return false
       }
       if personal.allow.contains(token) {
@@ -475,7 +359,7 @@ final class LexiconManager {
   func isMeaningfulVietnameseSyllable(_ word: String) -> Bool {
     let token = word.nfcDictionaryToken
     guard !token.isEmpty, !token.contains(" ") else { return false }
-    if Self.isPersonalDictionaryEnabled, isDenied(token, personal: personalDictionary()) {
+    if Self.isPersonalDictionaryEnabled, personalDictionary().isDenied(token) {
       return false
     }
     guard let canonical = VietnameseSyllableKey.canonicalKey(token) else { return false }
@@ -511,13 +395,19 @@ final class LexiconManager {
   }
 
   /// `syllable` là âm tiết thật: theo từ điển, hoặc nằm trong danh sách cho phép / giữ
-  /// của từ điển cá nhân (khi bật). Chỉ mục chưa dựng xong → `true` (không chặn nhầm).
+  /// của từ điển cá nhân (khi bật), nhưng tôn trọng danh sách chặn (`deny` / `denyCanonical`).
+  /// Chỉ mục chưa dựng xong → `true` (không chặn nhầm).
   func isRealSyllable(_ syllable: String) -> Bool {
     let base = syllableIndex()
-    if base.isEmpty || base.isReal(syllable) { return true }
-    guard Self.isPersonalDictionaryEnabled else { return false }
-    let personal = personalDictionary().syllableIndex
-    return !personal.isEmpty && personal.isReal(syllable)
+    if base.isEmpty { return true }
+    let personalEnabled = Self.isPersonalDictionaryEnabled
+    let personal = personalEnabled ? personalDictionary() : nil
+    if let personal, personal.isDenied(syllable.nfcDictionaryToken) {
+      return false
+    }
+    if base.isReal(syllable) { return true }
+    guard let personalIndex = personal?.syllableIndex else { return false }
+    return !personalIndex.isEmpty && personalIndex.isReal(syllable)
   }
 
   /// Chuỗi đang gõ dở còn đường tới một âm tiết thật (xem `SyllableIndex.canReach`).
@@ -566,7 +456,7 @@ final class LexiconManager {
     guard token.count >= 2, token.isASCIIAlphabeticWord else { return false }
     if Self.isPersonalDictionaryEnabled {
       let personal = personalDictionary()
-      if personal.deny.contains(token) { return false }
+      if personal.isDenied(token) { return false }
       if personal.allow.contains(token) { return true }
     }
     return isKnownEnglish(token, useEnVnReference: useEnVnReference)
@@ -583,13 +473,14 @@ final class LexiconManager {
   }
 
   func shouldApplyLegacyRestore(transformed: String, rawInput: String) -> Bool {
-    guard let expectedRaw = EmbeddedLexiconData.legacyRestorePairs[transformed.lowercased()] else {
+    let normalizedTransformed = transformed.nfcDictionaryToken
+    guard let expectedRaw = EmbeddedLexiconData.legacyRestorePairs[normalizedTransformed] else {
       return false
     }
     // 4.13: không restore khi transformed là từ VN hợp lệ ≥ 2 ký tự — cặp
     // "tê"→"tee" làm gõ "tê tay" + Space thành "tee tay". Cặp 1 ký tự
     // ("ò"→"of", "ì"→"if") giữ nguyên: "of"/"if" tiếng Anh phổ biến hơn hẳn.
-    if transformed.count >= 2, isVietnameseWord(transformed) {
+    if normalizedTransformed.count >= 2, isVietnameseWord(normalizedTransformed) {
       return false
     }
     return expectedRaw == rawInput.normalizedDictionaryToken
@@ -623,10 +514,12 @@ final class LexiconManager {
   /// ngắn (`cos`/`the`/`tie`/`hop`/`thee` → "có"/"thế"/"tiếng"/"họp"/"thế").
   /// Spell decision tại commit-time vẫn dùng `isEnglishWord(_)` full list.
   func isInstantRestoreEnglish(_ word: String) -> Bool {
-    let token = word.normalizedDictionaryToken
+    let token = word.nfcDictionaryToken
     guard !token.isEmpty else { return false }
-    if Self.isPersonalDictionaryEnabled, personalDictionary().allow.contains(token) {
-      return true
+    if Self.isPersonalDictionaryEnabled {
+      let personal = personalDictionary()
+      if personal.isDenied(token) { return false }
+      if personal.allow.contains(token) { return true }
     }
     return EmbeddedLexiconData.englishWords.contains(token)
   }

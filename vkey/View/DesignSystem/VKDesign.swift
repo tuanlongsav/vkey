@@ -61,6 +61,16 @@ func hudTitleNSFont(_ size: CGFloat) -> NSFont {
   return NSFont(descriptor: boldDesc, size: size) ?? base
 }
 
+/// Font SF Rounded `NSFont` khớp `.system(size:weight:design:.rounded)` dùng đo kích thước HUD.
+func hudRoundedNSFont(_ size: CGFloat, weight: NSFont.Weight) -> NSFont {
+  let sys = NSFont.systemFont(ofSize: size, weight: weight)
+  if let roundedDesc = sys.fontDescriptor.withDesign(.rounded),
+     let rounded = NSFont(descriptor: roundedDesc, size: size) {
+    return rounded
+  }
+  return sys
+}
+
 // MARK: - Namespace
 
 enum VK {
