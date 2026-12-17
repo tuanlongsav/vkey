@@ -6,6 +6,29 @@
     <description>Most recent changes for vkey.</description>
     <language>vi</language>
     <item>
+      <title>Version 6.11 — Gõ VNI chuẩn hơn, sao lưu đầy đủ, ổn định hơn</title>
+      <sparkle:version>61100</sparkle:version>
+      <sparkle:shortVersionString>6.11</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <pubDate>Thu, 17 Dec 2026 21:45:31 +0700</pubDate>
+      <enclosure
+        url="https://github.com/tuanlongsav/vkey/releases/download/v6.11/vkey-6.11.dmg"
+        sparkle:edSignature="KbUGFyQrY3m9Ktg3r3xIKZ//SUKGxESE+0Wner24ZyxzhczpRuOIRoWGr+iihpJrJkbPywWpTZp/ajq7XQ+9Ag=="
+        length="9671626"
+        type="application/octet-stream"
+      />
+      <description><![CDATA[
+        <h2>v6.11 — Gõ VNI chuẩn hơn, sao lưu đầy đủ, ổn định hơn</h2>
+        <ul>
+          <li><strong>Gõ VNI và Telex chuẩn xác hơn</strong>: VNI không còn nhận nhầm phím thanh Telex (<code>thfi</code>, <code>dsan</code>) hay bật <code>đ</code> giữa từ tiếng Anh (<code>address</code> giữ nguyên); <code>tuoww</code>/<code>tuo77</code> huỷ đúng dấu móc; ⌫ dựng lại từ giữ đúng kiểu đặt dấu cũ; gõ tắt kiểu UniKey chạy độc lập; macro VNI có số (<code>d9c</code>) bung được.</li>
+          <li><strong>Sao lưu, khôi phục và thống kê đáng tin cậy hơn</strong>: sửa lỗi Xuất/Nhập dữ liệu ở tab Thống kê &amp; Sao lưu (giữ đầy đủ các tuần đã đóng và sổ lỗi gõ, đồng bộ ngay trạng thái app); không còn làm khựng giao diện khi tính đề xuất từ điển cá nhân hay mở tab Thống kê.</li>
+          <li><strong>Ổn định hơn ở tầng hệ thống</strong>: Smart Switch không tự bật lại tiếng Việt giữa bộ gõ ngôn ngữ khác; chặn từ điển cá nhân nhất quán; sửa race ở HUD nổi, theo dõi ô nhập liệu và giảm gọi Trợ năng thừa.</li>
+          <li><strong>Tự sửa chặt chẽ hơn, bớt sửa sai</strong>: chuẩn hoá chữ hoa đầu / VIẾT HOA toàn từ (<code>Ddang</code>, <code>Ttooi</code>, <code>CUẨ</code>); sửa ngược xét lại chính xác hơn cho phím kề / bỏ phím (<code>ngồi bên nhau</code>, <code>nghỉ học</code>). Câu báo chí có lỗi: đúng 75,4% (VNI 78,5% → 78,7%), sai 357 → 352 ca.</li>
+        </ul>
+        <p>939 test đạt, 7 bỏ qua.</p>
+      ]]></description>
+    </item>
+    <item>
       <title>Version 6.10 — Tự sửa đúng hơn, nhớ lỗi gõ của bạn</title>
       <sparkle:version>61000</sparkle:version>
       <sparkle:shortVersionString>6.10</sparkle:shortVersionString>
