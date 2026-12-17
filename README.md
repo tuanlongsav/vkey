@@ -8,7 +8,14 @@ Bộ gõ tiếng Việt native cho macOS — app menu bar nhỏ gọn, Telex & V
 ![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)
 ![Data: CC BY-SA 4.0](https://img.shields.io/badge/Data-CC%20BY--SA%204.0-orange.svg)
 
-**Phiên bản hiện tại: [6.10](CHANGELOG.md)** — app và DMG đã ký Developer ID và được Apple xác thực (notarized) · 872 test đạt, 7 bỏ qua · [Tải bản mới nhất](../../releases/latest)
+**Phiên bản hiện tại: [6.11](CHANGELOG.md)** — app và DMG đã ký Developer ID và được Apple xác thực (notarized) · 939 test đạt, 7 bỏ qua · [Tải bản mới nhất](../../releases/latest)
+
+## Mới ở v6.11
+
+- **Gõ VNI và Telex chuẩn xác hơn** — VNI không còn nhận nhầm phím thanh Telex (`thfi`, `dsan`) hay bật `đ` giữa từ tiếng Anh (`address` giữ nguyên, không thành "ađress"); `tuoww`/`tuo77` huỷ đúng dấu móc; ⌫ dựng lại từ giữ đúng kiểu đặt dấu cũ (`hòan`); gõ tắt kiểu UniKey (`fai`, `jf`) chạy độc lập; macro VNI có số (`d9c`) bung được; hoàn thiện bảng vần hợp lệ.
+- **Sao lưu, khôi phục và thống kê đáng tin cậy hơn** — sửa lỗi Xuất/Nhập dữ liệu ở tab Thống kê & Sao lưu (tệp JSON xuất ra nhập lại được ngay, giữ đầy đủ các tuần đã đóng và sổ lỗi gõ, đồng bộ ngay cài đặt ứng dụng); không còn làm khựng giao diện khi tính đề xuất từ điển cá nhân hay mở tab Thống kê.
+- **Ổn định hơn khi chuyển ứng dụng và gõ nhiều bộ gõ** — Smart Switch không tự bật lại tiếng Việt giữa bộ gõ ngôn ngữ khác; chặn từ điển cá nhân hoạt động nhất quán trên mọi đường kiểm; sửa race ở HUD nổi, theo dõi ô nhập liệu và giảm gọi Trợ năng thừa trên đường gửi phím.
+- **Tự sửa chặt chẽ hơn, ít sửa sai hơn** — chuẩn hoá chữ hoa đầu và VIẾT HOA toàn từ (`"Ddang"`, `"Ttooi"`, `"CUẨ"`, `"NHUYỆN"`); sửa ngược xét lại chính xác hơn cho chữ đã tự sửa bằng phím kề / bỏ phím (`ngồi bên nhau`, `nghỉ học`, `thêm tin`); trên ~20.500 ca câu báo chí có lỗi: sửa đúng **75,4%** (VNI 78,5% → 78,7%), sửa sai **357 → 352** ca; câu gõ đúng giữ nguyên.
 
 ## Mới ở v6.10
 

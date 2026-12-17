@@ -2,6 +2,28 @@
 
 > **Lưu ý về Bản quyền và Đóng góp (Credits & Attribution)**: Kể từ phiên bản v1.3.9 đến v1.5.0, vkey đã học tập, cải tiến và tích hợp các ý tưởng thiết kế, giải pháp kỹ thuật xuất sắc từ các dự án mã nguồn mở **[Caffee](https://github.com/khanhicetea/Caffee)** của tác giả KhanhIceTea, **[XKey](https://github.com/xmannv/xkey)** của tác giả Xuan Manh Nguyen (@xmannv), **[GoNhanh.org](https://github.com/khaphanspace/gonhanh.org)** của tác giả Khaphan, và tích hợp bộ cơ sở dữ liệu từ điển 7.184 âm tiết tiếng Việt chuẩn từ dự án mã nguồn mở **[common-vietnamese-syllables](https://github.com/vietnameselanguage/syllable)** của tác giả Luông Hiếu Thi (@hieuthi). Từ **v1.5.0** ("Bilingual Reborn") còn tích hợp thêm nguồn dữ liệu Anh ↔ Việt từ **[English Wiktionary](https://en.wiktionary.org/)** qua [Wiktextract / Kaikki.org](https://kaikki.org) (CC BY-SA 4.0) và **[wordfreq](https://github.com/rspeer/wordfreq)** của Robyn Speer. Từ **v1.6.1** bổ sung **[undertheseanlp/dictionary](https://github.com/undertheseanlp/dictionary)** của tác giả Vũ Anh (GPL-3.0) — tổng hợp từ Hồ Ngọc Đức + tudientv + Wiktionary VN. Xem [`LICENSE-DATA.md`](LICENSE-DATA.md) để biết chi tiết license dữ liệu.
 
+## [6.11] - 2026-12-17 — "Gõ VNI chuẩn hơn, sao lưu đầy đủ, ổn định hơn"
+
+### 📋 Tóm tắt
+
+- **Gõ VNI và Telex chuẩn xác hơn** — VNI không còn nhận nhầm phím thanh Telex (`thfi`, `dsan`) hay bật `đ` giữa từ tiếng Anh (`address` giữ nguyên, không thành "ađress"); `tuoww`/`tuo77` huỷ đúng dấu móc trên `ươ`; `dddd`/`ddd` không thành "dđ"; ⌫ dựng lại từ giữ đúng kiểu đặt dấu cũ (`hòan`); gõ tắt kiểu UniKey (`fai`, `jf`) không còn phụ thuộc công tắc tự sửa; macro VNI có chữ số (`d9c`) bung được; hoàn thiện bảng vần hợp lệ và sửa lỗi đọc tệp macro `.txt`.
+- **Sao lưu, khôi phục và thống kê đáng tin cậy hơn** — sửa lỗi Xuất/Nhập dữ liệu trong Cài đặt › Thống kê & Sao lưu (tệp JSON xuất ra theo ISO-8601 nhập lại được trọn vẹn, áp thay/gộp đúng lựa chọn, giữ đủ các tuần đã đóng cùng sổ lỗi gõ, đồng bộ ngay trạng thái `AppState`); chuyển tác vụ tính đề xuất từ điển cá nhân và nạp tab Thống kê sang bất đồng bộ để không chặn luồng giao diện / sự kiện phím.
+- **Ổn định hơn ở tầng hệ thống & chuyển ứng dụng** — Smart Switch không tự bật lại tiếng Việt khi đang dùng bộ gõ ngôn ngữ khác; `userDenyWords` và chuẩn hoá NFC áp thống nhất ở mọi đường kiểm; thêm generation token chống race ở HUD nổi và `FocusContextTracker`; sửa `EventHook.destroy`, bỏ 4 lần hỏi Trợ năng thừa trên đường gửi phím và bổ sung kiểm tra ô soạn thảo ở `AXDirectInjector`.
+- **Tự sửa chặt chẽ hơn, bớt sửa sai** — chuẩn hoá hoa/thường trong `KeySpaceCorrector` (`"Ddang"`, `"Ttooi"`), nhận diện ALL-CAPS giữa câu (`"CUẨ"`, `"NHUYỆN"`) ở chính sách Từ lạ, tôn trọng `spellCheckEnabled` ở sổ lỗi gõ tin cậy và sửa theo thói quen, bỏ gọi `matchCase` trùng, sửa nhánh 4 `retroCorrection` không đè quyết định giữ của nhánh 1, không chặn `.suggest` cho chữ có dấu bị lỗi khi bật khôi phục tiếng Anh; mở rộng xét lại sửa ngược cho `adjacentKey`/`dropKey` trùng chữ và đồng bộ `personalCollocation` ở `isDominatedBase`.
+- **Tái cấu trúc & tối ưu đường nóng** — tách gọn các tệp lõi (`CommitPolicy`, `TypoCorrector`, `KeySpaceCorrector`, `TiengVietParser`, `CompactPhraseTable`, `LexiconManager`, `MacroImportExportService`…), gom DRY, thêm đệm biến thể 3 tầng `VariantCache`, tra cứu UTF-8 không cấp phát và fast-path thuần Swift.
+
+### 📊 Số liệu kiểm chứng (so với v6.10)
+
+| Bộ đo | v6.10 | v6.11 |
+|---|---|---|
+| **TypoPhrase** (cần đổi / giữ) | 118 đúng, 0 sai, 7 bỏ sót · giữ 54/54 | **118 / 0 / 7 · giữ 54/54** |
+| **TypoSynthetic** (tổng / VNI) | 11.377 đúng (94,5%) · VNI 94,5% · `keep-phrase` 1000/1000 | **11.428 đúng (94,5%) · VNI 94,8% (+51) · `keep-phrase` 1000/1000** |
+| **TypoRealText** (tổng / VNI) | 15.438 đúng (75,3%), 357 sai · VNI 78,5% · `keep-câu` 10/40.572 | **15.496 đúng (75,4%), 352 sai (−5) · VNI 78,7% · `keep-câu` 10/40.572** |
+| **XCTest** | 872 đạt, 7 bỏ qua (tổng 879) | **939 đạt, 7 bỏ qua (tổng 946, +67 test mới)** |
+
+- **Thực nghiệm loại bỏ ở GĐ 7 (giữ kỷ luật không hại câu thật / `keep-câu`):** đã đo độc lập nhưng loại `extendedVariants` đầu câu (−5 đúng), chặn `initialSpelling` đầu câu (−14 `TypoPhrase`, −2 `TypoRealText`), chặn `base.corpusCollocation` dưới `.bigram` (−3 đúng→sai `TypoSynthetic`), bỏ Zipf hậu kiểm (+9 sai), nới `uncontested` trùng chữ cho mọi loại sửa (−1 ròng), và phạt bằng chứng âm `.absent` trong `uncontestedScore` (+22 sai / −14 đúng).
+- **Tốc độ (ABBA `LatencyBenchmarkTests`, 4 cặp):** không hồi quy (`typoRanking` cơ bản 0,414 vs 0,411 ms, mở rộng 1,331 vs 1,335 ms, ba tầng 3,489 vs 3,557 ms, `nghieengxx` 4,448 vs 4,718 ms).
+
 ## [6.10] - 2026-12-14 — "Tự sửa đúng hơn, nhớ lỗi gõ của bạn"
 
 ### 📋 Tóm tắt
