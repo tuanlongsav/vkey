@@ -8,7 +8,14 @@ Bộ gõ tiếng Việt native cho macOS — app menu bar nhỏ gọn, Telex & V
 ![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)
 ![Data: CC BY-SA 4.0](https://img.shields.io/badge/Data-CC%20BY--SA%204.0-orange.svg)
 
-**Phiên bản hiện tại: [6.11](CHANGELOG.md)** — app và DMG đã ký Developer ID và được Apple xác thực (notarized) · 939 test đạt, 7 bỏ qua · [Tải bản mới nhất](../../releases/latest)
+**Phiên bản hiện tại: [6.12](CHANGELOG.md)** — app và DMG đã ký Developer ID và được Apple xác thực (notarized) · 941 test đạt, 8 bỏ qua · [Tải bản mới nhất](../../releases/latest)
+
+## Mới ở v6.12
+
+- **Tự sửa phím thừa cạnh phím vừa gõ** — nhận và bỏ phím gõ trượt nằm ngay sau phím định gõ (`thjam` → "tham", `xinm` → "xin", `luisc` → "lúc", `lkusc` → "lúc"), vẫn giữ nguyên chữ viết tắt thật (`gvien`, `mng`). Trên ~20.500 ca câu báo chí có lỗi: thêm **+177 ca sửa đúng** (15.673 đúng, 353 sai); câu gõ đúng giữ nguyên.
+- **Giữ chữ cố ý gõ đúp phím dấu** — nâng ngưỡng thoát dấu nên các chữ ngắn như `nass` ("nas") không còn bị tự sửa thành "ná".
+- **Tự sửa nhanh hơn 10–14%** — tra cứu phím kề QWERTY bằng bảng bit ASCII, giảm độ trễ lúc kết từ mà không đổi kết quả.
+- **Nhẹ RAM hơn sau khi đóng Cài đặt** — chỉ dựng cây giao diện Cài đặt khi cửa sổ đang mở để trả lại bộ nhớ khi đóng.
 
 ## Mới ở v6.11
 

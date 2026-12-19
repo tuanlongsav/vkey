@@ -2,9 +2,16 @@
 
 > **Lưu ý về Bản quyền và Đóng góp (Credits & Attribution)**: Kể từ phiên bản v1.3.9 đến v1.5.0, vkey đã học tập, cải tiến và tích hợp các ý tưởng thiết kế, giải pháp kỹ thuật xuất sắc từ các dự án mã nguồn mở **[Caffee](https://github.com/khanhicetea/Caffee)** của tác giả KhanhIceTea, **[XKey](https://github.com/xmannv/xkey)** của tác giả Xuan Manh Nguyen (@xmannv), **[GoNhanh.org](https://github.com/khaphanspace/gonhanh.org)** của tác giả Khaphan, và tích hợp bộ cơ sở dữ liệu từ điển 7.184 âm tiết tiếng Việt chuẩn từ dự án mã nguồn mở **[common-vietnamese-syllables](https://github.com/vietnameselanguage/syllable)** của tác giả Luông Hiếu Thi (@hieuthi). Từ **v1.5.0** ("Bilingual Reborn") còn tích hợp thêm nguồn dữ liệu Anh ↔ Việt từ **[English Wiktionary](https://en.wiktionary.org/)** qua [Wiktextract / Kaikki.org](https://kaikki.org) (CC BY-SA 4.0) và **[wordfreq](https://github.com/rspeer/wordfreq)** của Robyn Speer. Từ **v1.6.1** bổ sung **[undertheseanlp/dictionary](https://github.com/undertheseanlp/dictionary)** của tác giả Vũ Anh (GPL-3.0) — tổng hợp từ Hồ Ngọc Đức + tudientv + Wiktionary VN. Xem [`LICENSE-DATA.md`](LICENSE-DATA.md) để biết chi tiết license dữ liệu.
 
-## [Chưa phát hành]
+## [6.12] - 2026-12-19 — "Tự sửa phím thừa cạnh phím vừa gõ, nhanh hơn, nhẹ RAM hơn"
 
-### ✨ Tự sửa phím thừa kề phím vừa gõ, giữ chữ cố ý thoát dấu (GĐ22, từ sổ lỗi gõ thật hai máy)
+### 📋 Tóm tắt
+
+- **Tự sửa phím thừa gõ trượt ngay sau phím định gõ** — bắt thêm lỗi phổ biến như `thjam`, `lkusc`, `xinm`, `coonmg`, `luisc`, `nmos`, kể cả khi phím thừa làm chữ trông giống viết tắt (`lkusc` → "lúc"), trong khi vẫn giữ viết tắt thật (`gvien`, `mng`). Trên ~20.500 ca câu báo chí có lỗi: sửa đúng **15.673 (+177)**, sai 353 (+1); câu gõ đúng và viết tắt giữ nguyên.
+- **Giữ chữ cố ý gõ đúp phím dấu** — nâng ngưỡng thoát dấu (3,0 → 3,5) để những chữ ngắn như `nass` ("nas") không còn bị tự sửa nhầm thành "ná".
+- **Xếp hạng tự sửa nhanh hơn 10–14%** — tối ưu tra cứu phím kề QWERTY bằng bảng bit ASCII (`nghieengxx` 3,85 → 3,40 ms ở ABBA 8 lượt xen kẽ), kết quả tự sửa trùng khít từng ca.
+- **Nhẹ RAM hơn sau khi đóng Cài đặt** — chỉ dựng giao diện SwiftUI của cửa sổ Cài đặt khi cửa sổ đang mở để giải phóng bộ nhớ khi đóng.
+
+### ✨ Chi tiết kỹ thuật — GĐ22 (từ sổ lỗi gõ thật hai máy)
 
 Rà sổ lỗi gõ và thống kê W47–W51 của hai máy (6.11): máy 14″ có 37 cặp bỏ sót (người gõ phải tự sửa), phần lớn là **gõ thừa một phím kề QWERTY ngay SAU phím định gõ** — `thjam`, `lkusc`, `xinm`, `coonmg`, `luisc`, `nmos`, `kieemre`. Luật GĐ10 chỉ nhận phím kề *phím dấu thanh*; GĐ10 từng thử "phím kề phím trước hoặc sau bất kỳ" và loại vì tăng sai, dạng "chỉ sau phím chữ" chưa thử.
 
