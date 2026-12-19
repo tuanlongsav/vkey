@@ -6,6 +6,29 @@
     <description>Most recent changes for vkey.</description>
     <language>vi</language>
     <item>
+      <title>Version 6.12 — Tự sửa phím thừa cạnh phím vừa gõ, nhanh hơn, nhẹ RAM hơn</title>
+      <sparkle:version>61200</sparkle:version>
+      <sparkle:shortVersionString>6.12</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <pubDate>Sat, 19 Dec 2026 17:22:35 +0700</pubDate>
+      <enclosure
+        url="https://github.com/tuanlongsav/vkey/releases/download/v6.12/vkey-6.12.dmg"
+        sparkle:edSignature="SQpu3pBDFPHY3+/6E7vV5Hd47C/ypeBV4vSnKZHPNlhRxfNo+4XmBCAMLTfKP4Kw+SB+0lqc4e6oXZX4pcjFCg=="
+        length="9683039"
+        type="application/octet-stream"
+      />
+      <description><![CDATA[
+        <h2>v6.12 — Tự sửa phím thừa cạnh phím vừa gõ, nhanh hơn, nhẹ RAM hơn</h2>
+        <ul>
+          <li><strong>Tự sửa phím thừa gõ trượt ngay sau phím định gõ</strong>: nhận và bỏ phím thừa kề QWERTY (<code>thjam</code> → "tham", <code>xinm</code> → "xin", <code>luisc</code> → "lúc", <code>lkusc</code> → "lúc"), vẫn giữ nguyên chữ viết tắt thật (<code>gvien</code>, <code>mng</code>). Trên ~20.500 ca câu báo chí có lỗi: thêm +177 ca sửa đúng (15.673 đúng, 353 sai); câu gõ đúng giữ nguyên.</li>
+          <li><strong>Giữ chữ cố ý gõ đúp phím dấu</strong>: nâng ngưỡng thoát dấu (3,0 → 3,5) để các chữ ngắn như <code>nass</code> ("nas") không còn bị tự sửa thành "ná".</li>
+          <li><strong>Xếp hạng tự sửa nhanh hơn 10–14%</strong>: tra cứu phím kề QWERTY bằng bảng bit ASCII (<code>nghieengxx</code> 3,85 → 3,40 ms), kết quả tự sửa trùng khít từng ca.</li>
+          <li><strong>Nhẹ RAM hơn sau khi đóng Cài đặt</strong>: chỉ dựng cây giao diện SwiftUI khi cửa sổ Cài đặt đang mở để giải phóng bộ nhớ khi đóng.</li>
+        </ul>
+        <p>941 test đạt, 8 bỏ qua.</p>
+      ]]></description>
+    </item>
+    <item>
       <title>Version 6.11 — Gõ VNI chuẩn hơn, sao lưu đầy đủ, ổn định hơn</title>
       <sparkle:version>61100</sparkle:version>
       <sparkle:shortVersionString>6.11</sparkle:shortVersionString>
