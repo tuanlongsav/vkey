@@ -21,6 +21,7 @@ extension TypoCorrector {
     case .dropKey: return -1.5
     // Gõ dấu xong ngón trượt sang phím kề: hay gặp hơn thừa một phím bất kỳ.
     case .dropAdjacentExtra: return dropAdjacentExtraWeight
+    case .dropNeighborExtra: return dropNeighborExtraWeight
     // Đảo phím dễ sinh chữ mất dấu (VNI `a2`↔ huỷ thanh) mà tần suất lại cao.
     case .swapAdjacent: return -2.0
     case .adjacentKey: return -2.0
@@ -41,6 +42,22 @@ extension TypoCorrector {
   /// phím / phím kề được nâng: `avf` → "à", `nios` → "nó"); như thế, −1,5 → 12.740 / 530; chỉ sau
   /// phím dấu, −1,5 → 12.675 / 524, 1.946 / 11; **chỉ sau phím dấu, −1,0 → 12.674 / 524, 2.034 / 9**.
   public static let dropAdjacentExtraWeight = -1.0
+  /// Điểm loại sửa `dropNeighborExtra` (bỏ phím thừa kề phím chữ ngay trước, GĐ22): bằng
+  /// `dropKey` — loại này chỉ có cách biệt không đối thủ riêng. Đo GĐ22 trên câu thật (nền 15.496
+  /// đúng / 352 sai): −1,0 làm nó thành đối thủ của sửa phím kề / đảo phím (`oonb` → "ông" mất,
+  /// 44 ca đúng → bỏ sót), cách biệt 0,25 / 0,5 / 0,75 → 15.647 / 368, 15.636 / 362, 15.617 / 357.
+  public static let dropNeighborExtraWeight = -1.5
+  /// Cách biệt sửa không đối thủ của `dropNeighborExtra` (thay `uncontestedGuessGap` 1,5 của
+  /// `dropKey`). Đo GĐ22, trọng số −1,5, kèm ngoại lệ dạng viết tắt do gõ trượt
+  /// (`isAbbreviationOnlyByNeighborSlip`) và phím dấu trước nguyên âm (`thjam`), câu thật đúng /
+  /// sai: 0,75 → 15.794 / 357, 1,0 → 15.734 / 356, 1,1 → 15.707 / 355, **1,25 → 15.679 / 353**;
+  /// bộ tổng hợp và bộ cụm không đổi. Ca sai thêm ở 1,25: `thái` + `bveen` → "bền thái".
+  public static let uncontestedNeighborExtraGap = 1.25
+  /// Phím thô dạng viết tắt chỉ vì phím thứ hai gõ trượt (`lkusc` → "lúc", `nmos` → "nó") chỉ được
+  /// sửa khi chữ ra phổ biến ít nhất chừng này (Zipf): viết tắt "chữ đầu + cả từ" khi chat
+  /// (`gvien` "giáo viên") cũng có dạng ấy và ra chữ hiếm ("gien" 3,35). GĐ22: không có điều kiện
+  /// này `keep-viết-tắt` đổi 13 → 16.
+  public static let neighborSlipAbbreviationMinZipf = 4.5
   public static let frequencyWeight = 0.6          // mỗi đơn vị Zipf
   /// Số từ ngữ cảnh tối đa dùng để chia cụm (cụm dài nhất 4 âm tiết = 3 từ trước + ứng viên).
   public static let contextWords = PhraseSegmenter.maxPhraseLength - 1
@@ -245,8 +262,9 @@ extension TypoCorrector {
   /// (`CommitPolicy.abstainingOnRareToneEscape`). Dữ liệu thật: `poss` (máy "pos") → "pó", `passs`
   /// → "pá" (Zipf 1,0, mức sàn). Đo GĐ10 trên nền 6.9, nấc 2,5 / 3,0 / 3,5: câu thật, bộ tổng hợp,
   /// bộ cụm không đổi một ca nào (ca gõ lặp phím dấu cuối trong bộ đo đều ra chữ phổ biến); chọn
-  /// 3,0, cùng mức với `singleCandidateMinZipf` và chữ không dấu ở nhánh phím thô.
-  public static let toneEscapeMinZipf = 3.0
+  /// 3,0. GĐ22 nâng 3,5: sổ lỗi gõ có `nass` (máy "nas"/NAS) → "ná" (Zipf 3,46) ba lần và
+  /// `nawngff` → "nằng" (3,10); câu thật, bộ tổng hợp, bộ cụm vẫn không đổi một ca.
+  public static let toneEscapeMinZipf = 3.5
 
   /// Sửa phỏng đoán không có bằng chứng ngữ cảnh được tự áp khi xếp hạng gộp cả ba tầng cho nó
   /// hơn mọi ứng viên khác ít nhất chừng này điểm (`uncontestedScore`): bỏ / đảo phím

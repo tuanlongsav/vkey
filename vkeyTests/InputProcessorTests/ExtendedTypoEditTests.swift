@@ -100,6 +100,15 @@ final class ExtendedTypoEditTests: SpellResetTestCase {
     XCTAssertEqual(Set(QwertyNeighbors.neighbors(of: "m")), Set("njk"))
     XCTAssertEqual(Set(QwertyNeighbors.neighbors(of: "O")), Set("IPKL"))
     XCTAssertEqual(QwertyNeighbors.neighbors(of: "1"), [])
+    // Bảng bit của `areAdjacent` khớp bảng gốc cho mọi cặp chữ (GĐ22).
+    let letters = Array("abcdefghijklmnopqrstuvwxyz")
+    for a in letters {
+      for b in letters {
+        XCTAssertEqual(QwertyNeighbors.areAdjacent(a, b), QwertyNeighbors.map[a]?.contains(b) ?? false, "\(a)\(b)")
+      }
+    }
+    XCTAssertFalse(QwertyNeighbors.areAdjacent("A", "s"), "chỉ chữ thường")
+    XCTAssertFalse(QwertyNeighbors.areAdjacent("1", "2"))
   }
 
   // MARK: - Chỉ tự áp khi khớp cụm
@@ -369,6 +378,24 @@ final class ExtendedTypoEditTests: SpellResetTestCase {
     XCTAssertFalse(isReplace(action("lamfg")), "đầu câu: chờ từ sau")
     // Sau `w` (dấu móc) thì không: `suwqr` là `a` trượt sang `q` ("sửa"), bỏ `q` ra "sử" là sai.
     XCTAssertNotEqual(action("suwqr", after: ["banj"]), .replace("sử"), "không bỏ phím kề sau w")
+  }
+
+  /// Phím thừa kề phím chữ ngay trước (`dropNeighborExtra`, GĐ22): sửa không đối thủ sau ngữ cảnh
+  /// tiếng Việt với cách biệt `uncontestedNeighborExtraGap`; phím thô thành dạng viết tắt chỉ vì
+  /// phím thứ hai gõ trượt (`lkusc`, `nmos`) vẫn được sửa, viết tắt "chữ đầu + cả từ" thì không
+  /// (`gvien` "giáo viên"). Ca từ sổ lỗi gõ thật.
+  func testNeighborSlipIsAppliedAfterVietnameseContext() {
+    XCTAssertEqual(action("xinm", after: ["tooi"]), .replace("xin"))
+    XCTAssertEqual(action("luisc", after: ["tooi"]), .replace("lúc"))
+    XCTAssertEqual(action("lkusc", after: ["tooi"]), .replace("lúc"))
+    XCTAssertEqual(action("nmos", after: ["tooi"]), .replace("nó"))
+    XCTAssertFalse(isReplace(action("xinm")), "đầu câu: chờ từ sau")
+    XCTAssertFalse(isReplace(action("gvien", after: ["lamf"])), "viết tắt giáo viên")
+    XCTAssertFalse(isReplace(action("mng", after: ["tooi"])), "viết tắt mọi người")
+    XCTAssertTrue(KeySpaceCorrector.isAbbreviationOnlyByNeighborSlip("lkusc", method: .Telex))
+    XCTAssertTrue(KeySpaceCorrector.isAbbreviationOnlyByNeighborSlip("nmos", method: .Telex))
+    XCTAssertFalse(KeySpaceCorrector.isAbbreviationOnlyByNeighborSlip("mng", method: .Telex))
+    XCTAssertFalse(KeySpaceCorrector.isAbbreviationOnlyByNeighborSlip("hqua", method: .Telex), "h, q không kề")
   }
 
   /// Phụ âm đầu có chữ gõ lặp (tiếng Việt không có phụ âm đầu đôi); Telex `dd` là "đ", không tính.

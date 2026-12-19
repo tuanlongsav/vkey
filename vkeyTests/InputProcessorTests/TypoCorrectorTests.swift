@@ -111,6 +111,7 @@ final class TypoCorrectorTests: SpellResetTestCase {
     XCTAssertEqual(action("poss"), .none)
     XCTAssertEqual(action("passs"), .none)
     XCTAssertEqual(action("yess"), .none)
+    XCTAssertEqual(action("nass"), .none, "GĐ22: \"ná\" Zipf 3,46 < 3,5, máy \"nas\"")
     XCTAssertEqual(action("lamff"), .replace("làm"))
     XCTAssertEqual(action("vieetjj"), .replace("việt"))
     let p = InputProcessor(method: .Telex)
@@ -371,7 +372,8 @@ final class TypoCorrectorTests: SpellResetTestCase {
     XCTAssertEqual(edits("thowifg")["thowif"], .dropAdjacentExtra)
     XCTAssertEqual(edits("luownjhg")["luownjg"], .dropAdjacentExtra, "dấu thanh trước phụ âm cuối")
     XCTAssertEqual(edits("ddienejk")["ddienej"], .dropAdjacentExtra)
-    XCTAssertEqual(edits("vafop")["vafo"], .dropKey, "p kề chữ o, không phải phím dấu")
+    XCTAssertEqual(edits("vafop")["vafo"], .dropNeighborExtra, "p kề chữ o ngay trước (GĐ22)")
+    XCTAssertEqual(edits("vafxp")["vafx"], .dropKey, "p không kề x")
     XCTAssertEqual(edits("sdau")["dau"], .dropKey, "s là phụ âm đầu")
     XCTAssertEqual(edits("donjj")["donj"], .dropDuplicate, "lặp phím vẫn là lặp")
     let slip = KeySpaceCorrector.Edit.dropAdjacentExtra
@@ -379,6 +381,33 @@ final class TypoCorrectorTests: SpellResetTestCase {
     XCTAssertFalse(slip.requiresContext)
     XCTAssertFalse(slip.isSafeWithoutContext)
     XCTAssertTrue(slip < .dropKey)
+  }
+
+  /// Phím thừa kề phím chữ ngay TRƯỚC nó (`dropNeighborExtra`, GĐ22, sổ lỗi gõ thật): `xinm`,
+  /// `lkusc`, `luisc`; phím dấu chỉ tính khi chưa có nguyên âm nào trước (`thjam`); phím dấu sau
+  /// nguyên âm, phím lặp, phím đầu và phím không kề vẫn như cũ.
+  func testNeighborSlipClassification() {
+    func edits(_ keys: String) -> [String: KeySpaceCorrector.Edit] {
+      Dictionary(
+        KeySpaceCorrector.variants(
+          of: Array(keys), markKeys: KeySpaceCorrector.markKeys(for: .Telex),
+          doubledMarks: KeySpaceCorrector.doubledMarkLetters(for: .Telex)
+        ).map { (String($0.keys), $0.edit) },
+        uniquingKeysWith: { min($0, $1) })
+    }
+    XCTAssertEqual(edits("xinm")["xin"], .dropNeighborExtra, "m kề n")
+    XCTAssertEqual(edits("lkusc")["lusc"], .dropNeighborExtra, "k kề l")
+    XCTAssertEqual(edits("luisc")["lusc"], .dropNeighborExtra, "i kề u")
+    XCTAssertEqual(edits("thjam")["tham"], .dropNeighborExtra, "j trước mọi nguyên âm, kề h")
+    XCTAssertEqual(edits("cuas")["cua"], .dropKey, "s là phím dấu sau nguyên âm")
+    XCTAssertEqual(edits("donjk")["donj"], .dropAdjacentExtra, "kề phím dấu: luật GĐ10")
+    XCTAssertEqual(edits("nxin")["xin"], .dropKey, "phím đầu")
+    XCTAssertEqual(edits("xinn")["xin"], .dropDuplicate)
+    let slip = KeySpaceCorrector.Edit.dropNeighborExtra
+    XCTAssertTrue(slip.isGuessEdit)
+    XCTAssertFalse(slip.requiresContext)
+    XCTAssertFalse(slip.isSafeWithoutContext)
+    XCTAssertEqual(TypoCorrector.editWeight(slip), TypoCorrector.editWeight(.dropKey))
   }
 
   /// Sửa không đối thủ: gõ trượt sau phím dấu cần cách biệt `uncontestedInsertGap`, bỏ phím bất kỳ

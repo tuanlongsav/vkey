@@ -175,7 +175,9 @@ public enum TypoCorrector {
           ? (changesTypedTone(top.word, original: original)
             ? uncontestedToneChangeGap
             : (top.edit == .dropAdjacentExtra ? uncontestedAdjacentExtraGap : uncontestedInsertGap))
-          : (top.edit == .swapAdjacent ? uncontestedSwapGap : uncontestedGuessGap))
+          : (top.edit == .swapAdjacent
+            ? uncontestedSwapGap
+            : (top.edit == .dropNeighborExtra ? uncontestedNeighborExtraGap : uncontestedGuessGap)))
       guard uncontestedScore(top) - uncontestedScore(r.candidates[1]) >= gap else { return nil }
     } else {
       guard top.zipf >= uncontestedSoleMinZipf else { return nil }

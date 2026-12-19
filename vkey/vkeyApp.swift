@@ -19,7 +19,7 @@ struct vkeyApp: App {
 
     Settings {
       // 2.16 redesign: NavigationSplitView (sidebar 232pt) thay TabView.
-      VKSettingsView()
+      VKSettingsSceneRoot()
         .environmentObject(appDelegate.appState)
         .tint(VK.Color.brand)
     }

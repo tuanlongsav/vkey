@@ -136,10 +136,12 @@ extension CommitPolicy {
     // `dropKey`) trùng đúng chữ vkey đã tự sửa lúc xuống từ: không phải cách sửa mới, coi như
     // chưa nhận gì để các luật xét lại theo ngữ cảnh hai bên còn đổi được (`moiss` → "mọi", rồi
     // `bieets`: "mới biết"; `geen` → "yên", rồi `nhau`: "bên nhau"; `nhgir` → "nhỉ", rồi `hocj`:
-    // "nghỉ học"). Các sửa bảo toàn cấu trúc chữ (`dropAdjacentExtra`, `swapAdjacent`, `insertMark`)
-    // giữ nguyên để tránh Nhánh 3 phá vỡ chữ đúng.
+    // "nghỉ học"; `dropNeighborExtra` là `dropKey` phân loại lại nên cũng vậy, GĐ22). Các sửa bảo
+    // toàn cấu trúc chữ (`dropAdjacentExtra`, `swapAdjacent`, `insertMark`) giữ nguyên để tránh
+    // Nhánh 3 phá vỡ chữ đúng.
     if let a = accepted,
-       (a.edit == .repeatPlus || a.edit == .adjacentKey || a.edit == .dropKey),
+       (a.edit == .repeatPlus || a.edit == .adjacentKey || a.edit == .dropKey
+         || a.edit == .dropNeighborExtra),
        a.word == shownLower {
       accepted = nil
     }

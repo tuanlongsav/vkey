@@ -39,9 +39,23 @@ public enum QwertyNeighbors {
     return result
   }()
 
+  /// Bảng bit `a`–`z`: bit `j` của phần tử `i` bật khi chữ thứ `i` kề chữ thứ `j` — tra không băm
+  /// `Character` (`KeySpaceCorrector.variants` hỏi ở gần mọi vị trí phím, GĐ22).
+  private static let adjacencyBits: [UInt32] = {
+    var bits = [UInt32](repeating: 0, count: 26)
+    let a = Character("a").asciiValue!
+    for (key, near) in map {
+      for n in near { bits[Int(key.asciiValue! - a)] |= 1 << UInt32(n.asciiValue! - a) }
+    }
+    return bits
+  }()
+
   /// `a` và `b` (chữ thường) là hai phím chữ kề nhau.
   public static func areAdjacent(_ a: Character, _ b: Character) -> Bool {
-    map[a]?.contains(b) ?? false
+    guard let x = a.asciiValue, let y = b.asciiValue, x >= 97, x <= 122, y >= 97, y <= 122 else {
+      return false
+    }
+    return adjacencyBits[Int(x - 97)] & (1 << UInt32(y - 97)) != 0
   }
 
   /// Các chữ kề `c` (giữ hoa / thường của `c`); rỗng với ký tự không phải chữ QWERTY.

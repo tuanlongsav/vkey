@@ -86,6 +86,19 @@ extension KeySpaceCorrector {
     return !validInitialPairs.contains(String(letters[0...1]))
   }
 
+  /// Phím thô có dạng viết tắt (`looksLikeAbbreviation`) chỉ vì phím thứ hai là phím thừa kề phím
+  /// đầu (`lkusc` → "lúc", `nmos` → "nó"): bỏ phím đó thì hết dạng viết tắt. Không gồm viết tắt
+  /// thật có phụ âm thứ ba (`mng`: bỏ `n` còn `mg`, vẫn là viết tắt).
+  static func isAbbreviationOnlyByNeighborSlip(_ raw: String, method: TypingMethods) -> Bool {
+    let letters = Array(raw.lowercased())
+    guard letters.count >= 3, QwertyNeighbors.areAdjacent(letters[1], letters[0]),
+          looksLikeAbbreviation(raw, method: method)
+    else { return false }
+    var rest = letters
+    rest.remove(at: 1)
+    return !looksLikeAbbreviation(String(rest), method: method)
+  }
+
   /// Phím thô có dạng tiếng lóng chat đuôi `k` (teen-code): phụ âm đầu hợp lệ (hoặc không có) +
   /// MỘT nguyên âm + `k` cuối — nên không có phím dấu (VNI: không phím số) —, tối đa `teenCodeKMaxKeys` phím — `hok` (không), `thik` (thích), `bik` (biết), `mik`
   /// (mình), `luk` (lúc). Tiếng Việt không có âm cuối `k`, nên chữ gõ ra không có thật và mọi
@@ -109,7 +122,8 @@ extension KeySpaceCorrector {
   /// → "qua", `tgian` → "gian": phím đầu là chữ đầu của từ trước). Gõ thừa phím kề thì phím
   /// thừa đi sau phím định gõ (`tgrowj` → "trợ", `hgai` → "hai"), nên vẫn được sửa.
   public static func isAbbreviationMisread(raw: String, word: String, edit: Edit, method: TypingMethods) -> Bool {
-    guard edit == .insertKey || edit == .dropKey || edit == .dropAdjacentExtra,
+    guard edit == .insertKey || edit == .dropKey || edit == .dropAdjacentExtra
+            || edit == .dropNeighborExtra,
           looksLikeAbbreviation(raw, method: method)
     else { return false }
     if edit == .insertKey { return true }

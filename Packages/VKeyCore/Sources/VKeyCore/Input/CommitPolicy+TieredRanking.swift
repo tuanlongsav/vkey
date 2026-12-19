@@ -345,10 +345,16 @@ extension CommitPolicy {
     guard lowered.contains(where: { "aeiouy".contains($0) })
             || method == .VNI && lowered.contains(where: { "123456789".contains($0) }),
           !env.isRealSyllable(original.nfcDictionaryToken),
-          !KeySpaceCorrector.looksLikeAbbreviation(rawInput, method: method),
           let u = TypoCorrector.markingUncontested(
             full, allowsRepeatPlus: repeatPlusAllowed, original: original),
           let top = u.best,
+          // Dạng viết tắt chỉ do phím thứ hai gõ trượt sang phím kề phím đầu thì vẫn sửa được
+          // bằng cách bỏ chính phím đó (`tôi` + `lkusc` → "lúc", GĐ22).
+          !KeySpaceCorrector.looksLikeAbbreviation(rawInput, method: method)
+            || top.edit == .dropNeighborExtra
+              && KeySpaceCorrector.isAbbreviationOnlyByNeighborSlip(rawInput, method: method)
+              && top.word.vietnameseFolded.first == lowered.first
+              && top.zipf >= TypoCorrector.neighborSlipAbbreviationMinZipf,
           rawInput.count >= TypoCorrector.uncontestedUnmarkedMinKeys || VietnameseText.hasDiacritic(top.word)
     else { return nil }
     return u

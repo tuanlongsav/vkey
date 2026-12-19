@@ -52,6 +52,11 @@ public enum KeySpaceCorrector {
     /// `thowifg` → `thowif` "thời", `luownjhg` → `luownjg` "lượng"). Cùng biến thể với `dropKey`,
     /// chỉ phân loại lại; VNI không có (phím số không có phím chữ kề).
     case dropAdjacentExtra
+    /// Bỏ một phím CHỮ (không phải phím dấu) là phím kề QWERTY của phím chữ ngay TRƯỚC nó: ngón
+    /// tay chạm cả phím bên cạnh phím định gõ (`thjam` → `tham`, `lkusc` → `lusc` "lúc", `xinm`
+    /// → "xin", `coonmg` → "công", `luisc` → "lúc"). Sổ lỗi gõ thật (GĐ22): phím thừa luôn đứng
+    /// SAU phím định gõ. Cùng biến thể với `dropKey`, chỉ phân loại lại.
+    case dropNeighborExtra
 
     /// Độ "rẻ" (nhỏ = rẻ).
     public var cost: Int {
@@ -61,6 +66,7 @@ public enum KeySpaceCorrector {
       case .collapseRun: return 2
       case .dropDoubledMark: return 3
       case .dropAdjacentExtra: return 4
+      case .dropNeighborExtra: return 4
       case .dropKey: return 5
       case .insertMark: return 6
       case .swapAdjacent: return 7
@@ -92,7 +98,8 @@ public enum KeySpaceCorrector {
     /// hay sửa an toàn.
     public var isGuessEdit: Bool {
       switch self {
-      case .dropKey, .dropAdjacentExtra, .swapAdjacent, .insertMark, .adjacentKey, .insertKey: return true
+      case .dropKey, .dropAdjacentExtra, .dropNeighborExtra, .swapAdjacent, .insertMark, .adjacentKey, .insertKey:
+        return true
       default: return false
       }
     }
@@ -198,7 +205,20 @@ public enum KeySpaceCorrector {
         && lowered[i - 1] != "w"
         && lowered[..<(i - 1)].contains(where: { "aeiouy".contains($0) })
         && QwertyNeighbors.areAdjacent(lowered[i], lowered[i - 1])
-      add(v, markPair ? .dropDoubledMark : (duplicate ? .dropDuplicate : (slip ? .dropAdjacentExtra : .dropKey)))
+      // Phím thừa kề phím chữ ngay trước nó (`dropNeighborExtra`, GĐ22): `xinm`, `lkusc`. Phím
+      // dấu chỉ tính khi chưa có nguyên âm nào trước nó — chưa có gì để đặt dấu (`thjam`).
+      let neighborSlip = !duplicate && !markPair && !slip && i > 0
+        && (!markKeys.contains(lowered[i])
+          || !lowered[..<i].contains(where: { "aeiouy".contains($0) }))
+        && !markKeys.contains(lowered[i - 1])
+        && QwertyNeighbors.areAdjacent(lowered[i], lowered[i - 1])
+      add(
+        v,
+        markPair
+          ? .dropDoubledMark
+          : (duplicate
+            ? .dropDuplicate
+            : (slip ? .dropAdjacentExtra : (neighborSlip ? .dropNeighborExtra : .dropKey))))
     }
     for i in 0..<(chars.count - 1) where lowered[i] != lowered[i + 1] {
       var v = chars

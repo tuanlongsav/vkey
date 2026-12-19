@@ -182,6 +182,8 @@ telex	teh	sinh	teh sinh	retrokeep
 telex	Hnahj	phucs	Hnahj phúc	retrokeep
 telex	hello	world	hello world	retrokeep
 telex	api	sinh	api sinh	retrokeep
+telex	hok	bieets	hok biết	retrokeep
+telex	em hok	bieets	hok biết	retrokeep
 vni	Lma2	vie65c	Lma2 việc	retrokeep
 # (realkeep: expected = chữ engine Telex hiện KHI KHÔNG tự sửa: poss → pos, passs → passs; người gõ định gõ pos / pass.)
 # Ca THẬT (category real / realkeep): chỉ phím thô từng chữ, context rỗng, telex; nguồn: nhật ký tự sửa và ⌫ hoàn tác thật của hai máy, 2026-12.
@@ -232,10 +234,22 @@ telex		dddi	đi	real
 telex		nawwm	năm	real
 telex		ttuwf	từ	real
 telex		tuoir	tuổi	real
+# Thêm 2026-12-19 (sổ lỗi gõ hai máy, bỏ sót / tự sửa sai ở 6.11):
+telex		thjam	tham	real
+telex		lkusc	lúc	real
+telex		xinm	xin	real
+telex		coonmg	công	real
+telex		luisc	lúc	real
+telex		nmos	nó	real
+telex		kieemre	kiểm	real
+telex		suiwr	sử	real
+telex		laijk	lại	real
+telex		tmaj	tạm	real
 telex		hok	hok	realkeep
 telex		thik	thik	realkeep
 telex		poss	pos	realkeep
 telex		passs	passs	realkeep
+telex		nass	nas	realkeep
 # Cùng các ca thật trên nhưng gõ SAU một chữ Việt trung tính (tooi = tôi): đường sửa 'có ngữ cảnh trái' (uncontestedGuess, tầng mở rộng) chỉ chạy khi có ngữ cảnh.
 telex	tooi	lieeuuj	liệu	realctx
 telex	tooi	duuuwj	dự	realctx
@@ -283,7 +297,18 @@ telex	tooi	dddi	đi	realctx
 telex	tooi	nawwm	năm	realctx
 telex	tooi	ttuwf	từ	realctx
 telex	tooi	tuoir	tuổi	realctx
+telex	tooi	thjam	tham	realctx
+telex	tooi	lkusc	lúc	realctx
+telex	tooi	xinm	xin	realctx
+telex	tooi	coonmg	công	realctx
+telex	tooi	luisc	lúc	realctx
+telex	tooi	nmos	nó	realctx
+telex	tooi	kieemre	kiểm	realctx
+telex	tooi	suiwr	sử	realctx
+telex	tooi	laijk	lại	realctx
+telex	tooi	tmaj	tạm	realctx
 telex	tooi	hok	hok	realkeepctx
 telex	tooi	thik	thik	realkeepctx
 telex	tooi	poss	pos	realkeepctx
 telex	tooi	passs	passs	realkeepctx
+telex	tooi	nass	nas	realkeepctx

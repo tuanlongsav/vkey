@@ -2,6 +2,32 @@
 
 > **Lưu ý về Bản quyền và Đóng góp (Credits & Attribution)**: Kể từ phiên bản v1.3.9 đến v1.5.0, vkey đã học tập, cải tiến và tích hợp các ý tưởng thiết kế, giải pháp kỹ thuật xuất sắc từ các dự án mã nguồn mở **[Caffee](https://github.com/khanhicetea/Caffee)** của tác giả KhanhIceTea, **[XKey](https://github.com/xmannv/xkey)** của tác giả Xuan Manh Nguyen (@xmannv), **[GoNhanh.org](https://github.com/khaphanspace/gonhanh.org)** của tác giả Khaphan, và tích hợp bộ cơ sở dữ liệu từ điển 7.184 âm tiết tiếng Việt chuẩn từ dự án mã nguồn mở **[common-vietnamese-syllables](https://github.com/vietnameselanguage/syllable)** của tác giả Luông Hiếu Thi (@hieuthi). Từ **v1.5.0** ("Bilingual Reborn") còn tích hợp thêm nguồn dữ liệu Anh ↔ Việt từ **[English Wiktionary](https://en.wiktionary.org/)** qua [Wiktextract / Kaikki.org](https://kaikki.org) (CC BY-SA 4.0) và **[wordfreq](https://github.com/rspeer/wordfreq)** của Robyn Speer. Từ **v1.6.1** bổ sung **[undertheseanlp/dictionary](https://github.com/undertheseanlp/dictionary)** của tác giả Vũ Anh (GPL-3.0) — tổng hợp từ Hồ Ngọc Đức + tudientv + Wiktionary VN. Xem [`LICENSE-DATA.md`](LICENSE-DATA.md) để biết chi tiết license dữ liệu.
 
+## [Chưa phát hành]
+
+### ✨ Tự sửa phím thừa kề phím vừa gõ, giữ chữ cố ý thoát dấu (GĐ22, từ sổ lỗi gõ thật hai máy)
+
+Rà sổ lỗi gõ và thống kê W47–W51 của hai máy (6.11): máy 14″ có 37 cặp bỏ sót (người gõ phải tự sửa), phần lớn là **gõ thừa một phím kề QWERTY ngay SAU phím định gõ** — `thjam`, `lkusc`, `xinm`, `coonmg`, `luisc`, `nmos`, `kieemre`. Luật GĐ10 chỉ nhận phím kề *phím dấu thanh*; GĐ10 từng thử "phím kề phím trước hoặc sau bất kỳ" và loại vì tăng sai, dạng "chỉ sau phím chữ" chưa thử.
+
+- **Loại sửa mới `dropNeighborExtra`** (`KeySpaceCorrector.variants`): bỏ một phím kề QWERTY với phím chữ ngay trước nó; phím dấu chỉ tính khi chưa có nguyên âm nào trước nó (`thjam`). Điểm như `dropKey` (−1,5) — chỉ khác cách biệt sửa không đối thủ `TypoCorrector.uncontestedNeighborExtraGap` 1,25 (thay 1,5). Sửa ngược xét lại nó như `dropKey` (`nhgir` → "nhỉ", rồi `hocj`: "nghỉ học").
+- **Dạng viết tắt chỉ do phím thứ hai gõ trượt** (`KeySpaceCorrector.isAbbreviationOnlyByNeighborSlip`: `lkusc`, `nmos`) vẫn được sửa bằng `dropNeighborExtra` khi chữ ra phổ biến (Zipf ≥ `neighborSlipAbbreviationMinZipf` 4,5); viết tắt "chữ đầu + cả từ" (`gvien` "giáo viên" → không thành "gien") giữ nguyên.
+- **Thoát dấu:** `TypoCorrector.toneEscapeMinZipf` 3,0 → 3,5 — `nass` (máy "nas"/NAS) không còn thành "ná" (Zipf 3,46), `nawngff` không thành "nằng".
+- **Bộ đo mới `TypoBookReplayMeasurementTests`** (opt-in, `TEST_RUNNER_VKEY_TYPO_BOOK=<typo-book.json>[:…]`): gõ lại mọi cặp của sổ lỗi gõ thật ở ba ngữ cảnh (đầu câu, sau "tôi", sau "là"); báo cáo chỉ ở `/tmp`. `typo-phrases.tsv` thêm 10 ca thật + `nass` (giữ) + `hok` sửa ngược (giữ).
+- **Cài đặt:** scene `Settings` chỉ dựng cây view khi cửa sổ đang hiện (`VKSettingsSceneRoot`), để bộ nhớ SwiftUI được trả khi đóng (máy Air: footprint 83 MB với 17 nghìn `PropertyList.Element`, máy kia 58 MB). Chưa đo được hiệu quả tự động — cần thử tay.
+
+| Nấc (trọng số / cách biệt) | Câu thật đúng | sai | ghi chú |
+|---|---|---|---|
+| nền 6.11 | 15.496 | 352 | |
+| −1,0 / 0,25 · 0,5 · 0,75 | 15.647 · 15.636 · 15.617 | 368 · 362 · 357 | trọng số nhẹ thành đối thủ của sửa phím kề (`oonb` → "ông" mất 44 ca) |
+| −1,5 / 0,75, chỉ phím cùng hàng 0,5 / 0,75 | 15.598 · 15.554 · 15.539 | 354 · 354 · 353 | trước khi nới dạng viết tắt |
+| −1,5 + ngoại lệ viết tắt + `thjam`: 0,75 · 1,0 · 1,1 | 15.794 · 15.734 · 15.707 | 357 · 356 · 355 | sai thêm: `tgo6i` → "tôi", `ddookf` → "đồ", `guiwowng` → "gương" |
+| **chọn: −1,5 / 1,25 + Zipf ≥ 4,5 cho viết tắt** | **15.673 (+177)** | **353 (+1)** | sai thêm duy nhất `thái` + `bveen` → "bền thái" |
+
+- Bộ tổng hợp, bộ cụm, `keep-câu` 10, `keep-phrase` 1000/1000, `keep-viết-tắt` 137/150 **không đổi**; ca thật của bộ cụm 77 → 80 đúng, giữ 8 → 10 (hết sửa nhầm `nass`).
+- Bộ cá nhân (thói quen hai máy, cả chế độ lệch): sai không đổi ở cả 8 chế độ, `keep-cụm` 400/400; đúng máy 14″ 4.039 → 4.045, Air 3.643 → 3.660 (thói quen bật).
+- Phát lại sổ lỗi gõ, sau "tôi": 37 cặp bỏ sót của máy 14″ đúng 16 → 20.
+- Tốc độ: luật mới hỏi `QwertyNeighbors.areAdjacent` ở gần mọi vị trí phím (lúc đầu chậm hơn `main` 1–4%, ca dài `nghieengxx` vượt ngưỡng 6 ms khi máy tải nặng); hàm này nay tra bảng bit theo mã ASCII thay vì băm `Character` → ABBA 8 lượt xen kẽ: xếp hạng tự sửa **0,86–0,90 lần `main`** (`nghieengxx` 3,85 → 3,40 ms), ba bộ đo trùng từng ca. XCTest 941 đạt, 8 bỏ qua (opt-in), golden khớp.
+- **Không đổi:** teen-code `hok` → "họ" thấy một lần trên Air nhưng không tái hiện được (sửa ngược 12/12 giữ), thói gõ có nhiều cụm "họ …" — không thêm luật.
+
 ## [6.11] - 2026-12-17 — "Gõ VNI chuẩn hơn, sao lưu đầy đủ, ổn định hơn"
 
 ### 📋 Tóm tắt
