@@ -92,6 +92,8 @@ cd "$REPO_ROOT"
 SIGN_IDENTITY="EC3394FE467E9517799CDBBFFC124DD9FBF36DB7"
 SIGN_NAME="Developer ID Application: Long Hoang Tuan (U4B264GM2B)"
 KEYCHAIN_PROFILE="vkey"
+LOGIN_KEYCHAIN="${HOME}/Library/Keychains/login.keychain-db"
+NOTARY_KEYCHAIN_ARGS=()
 ARCHIVE_PATH="/tmp/vkey-${VERSION}.xcarchive"
 EXPORT_DIR="/tmp/vkey-${VERSION}-export"
 ZIP_PATH="/tmp/vkey-${VERSION}-notarize.zip"
@@ -157,9 +159,21 @@ BIN_SHA="$(xxd -s 24 -l 32 -p "$PHRASE_BIN" | tr -d '\n')"
        Regenerate it (TEST_RUNNER_VKEY_UPDATE_PHRASE_BIN=1, see vkey/Lexicon/AutocorrectDictionary.swift)."
 
 if [[ "$SKIP_NOTARIZE" -eq 0 ]]; then
-  xcrun notarytool history --keychain-profile "$KEYCHAIN_PROFILE" >/dev/null 2>&1 \
-    || die "notarytool keychain profile '$KEYCHAIN_PROFILE' is missing or rejected.
-       Recreate it with store-credentials — see RELEASE.md Section 2."
+  # Ưu tiên login.keychain-db (không bị khoá khi màn hình Mac đang khoá —
+  # cần cho phiên chạy từ xa qua Paseo); máy chưa lưu ở đó thì lùi về Data
+  # Protection Keychain mặc định.
+  if [[ -f "$LOGIN_KEYCHAIN" ]] \
+    && xcrun notarytool history --keychain-profile "$KEYCHAIN_PROFILE" --keychain "$LOGIN_KEYCHAIN" >/dev/null 2>&1; then
+    NOTARY_KEYCHAIN_ARGS=(--keychain "$LOGIN_KEYCHAIN")
+    echo "Notarytool keychain: $LOGIN_KEYCHAIN"
+  elif xcrun notarytool history --keychain-profile "$KEYCHAIN_PROFILE" >/dev/null 2>&1; then
+    NOTARY_KEYCHAIN_ARGS=()
+    echo "Notarytool keychain: default (Data Protection Keychain)"
+  else
+    die "notarytool keychain profile '$KEYCHAIN_PROFILE' is missing, rejected, or locked (screen locked?).
+       Store in login.keychain-db so headless/Paseo runs work while locked:
+       xcrun notarytool store-credentials $KEYCHAIN_PROFILE --team-id U4B264GM2B --keychain $LOGIN_KEYCHAIN"
+  fi
 fi
 
 step "Clean previous artifacts"
@@ -204,7 +218,7 @@ if [[ "$SKIP_NOTARIZE" -eq 1 ]]; then
 else
   step "3/6 Notarize app"
   ditto -c -k --keepParent "$APP_PATH" "$ZIP_PATH"
-  xcrun notarytool submit "$ZIP_PATH" --keychain-profile "$KEYCHAIN_PROFILE" --wait
+  xcrun notarytool submit "$ZIP_PATH" --keychain-profile "$KEYCHAIN_PROFILE" ${NOTARY_KEYCHAIN_ARGS[@]+"${NOTARY_KEYCHAIN_ARGS[@]}"} --wait
   xcrun stapler staple "$APP_PATH"
 
   step "4/6 Verify app"
@@ -235,7 +249,7 @@ if [[ "$SKIP_NOTARIZE" -eq 0 ]]; then
   # inside it. An unsigned dmg warns on first open even when the app is
   # stapled. See RELEASE.md Section 2.
   codesign --force --timestamp --sign "$SIGN_IDENTITY" "$DMG_PATH"
-  xcrun notarytool submit "$DMG_PATH" --keychain-profile "$KEYCHAIN_PROFILE" --wait
+  xcrun notarytool submit "$DMG_PATH" --keychain-profile "$KEYCHAIN_PROFILE" ${NOTARY_KEYCHAIN_ARGS[@]+"${NOTARY_KEYCHAIN_ARGS[@]}"} --wait
   xcrun stapler staple "$DMG_PATH"
   xcrun stapler validate "$DMG_PATH" \
     || die "dmg has no stapled notarization ticket."
